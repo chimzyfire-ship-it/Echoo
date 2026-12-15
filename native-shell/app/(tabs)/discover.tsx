@@ -9,6 +9,7 @@ import {
   ChevronDown,
   Check,
   Film,
+  Map as MapIcon,
   MapPin,
   Play,
   SlidersHorizontal,
@@ -38,12 +39,12 @@ import { LocationPicker } from '@/src/components/location-picker';
 import { EditorialPlaceCard } from '@/src/components/editorial-place-card';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
-import type { DiscoveryCard, DiscoveryFeed, DiscoveryIntent, MovieItem } from '@/src/models';
+import type { DiscoveryCard, DiscoveryIntent, MovieItem } from '@/src/models';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
-import { getDiscovery, getMoviesFeed, getTicketsForSale } from '@/src/services/api';
-import { DISCOVER_CATEGORIES as CATEGORIES, discoveryCategoryRequest, matchesDiscoveryCategory } from '@/src/services/discover-categories';
-import { cultureQueryFor, cultureQueryForIntent } from '@/src/services/culture';
+import { getMoviesFeed, getTicketsForSale } from '@/src/services/api';
+import { DISCOVER_CATEGORIES as CATEGORIES, matchesDiscoveryCategory } from '@/src/services/discover-categories';
+import { discoveryQuery } from '@/src/services/discovery-query';
 import { cachePlace } from '@/src/services/place-cache';
 import { unsupportedLocationMessage } from '@/src/services/location';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -89,8 +90,6 @@ export default function DiscoverScreen() {
     const timer=setTimeout(() => setDeferredSearch(search.trim()), search.trim() ? 300 : 0);
     return () => clearTimeout(timer);
   }, [search]);
-  const categoryRequest = discoveryCategoryRequest(intent, deferredSearch);
-  const activeIntent = categoryRequest.intent;
   const incomingIntent = Array.isArray(requestedIntent) ? requestedIntent[0] : requestedIntent;
 
   useEffect(() => {
@@ -106,37 +105,7 @@ export default function DiscoverScreen() {
     }
   }, [incomingIntent, router]);
 
-  const discovery = useInfiniteQuery({
-    staleTime: 0,
-    queryKey: [
-      'discover',
-      activeIntent,
-      intent,
-      deferredSearch,
-      location.market, location.city,
-      location.latitude,
-      location.longitude,
-      culture?.slug ?? '',
-    ],
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage: DiscoveryFeed, _pages, _lastParam, pageParams) => {
-      const cursor = lastPage.all.nextCursor;
-      return lastPage.all.hasMore && cursor && !pageParams.includes(cursor) ? cursor : undefined;
-    },
-    queryFn: ({ signal, pageParam }) =>
-      getDiscovery(
-        {
-          intent: activeIntent,
-          query: deferredSearch || (categoryRequest.query
-            ? cultureQueryFor(categoryRequest.query, culture)
-            : cultureQueryForIntent(categoryRequest.intent, '', culture)),
-          location,
-          cultureSlug: deferredSearch ? undefined : culture?.slug,
-          cursor: pageParam,
-        },
-        signal
-      ),
-  });
+  const discovery = useInfiniteQuery(discoveryQuery(intent, deferredSearch, location, culture));
 
   const ticketsQuery = useQuery({
     queryKey: ['discover-tickets-for-sale', location.market, location.city],
@@ -212,6 +181,11 @@ export default function DiscoverScreen() {
             <MapPin size={15} color={Colors.peach} />
             <Text style={styles.locationText} numberOfLines={1}>{location.label}</Text>
             <SlidersHorizontal size={14} color={Colors.textSecondary} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Show these results on Maps"
+            onPress={() => router.navigate({ pathname: '/(tabs)/maps', params: { category: intent, search: deferredSearch, focusId: '', request: String(Date.now()) } })}
+            style={{ padding: 10 }}>
+            <MapIcon size={22} color={Colors.peach} />
           </Pressable>
           {culture ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Culture lens: ${culture.label}. Tap to change.`} onPress={() => setCultureOpen(true)} style={styles.cultureButton}>
@@ -494,6 +468,7 @@ const styles = StyleSheet.create({
     lineHeight: 37,
   },
   locationButton: {
+    flexShrink: 1,
     alignSelf: 'flex-start',
     maxWidth: '100%',
     flexDirection: 'row',
@@ -508,6 +483,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cultureButton: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

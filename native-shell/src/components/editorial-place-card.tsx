@@ -1,4 +1,5 @@
 import { useDiscoveryImage, photoCredit } from './use-discovery-image';
+import { SavePlace } from '@/src/maps/saved';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin, Star } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -68,10 +69,12 @@ export function EditorialPlaceCard({ place, onPress, featured = false }: {
       ) : null}
       {credit ? <Text style={styles.credit}>{credit}</Text> : null}
     </Pressable>
+    <View style={styles.save}><SavePlace place={place} /></View>
     </View>
   );
 }
 const styles = StyleSheet.create({
+  save: { position: 'absolute', top: 9, left: 9, backgroundColor: 'rgba(20,19,16,0.84)', borderRadius: 22 },
   credit: { fontFamily: Fonts.ui, color: '#c6c0b5', fontSize: 11, marginTop: 5 },
   card: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },

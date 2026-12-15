@@ -5,6 +5,7 @@ import type {
   DiscoveryLane,
   DiscoveryIntent,
   EchooLocation,
+  SearchArea,
   MovieItem,
   PlaceDetail,
   QuickPlan,
@@ -158,6 +159,7 @@ export async function getDiscovery(
     intent: DiscoveryIntent;
     query: string;
     location: EchooLocation;
+    mapArea?: SearchArea;
     cultureSlug?: string;
     preferenceFeatureSlugs?: string[];
     cursor?: string;
@@ -173,12 +175,18 @@ export async function getDiscovery(
       intent: input.intent,
       query: input.query,
       cultureSlug: input.cultureSlug || undefined,
-      market: input.location.market,
+      // A panned rectangle is a browsing request, never a GPS fix.
+      market: input.mapArea && input.location.market ? {
+        ...input.location.market,
+        lat: (input.mapArea.south + input.mapArea.north) / 2,
+        lng: (input.mapArea.west + input.mapArea.east) / 2,
+      } : input.location.market,
+      mapArea: input.mapArea,
       city: manual?.city ?? input.location.city,
-      lat: isGps ? input.location.latitude : undefined,
-      lng: isGps ? input.location.longitude : undefined,
+      lat: isGps && !input.mapArea ? input.location.latitude : undefined,
+      lng: isGps && !input.mapArea ? input.location.longitude : undefined,
       radiusMeters:
-        isGps && input.location.latitude !== undefined && input.location.longitude !== undefined ? 100000 : undefined,
+        isGps && !input.mapArea && input.location.latitude !== undefined && input.location.longitude !== undefined ? 100000 : undefined,
       preferenceFeatureSlugs: input.preferenceFeatureSlugs ?? [],
       includeLiveFallback: true,
       limit: 20,
@@ -195,6 +203,9 @@ export async function getDiscovery(
     payload.location && typeof payload.location === 'object'
       ? (payload.location as Record<string, unknown>)
       : {};
+  if (input.mapArea && payload.supported !== false && rawLocation.scope !== 'map_area') {
+    throw new EchooApiError('Area search is unavailable. Return to the city results to keep exploring.', 503, 'missing_map_search');
+  }
   const selected = input.location.market;
   if (selected && payload.supported !== false &&
       (rawLocation.country !== selected.country || rawLocation.city !== selected.name)) {

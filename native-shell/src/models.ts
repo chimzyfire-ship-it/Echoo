@@ -16,6 +16,8 @@ export type DiscoveryIntent =
 
 export type Market = { country: 'CA' | 'GB'; name: string; region: string; lat: number; lng: number };
 
+export type SearchArea = { north: number; south: number; east: number; west: number };
+
 export interface EchooLocation {
   market?: Market;
   mode: 'gta' | 'manual' | 'gps';

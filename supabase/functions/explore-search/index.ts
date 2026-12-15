@@ -27,6 +27,7 @@ import {
 
 type ExplorePayload = {
   market?: unknown;
+  mapArea?: unknown;
   version?: unknown;
   intent?: unknown;
   cultureSlug?: unknown;
@@ -488,12 +489,33 @@ function liveType(query: string, category: string | null) {
   return null;
 }
 
+type SearchArea = { south: number; west: number; north: number; east: number };
+
+function parseMapArea(value: unknown, country: string): SearchArea | null {
+  if (!value || typeof value !== 'object') return null;
+  const { south, west, north, east } = value as SearchArea;
+  if (![south, west, north, east].every(Number.isFinite) ||
+      north <= south || east <= west || north - south > 0.7 || east - west > 1.2) return null;
+  const lat = (south + north) / 2, lng = (west + east) / 2;
+  // Coarse preflight only. Check the provider's country for each live result.
+  const inside = country === 'GB'
+    ? lat >= 49.8 && lat <= 61.1 && lng >= -8.8 && lng <= 2
+    : country === 'CA' && lat >= 41.6 && lat <= 83.2 && lng >= -141.1 && lng <= -52.5;
+  return inside ? { south, west, north, east } : null;
+}
+
+function inArea(area: SearchArea, lat: unknown, lng: unknown) {
+  return typeof lat === 'number' && typeof lng === 'number' &&
+    lat >= area.south && lat <= area.north && lng >= area.west && lng <= area.east;
+}
+
 async function googleLiveSearch(input: {
   req: Request;
   query: string;
   category: string | null;
   city: string;
   area?: Record<string, any>;
+  mapArea?: SearchArea;
   lat?: number;
   lng?: number;
   limit: number;
@@ -506,11 +528,13 @@ async function googleLiveSearch(input: {
   if (!input.query) return { results: [], nextPageToken: null };
   const country = input.area?.country || 'CA';
   const region = input.area?.provinceName ?? 'Ontario';
-  const centerLat = input.lat ?? input.area?.lat;
-  const centerLng = input.lng ?? input.area?.lng;
+  const box = input.mapArea;
+  const centerLat = box ? (box.south + box.north) / 2 : input.lat ?? input.area?.lat;
+  const centerLng = box ? (box.west + box.east) / 2 : input.lng ?? input.area?.lng;
   const location = [input.city, region, country === 'GB' ? 'United Kingdom' : 'Canada'].filter(Boolean).join(', ');
   const body: Record<string, unknown> = {
-    textQuery: `${normalizedLiveQuery(input.query, input.category)} in ${location}`,
+    textQuery: box ? normalizedLiveQuery(input.query, input.category)
+      : `${normalizedLiveQuery(input.query, input.category)} in ${location}`,
     pageSize: Math.min(Math.max(input.limit, 1), 20),
     languageCode: "en",
     regionCode: country,
@@ -521,13 +545,18 @@ async function googleLiveSearch(input: {
     body.includedType = includedType;
     body.strictTypeFiltering = true;
   }
-  if (Number.isFinite(centerLat) && Number.isFinite(centerLng)) {
+  if (box && includedType) {
+    body.locationRestriction = { rectangle: {
+      low: { latitude: box.south, longitude: box.west },
+      high: { latitude: box.north, longitude: box.east },
+    } };
+  } else if (Number.isFinite(centerLat) && Number.isFinite(centerLng)) {
     body.locationBias = {
       circle: {
         center: { latitude: centerLat, longitude: centerLng },
         // Category searches should feel useful beyond a tiny immediate block;
         // distance ranking still keeps closest options at the top.
-        radius: 35000,
+        radius: box ? Math.min(50000, Math.max(100, metersBetween(centerLat, centerLng, box.north, box.east) ?? 100)) : 35000,
       },
     };
     // The selected quick filter controls provider relevance; GPS is a bias
@@ -567,6 +596,7 @@ async function googleLiveSearch(input: {
     (data.places || []).filter((place: any) => {
       const component = (type: string) => place.addressComponents?.find((item: any) => item.types?.includes(type));
       if (!place.id || component('country')?.shortText !== country) return false;
+      if (box) return inArea(box, place.location?.latitude, place.location?.longitude);
       const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
       return centerLat === undefined || (distance !== undefined && distance <= 50000);
     }).map(async (place: any) => {
@@ -881,6 +911,7 @@ async function v2ExploreResponse(input: {
   cursor: { score: number; id: string } | null;
   livePageToken?: string;
   resumeOwned?: string;
+  mapArea?: SearchArea;
   includeLiveFallback: boolean;
 }) {
   const {
@@ -901,6 +932,7 @@ async function v2ExploreResponse(input: {
     cursor,
     includeLiveFallback,
   } = input;
+  const box = input.mapArea;
   const hasCoordinates = lat !== undefined && lng !== undefined;
   const isInitialPage = !cursor && !input.livePageToken;
   const allLimit = Math.min(input.limit, 40);
@@ -911,6 +943,7 @@ async function v2ExploreResponse(input: {
   const cacheKey = await sha256Hex(
     JSON.stringify({
       v: 7,
+      box,
       country: city.country || "CA",
       region: city.provinceName,
       intent: intent.id,
@@ -943,8 +976,8 @@ async function v2ExploreResponse(input: {
       p_culture_slug: cultureSlug,
       p_feature_slugs: featureSlugs,
       p_preference_feature_slugs: preferenceFeatureSlugs,
-      p_lat: lat ?? null,
-      p_lng: lng ?? null,
+      p_lat: box ? (box.north + box.south) / 2 : lat ?? null,
+      p_lng: box ? (box.west + box.east) / 2 : lng ?? null,
       p_radius_meters: radiusMeters,
       p_city: cityFilter,
       p_category: category,
@@ -992,17 +1025,21 @@ async function v2ExploreResponse(input: {
       ? encodeDiscoveryCursor(last.rank_score, last.id)
       : null;
 
-  let allCards: Record<string, any>[] = allRows.map(ownedCard);
+  // Preserve raw RPC cursor ordering even when clipping the enclosing circle.
+  const visible = (row: OwnedResult) => !box || inArea(box, row.latitude, row.longitude);
+  const present = (card: Record<string, any>) =>
+    presentV2Card(box ? { ...card, distanceMeters: null } : card);
+  let allCards: Record<string, any>[] = allRows.filter(visible).map(ownedCard);
   let nearby: Record<string, any>[] = [];
   let recommended: Record<string, any>[] = [];
   let liveCount = 0;
   let liveSearchFailure: ProviderFailure | undefined;
 
   if (isInitialPage || input.livePageToken) {
-    const primaryCards = primaryRows.slice(0, 24).map(ownedCard);
+    const primaryCards = primaryRows.slice(0, 24).filter(visible).map(ownedCard);
     const localNearbyCards = (
       nearbyRows.length ? nearbyRows : primaryRows.slice(0, 16)
-    ).map(ownedCard);
+    ).filter(visible).map(ownedCard);
     const ownedCurated = uniqueDiscoveryResults([
       ...localNearbyCards,
       ...primaryCards,
@@ -1015,6 +1052,7 @@ async function v2ExploreResponse(input: {
             category,
             city: city.name,
             area: city,
+            mapArea: box,
             lat,
             lng,
             limit: 20,
@@ -1064,8 +1102,8 @@ async function v2ExploreResponse(input: {
         nearbyKeys.has(discoveryResultKey(card)),
       ),
     ].slice(0, 10);
-    nearby = nearby.map(presentV2Card);
-    recommended = recommended.map(presentV2Card);
+    nearby = nearby.map(present);
+    recommended = recommended.map(present);
   } else {
     allCards = await hydrateOwnedCardPhotos(req, supabase, allCards);
   }
@@ -1094,13 +1132,13 @@ async function v2ExploreResponse(input: {
       country: city.country || "CA",
       radiusMeters: hasCoordinates ? radiusMeters : null,
       resolution: hasCoordinates ? "gps" : "manual_city",
-      scope: cityFilter ? "municipality" : hasCoordinates ? "nearby" : "gta_region",
+      scope: box ? "map_area" : cityFilter ? "municipality" : hasCoordinates ? "nearby" : "gta_region",
     },
     nearby: v2Lane(nearby),
     recommended: v2Lane(recommended),
-    all: v2Lane(allCards.map(presentV2Card), nextCursor),
+    all: v2Lane(allCards.map(present), nextCursor),
     meta: {
-      ownedResultCount: allRows.length,
+      ownedResultCount: allRows.filter(visible).length,
       liveCuratedResultCount: liveCount,
       liveSearch: liveSearchFailure ? { status: "unavailable", reason: liveSearchFailure } : { status: (isInitialPage || input.livePageToken) && includeLiveFallback ? "available" : "not_requested" },
       registeredResultCount: allCards.filter(
@@ -1159,6 +1197,9 @@ Deno.serve(async (req) => {
     // A new mobile client already resolved the GPS point in location-context.
     // Keep legacy clients working without geocoding every page of a search.
     const gps = lat !== undefined && lng !== undefined;
+    if (body.mapArea != null && (apiVersion !== 2 || gps)) {
+      return jsonResponse({ error: 'Use area search without GPS coordinates.' }, 422);
+    }
     const market = body.market !== undefined ? discoveryMarket(body.market)
       : gps ? discoveryMarket(await resolveDiscoveryGps(supabase, lat, lng)) : null;
     if (gps && market && (market.lat !== lat || market.lng !== lng)) {
@@ -1189,7 +1230,13 @@ Deno.serve(async (req) => {
     }
 
     const limit = clampDiscoveryLimit(get("limit"), 20, 50);
-    const radiusMeters = clampRadiusMeters(get("radiusMeters"));
+    const box = body.mapArea == null ? undefined : parseMapArea(body.mapArea, market?.country || 'CA');
+    if (box === null) {
+      return jsonResponse({ error: 'Zoom in on a smaller area in your selected country.' }, 422);
+    }
+    const radiusMeters = box
+      ? Math.max(1000, Math.ceil((metersBetween(box.south, box.west, box.north, box.east) || 0) * 0.51))
+      : clampRadiusMeters(get("radiusMeters"));
     const category =
       cleanDiscoveryText(get("category"), 80).toLowerCase() || null;
     const cultureSlug =
@@ -1264,7 +1311,8 @@ Deno.serve(async (req) => {
           inventoryQuery,
           intent,
           city,
-          cityFilter,
+          cityFilter: box ? null : cityFilter,
+          mapArea: box,
           lat,
           lng,
           radiusMeters,

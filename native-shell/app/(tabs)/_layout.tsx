@@ -1,7 +1,9 @@
 import { FirstUseWalkthrough, TourTarget } from '@/src/components/first-use/walkthrough';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
-import { Compass, House, Radio, UserRound } from 'lucide-react-native';
+import { View } from 'react-native';
+import { triggerHaptic } from '@/src/utils/haptics';
+import { Compass, House, MapPinned, Radio, UserRound } from 'lucide-react-native';
 
 import { BrandMark } from '@/src/components/brand-mark';
 import { Colors, Fonts } from '@/src/theme/tokens';
@@ -10,6 +12,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   return (
     <FirstUseWalkthrough><Tabs
+      screenListeners={{ tabPress: () => { void triggerHaptic.selection(); } }}
       screenOptions={{
         headerStyle: { backgroundColor: Colors.background },
         headerShadowVisible: false,
@@ -48,6 +51,20 @@ export default function TabLayout() {
           title: 'Discover',
           headerShown: false,
           tabBarIcon: ({ color }) => <TourTarget name="discover"><Compass size={21} color={color} strokeWidth={2} /></TourTarget>,
+        }}
+      />
+      <Tabs.Screen
+        name="maps"
+        options={{
+          title: 'Maps',
+          headerShown: false,
+          tabBarIcon: ({ focused }) => (
+            <TourTarget name="maps">
+              <View style={{ borderRadius: 18, paddingVertical: 4, paddingHorizontal: 10, backgroundColor: focused ? Colors.peach : Colors.peachSubtle }}>
+                <MapPinned size={21} color={focused ? Colors.inkDark : Colors.peach} strokeWidth={2} />
+              </View>
+            </TourTarget>
+          ),
         }}
       />
       <Tabs.Screen
