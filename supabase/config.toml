@@ -496,3 +496,6 @@ verify_jwt = false
 
 [functions.mobile-account-delete]
 verify_jwt = false
+
+[functions.calendar-events]
+verify_jwt = false

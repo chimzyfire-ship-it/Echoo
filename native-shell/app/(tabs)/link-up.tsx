@@ -1,3 +1,4 @@
+import {AddToCalendar} from '@/src/calendar/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
@@ -368,13 +369,15 @@ export default function LinkUpScreen() {
                 })
               }
               trailingAction={
+                <View style={{flexDirection:'row',alignItems:'center'}}>
+                <AddToCalendar compact entry={{id:'',title:'Link Up with '+conversation.peer.displayName,location:'',kind:'Link Up',start:NaN,minutes:60}} />
                 <PrimaryButton
                   label="End"
                   variant="danger"
                   fullWidth={false}
                   disabled={busy}
                   onPress={() => void runAction(() => endMatch(conversation.matchId))}
-                />
+                /></View>
               }
             />
           ))}

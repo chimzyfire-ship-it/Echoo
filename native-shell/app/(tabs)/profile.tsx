@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#1d1e1b' },
   content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 36, gap: 26 },
   profileHero: { height: 300, marginHorizontal: -24, marginTop: -12, marginBottom: -12, paddingHorizontal: 24, paddingBottom: 22, justifyContent: 'flex-end', overflow: 'hidden', borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: '#282820' },
-  coverFallback: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: '#33392b' },
+  coverFallback: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#33392b' },
   coverInitial: { color: 'rgba(247, 213, 178, 0.45)', fontFamily: Fonts.display, fontSize: 160 },
   profileHeroCopy: { gap: 4 },
   profileName: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 31, lineHeight: 36, letterSpacing: -0.6 },

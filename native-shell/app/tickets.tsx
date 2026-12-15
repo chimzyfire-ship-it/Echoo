@@ -1,3 +1,5 @@
+import {AddToCalendar,useOpenCalendar} from '@/src/calendar/shared';
+import {cityEntry,ticketEntry} from '@/src/calendar/model';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -18,7 +20,6 @@ import {
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -67,6 +68,7 @@ function formatFullDate(value: string | null | undefined): string {
 
 export default function TicketsScreen() {
   const router = useRouter();
+  const openCalendar = useOpenCalendar();
   const insets = useSafeAreaInsets();
   const { user, profile } = useAuth();
   const { location } = useEchooLocation();
@@ -125,12 +127,7 @@ export default function TicketsScreen() {
   }
 
   function handleAddToCalendar(ticket: Ticket) {
-    void triggerHaptic.light();
-    Alert.alert(
-      'Echoo Calendar Pass',
-      `${ticket.eventTitle || 'Echoo Event'}\n${formatFullDate(ticket.startsAt)}\nVenue: ${ticket.venueName || 'TBA'}`,
-      [{ text: 'OK' }]
-    );
+    openCalendar(ticketEntry(ticket));
   }
 
   return (
@@ -244,6 +241,7 @@ export default function TicketsScreen() {
                         </View>
                       ) : null}
                     </View>
+                    <AddToCalendar entry={cityEntry(item)} />
                     <Text style={styles.saleTitle} numberOfLines={2}>
                       {item.title}
                     </Text>

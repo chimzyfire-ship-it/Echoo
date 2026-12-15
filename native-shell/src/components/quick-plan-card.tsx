@@ -1,3 +1,5 @@
+import {AddToCalendar} from '@/src/calendar/shared';
+import {flowEntry} from '@/src/calendar/model';
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import type { QuickPlan, QuickPlanStop } from '@/src/models';
@@ -17,6 +19,7 @@ export function QuickPlanCard({ plan, renderProgress, onPlaceLayout }: { plan: Q
     <View style={styles.intro}>
       <Text style={styles.kicker}>YOUR OUTING{plan.city ? ` IN ${plan.city.toUpperCase()}` : ''}</Text>
       <Text style={styles.title}>{plan.title}</Text>
+      <AddToCalendar entry={flowEntry(plan)} />
       <Text style={styles.body}>Built around {plan.anchorName}. {plan.stopCount} places{plan.stopCount < plan.requestedStopCount ? ` of ${plan.requestedStopCount} requested` : ''}.</Text>
       <Text style={styles.caption}>{plan.budgetStyle === 'value' ? 'Low' : plan.budgetStyle === 'elevated' ? 'High' : 'Regular'} budget preference. {plan.mood === 'hype' ? 'Lively' : plan.mood === 'curious' ? 'Curious' : 'Chill'} mood.</Text>
       <Text style={styles.budget}>{formatPlanBudget(plan)}</Text>

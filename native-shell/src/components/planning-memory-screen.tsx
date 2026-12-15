@@ -1,3 +1,5 @@
+import {AddToCalendar} from '@/src/calendar/shared';
+import {flowEntry} from '@/src/calendar/model';
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -301,6 +303,7 @@ export function PlanningMemoryScreen() {
                 <Text style={styles.body}>
                   {row.plan.stops.map((stop) => stop.name).join(" → ")}
                 </Text>
+                <AddToCalendar entry={flowEntry({...row.plan,planId:row.id})} />
                 <Text style={styles.note}>
                   {new Date(row.created_at).toLocaleDateString()}{" "}
                   {row.saved_at ? "· Saved" : ""} · Recheck hours before going.
