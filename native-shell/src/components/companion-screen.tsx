@@ -21,7 +21,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
+  ScrollView, type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -90,7 +90,7 @@ export function CompanionScreen({
     controller = useRef<AbortController | null>(null),
     locked = useRef(false),
     mounted = useRef(true),
-    scroll = useRef<ScrollView>(null);
+    scroll = useRef<ScrollViewInstance>(null);
   const retry = useRef<{ query: string; requestId: string } | null>(null),
     initialized = useRef(false),
     lastCity = useRef(location.city),

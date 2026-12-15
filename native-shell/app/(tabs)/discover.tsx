@@ -199,7 +199,7 @@ export default function DiscoverScreen() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6 }]}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={discovery.isRefetching} onRefresh={discovery.refetch} tintColor={Colors.peach} />}
+        refreshControl={<RefreshControl refreshing={discovery.isRefetching} onRefresh={() => void discovery.refetch()} tintColor={Colors.peach} />}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.filterRow}>
