@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useDiscoveryImage, photoCredit } from './use-discovery-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MapPin, Star } from 'lucide-react-native';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -11,11 +11,14 @@ import { triggerHaptic } from '@/src/utils/haptics';
 export function EditorialPlaceCard({ place, onPress, featured = false }: {
   place: DiscoveryCard; onPress: () => void; featured?: boolean;
 }) {
-  const [failedUrl, setFailedUrl] = useState<string>();
-  const url = place.image?.url;
+  const { image, fail } = useDiscoveryImage(place);
+  const url = image?.url;
+  const credit = photoCredit(image) || (place.source === 'google_places' ? 'Google Maps' : '');
   const category = place.category.replace(/[_-]+/g, ' ');
   const distance = place.distanceMeters;
-  const location = distance == null ? place.city : distance < 1000
+  const location = distance == null ? place.city : place.country === 'GB'
+    ? distance < 161 ? 'Under 0.1 mi away' : `${(distance / 1609.344).toFixed(1)} mi away`
+    : distance < 1000
     ? `${Math.round(distance)} m away` : `${(distance / 1000).toFixed(1)} km away`;
   const rating = place.community?.ratingAverage;
   return (
@@ -24,9 +27,9 @@ export function EditorialPlaceCard({ place, onPress, featured = false }: {
       onPress={() => { void triggerHaptic.light(); onPress(); }}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
       <View style={[styles.media, featured && styles.hero]}>
-        {url && failedUrl !== url ? (
+        {url ? (
           <Image source={{ uri: url }} resizeMode="cover" style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
-            onError={() => setFailedUrl(url)} />
+            onError={() => fail(url)} />
         ) : (
           <LinearGradient colors={['#615447', '#302d29']} style={styles.fallback}>
             {!featured ? (
@@ -63,11 +66,13 @@ export function EditorialPlaceCard({ place, onPress, featured = false }: {
           <Text style={styles.meta} numberOfLines={1}>{location}{place.startsAt ? ' · Event' : ''}</Text>
         </View>
       ) : null}
+      {credit ? <Text style={styles.credit}>{credit}</Text> : null}
     </Pressable>
     </View>
   );
 }
 const styles = StyleSheet.create({
+  credit: { fontFamily: Fonts.ui, color: '#c6c0b5', fontSize: 11, marginTop: 5 },
   card: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },
   media: { aspectRatio: 0.92, borderRadius: 19, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: '#34302b' },

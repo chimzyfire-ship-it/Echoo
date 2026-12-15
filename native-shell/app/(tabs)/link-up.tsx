@@ -506,7 +506,7 @@ function PlacePickerModal({
   const deferredSearch = useDeferredValue(search.trim());
 
   const discovery = useQuery({
-    queryKey: ['linkup-places', deferredSearch, location.city, location.latitude, location.longitude],
+    queryKey: ['linkup-places', deferredSearch, location.market, location.city, location.latitude, location.longitude],
     enabled: visible,
     queryFn: ({ signal }) =>
       getDiscovery(
@@ -526,7 +526,7 @@ function PlacePickerModal({
     const seen = new Set<string>();
     for (const place of [...feed.nearby.items, ...feed.recommended.items, ...feed.all.items]) {
       const key = place.canonicalId || place.id;
-      if (seen.has(key)) continue;
+      if (place.type !== 'place' || !/^[0-9a-f-]{36}$/i.test(key) || seen.has(key)) continue;
       seen.add(key);
       places.push(place);
       if (places.length >= 24) break;

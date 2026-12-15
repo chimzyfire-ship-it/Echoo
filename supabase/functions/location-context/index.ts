@@ -1,13 +1,15 @@
 import {
   CORS_HEADERS,
-  GTA_REGION,
-  resolveOntarioGps,
+  findMarkets,
+  resolveDiscoveryGps,
   jsonResponse,
   normalizeCityName,
   getSupabaseAdmin,
 } from "../_shared/location.ts";
 
 type Payload = {
+  lookup?: unknown;
+  country?: unknown;
   lat?: unknown;
   lng?: unknown;
   city?: unknown;
@@ -38,6 +40,16 @@ Deno.serve(async (req) => {
     const body: Payload = req.method === "POST"
       ? await req.json().catch(() => ({}))
       : {};
+    if (body.lookup !== undefined) {
+      const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
+      const blocked = await requireMobileAccess(req);
+      if (blocked) return blocked;
+      const query = clean(body.lookup);
+      if (query.length < 2 || query.length > 100 || (body.country !== 'CA' && body.country !== 'GB')) {
+        return jsonResponse({ error: 'Enter a town, city or postcode in Canada or the UK.' }, 422);
+      }
+      return jsonResponse({ choices: await findMarkets(query, body.country) });
+    }
     const lat = optionalNumber(body.lat ?? url.searchParams.get("lat"));
     const lng = optionalNumber(body.lng ?? url.searchParams.get("lng"));
     const suppliedCity = clean(body.city ?? url.searchParams.get("city"));
@@ -78,29 +90,22 @@ Deno.serve(async (req) => {
       });
     }
 
-    const resolved = await resolveOntarioGps(getSupabaseAdmin(), lat, lng);
-    if (!resolved) {
-      return jsonResponse({
-        supported: false,
-        reason: "outside_ontario",
-        message: "Choose a location in Ontario.",
-        fallback: GTA_REGION,
-      });
-    }
-
-    const accuracyMeters = optionalNumber(
-      body.accuracyMeters ?? url.searchParams.get("accuracyMeters"),
-    );
-
+    const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
+    const blocked = await requireMobileAccess(req);
+    if (blocked) return blocked;
+    const market = await resolveDiscoveryGps(getSupabaseAdmin(), lat, lng);
+    if (!market) return jsonResponse({
+      supported: false, reason: 'outside_coverage',
+      message: 'Choose a location in Canada or the United Kingdom.',
+    });
+    const accuracyMeters = optionalNumber(body.accuracyMeters ?? url.searchParams.get("accuracyMeters"));
     return jsonResponse({
       supported: true,
-      scope: "ontario",
-      mode: "gps_precise",
-      municipality: resolved?.municipality || null,
-      regionalMunicipality: resolved.regionalMunicipality,
-      label: resolved?.municipality
-        ? `Near you in ${resolved.municipality}`
-        : "Near you in Ontario",
+      market,
+      scope: market.country,
+      mode: 'gps_precise',
+      municipality: market.name,
+      label: 'Near you in ' + market.name,
       accuracyMeters: accuracyMeters === undefined
         ? null
         : Math.max(0, Math.round(accuracyMeters)),

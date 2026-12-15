@@ -1,4 +1,5 @@
 import {AddToCalendar} from '@/src/calendar/shared';
+import { useDiscoveryImage, photoCredit } from '@/src/components/use-discovery-image';
 import { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,7 +47,10 @@ export default function PlaceDetailScreen() {
   const { id: rawId, section } = useLocalSearchParams<{ id?: string | string[]; section?: string }>();
   const routeId = Array.isArray(rawId) ? rawId[0] ?? '' : rawId ?? '';
   const cached = getCachedPlace(routeId);
-  const canonicalId = cached?.canonicalId || routeId;
+  const { image, fail } = useDiscoveryImage(cached);
+  const supportsQuickPlan = cached?.source !== 'google_places' ||
+    (cached.country === 'CA' && cached.region === 'Ontario');
+  const canonicalId = cached?.canonicalId || (routeId.startsWith('google:') ? '' : routeId);
   // Onboarding taste plus the active location — never invented spending
   // history, never a stale city.
   const quickPlanProfile: QuickPlanProfileInput = {
@@ -147,7 +151,7 @@ export default function PlaceDetailScreen() {
     );
   }
 
-  if (detail.isError && !cached) {
+  if ((detail.isError || !canonicalId) && !cached) {
     return (
       <View style={styles.screen}>
         <ScreenMessage
@@ -180,7 +184,7 @@ export default function PlaceDetailScreen() {
     .map((photo) => text(photo.image_url))
     .filter(Boolean)
     .slice(0, 4);
-  const photos = approvedPhotos.length ? approvedPhotos : cached?.image?.url ? [cached.image.url] : [];
+  const photos = approvedPhotos.length ? approvedPhotos : image?.url ? [image.url] : [];
   const pulseItems = data?.pulse?.items.slice(0, 3) ?? [];
   const profileRow = (data?.profile as Record<string, unknown> | null | undefined) ?? null;
   const vibeTags = Array.isArray(profileRow?.vibe_tags)
@@ -210,7 +214,7 @@ export default function PlaceDetailScreen() {
     >
       <View style={styles.hero}>
         {heroPhoto && failedPhoto !== heroPhoto ? (
-          <Image source={{ uri: heroPhoto }} style={styles.heroImage} resizeMode="cover" onError={() => setFailedPhoto(heroPhoto)} />
+          <Image source={{ uri: heroPhoto }} style={styles.heroImage} resizeMode="cover" onError={() => heroPhoto === image?.url ? fail(heroPhoto) : setFailedPhoto(heroPhoto)} />
         ) : (
           <LinearGradient colors={['#655a49', '#282b25']} style={styles.heroFallback}><MapPin size={42} strokeWidth={1} color={Colors.peach} /></LinearGradient>
         )}
@@ -222,6 +226,7 @@ export default function PlaceDetailScreen() {
           {photos.length > 1 ? <Text style={styles.photoCount}>{photos.indexOf(heroPhoto) + 1} / {photos.length} PHOTOS</Text> : null}
         </View>
       </View>
+      {photoCredit(image) && heroPhoto === image?.url ? <Text style={[styles.note, { marginHorizontal: 24 }]}>{photoCredit(image)}</Text> : null}
       {photos.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photoRow}>
         {photos.map((uri, index) => <Pressable key={uri} accessibilityRole="button" accessibilityLabel={`View photo ${index + 1} of ${photos.length}`} accessibilityState={{ selected: uri === heroPhoto }} onPress={() => setSelectedPhoto(uri)} style={[styles.photoButton, uri === heroPhoto && styles.photoSelected]}><Image source={{ uri }} style={styles.photoThumb} resizeMode="cover" /></Pressable>)}
       </ScrollView> : null}
@@ -300,13 +305,12 @@ export default function PlaceDetailScreen() {
               icon={<ArrowUpRight size={17} color={Colors.ink} />}
             /></View>
           ) : null}
-          <PrimaryButton
+          {canonicalId ? <PrimaryButton
             label="Check in for Link Up"
             variant="quiet"
             onPress={() => linkUp.mutate()}
             loading={linkUp.isPending}
-            disabled={!canonicalId}
-          />
+          /> : null}
         </View>
 
         {linkUp.isError ? (
@@ -411,11 +415,11 @@ export default function PlaceDetailScreen() {
         ) : null}
 
         <Text style={styles.note}>
-          Place details and photos from Echoo. Check with the venue for the latest hours.
+          {cached?.source === 'google_places' ? 'Place details from Google Maps.' : 'Place details from Echoo.'} Check with the venue for the latest hours.
         </Text>
       </View>
     </ScrollView>
-    <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 14) }]}>
+    {supportsQuickPlan ? <View style={[styles.dock, { paddingBottom: Math.max(insets.bottom, 14) }]}>
       {quickPlan.isError ? (
         <Text style={styles.dockError}>{quickPlan.error instanceof Error ? quickPlan.error.message : 'Quick Plan failed.'}</Text>
       ) : null}
@@ -423,7 +427,7 @@ export default function PlaceDetailScreen() {
         setChoices({ ...defaultOutingChoices, budgetStyle: profile?.budget === '$$$' ? 'elevated' : profile?.budget === '$$' ? 'balanced' : 'value', mood: profile?.energy === 'hype' || profile?.energy === 'curious' ? profile.energy : 'chill' });
         setSettingUpOuting(true);
       }} />
-    </View>
+    </View> : null}
     </View>
   );
 }

@@ -116,7 +116,7 @@ export default function HomeScreen() {
       'home-recommendation',
       recommendationQuery,
       profileKey,
-      location.city,
+      location.market, location.city,
       location.latitude,
       location.longitude,
       culture?.slug ?? '',

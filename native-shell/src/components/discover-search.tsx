@@ -1,3 +1,4 @@
+import type { Market } from '@/src/models';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -6,9 +7,9 @@ import { edgeRequest } from '@/src/services/api';
 import { Colors, Fonts } from '@/src/theme/tokens';
 
 type Suggestion = { label: string; value: string; subtitle?: string; entityId?: string; source?: string };
-type Suggestions = { suggestions: Suggestion[]; supported: boolean; providerStatus?: string };
+type Suggestions = { country?: string; suggestions: Suggestion[]; supported: boolean; providerStatus?: string };
 
-export function DiscoverSearch({ value, city, onSearch }: { value: string; city: string; onSearch: (value: string) => void }) {
+export function DiscoverSearch({ value, city, market, onSearch }: { value: string; city: string; market?: Market; onSearch: (value: string) => void }) {
   const [draft, setDraft] = useState(value);
   const [debounced, setDebounced] = useState('');
   const [focused, setFocused] = useState(false);
@@ -19,14 +20,14 @@ export function DiscoverSearch({ value, city, onSearch }: { value: string; city:
   }, [draft]);
   const ready = focused && debounced.length >= 2 && debounced === draft.trim();
   const query = useQuery({
-    queryKey: ['search-suggestions', city, debounced],
+    queryKey: ['search-suggestions', city, market, debounced],
     enabled: ready,
-    queryFn: ({ signal }) => edgeRequest<Suggestions>('search-suggestions', { body: { query: debounced, city, limit: 7 }, signal }),
+    queryFn: ({ signal }) => edgeRequest<Suggestions>('search-suggestions', { body: { query: debounced, city, market, limit: 7 }, signal }),
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
-  const suggestions = ready ? query.data?.suggestions ?? [] : [];
+  const suggestions = ready && (!market || query.data?.country === market.country) ? query.data?.suggestions ?? [] : [];
   function submit(next: string) {
     setDraft(next);
     setFocused(false);

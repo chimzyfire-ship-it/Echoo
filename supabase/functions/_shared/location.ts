@@ -711,3 +711,88 @@ export function clampLimit(value: unknown): number {
   if (!Number.isFinite(parsed)) return 50;
   return Math.max(1, Math.min(Math.round(parsed), 100));
 }
+
+// Discovery has wider coverage than the Ontario ingestion and planning registries.
+// A market centre is a search hint only. Live results are checked against the
+// provider's country and coordinates before any photo is signed.
+export type Market = {
+  name: string;
+  country: 'CA' | 'GB';
+  region: string;
+  lat: number;
+  lng: number;
+};
+
+export function discoveryMarket(value: unknown) {
+  const m = value as Market;
+  if (!m || typeof m.name !== 'string' || typeof m.region !== 'string' ||
+      !m.name.trim() || m.name.length > 100 || m.region.length > 80 ||
+      !Number.isFinite(m.lat) || !Number.isFinite(m.lng)) return null;
+  const valid = m.country === 'GB'
+    ? m.lat >= 49.8 && m.lat <= 61.1 && m.lng >= -8.8 && m.lng <= 2
+    : m.country === 'CA' && m.lat >= 41.6 && m.lat <= 83.2 && m.lng >= -141.1 && m.lng <= -52.5;
+  if (!valid) return null;
+  const ontario = m.country === 'CA' && ['Ontario', 'ON'].includes(m.region);
+  return {
+    name: m.name.trim(), lat: m.lat, lng: m.lng, country: m.country,
+    provinceName: m.region, coverageLevel: 'municipality' as const,
+    // The current owned search RPC only contains Ontario records.
+    liveOnly: !ontario || !normalizeCityName(m.name),
+  };
+}
+
+function marketFromAddress(result: any, lat: number, lng: number): Market | null {
+  const component = (type: string) => result?.address_components?.find((c: any) => c.types?.includes(type));
+  const country = component('country')?.short_name;
+  if (country !== 'CA' && country !== 'GB') return null;
+  const region = component('administrative_area_level_1')?.long_name || '';
+  const name = ['postal_town', 'locality', 'sublocality', 'neighborhood', 'administrative_area_level_3',
+    'administrative_area_level_2'].map(type => component(type)?.long_name).find(Boolean) || region;
+  const market = { country, region, name, lat, lng };
+  return discoveryMarket(market) ? market : null;
+}
+
+async function geocodeMarket(params: Record<string, string>) {
+  const key = Deno.env.get('GOOGLE_GEOCODING_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
+  const unavailable = 'Location search is unavailable. Choose a featured city or try again later.';
+  if (!key) throw new Error(unavailable);
+  try {
+    const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+    url.search = new URLSearchParams({ ...params, language: 'en', key }).toString();
+    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error();
+    const payload = await response.json();
+    if (payload.status === 'ZERO_RESULTS') return [];
+    if (payload.status !== 'OK' || !Array.isArray(payload.results)) throw new Error();
+    return payload.results;
+  } catch {
+    throw new Error(unavailable);
+  }
+}
+
+export async function findMarkets(query: string, country: 'CA' | 'GB') {
+  const results = await geocodeMarket({ address: query, components: 'country:' + country });
+  const choices: Market[] = [];
+  for (const result of results) {
+    const point = result.geometry?.location;
+    const market = marketFromAddress(result, point?.lat, point?.lng);
+    if (market?.country !== country || result.partial_match ||
+        result.types?.some((t: string) => ['country','administrative_area_level_1','street_address','premise'].includes(t))) continue;
+    const area = result.address_components?.find((c: any) =>
+      c.types?.some((t: string) => ['postal_code','postal_code_prefix','neighborhood','sublocality','locality'].includes(t)))?.long_name;
+    if (area && area !== market.name) market.name = area + ', ' + market.name;
+    if (discoveryMarket(market) && !choices.some(c => c.name === market.name && c.region === market.region)) choices.push(market);
+  }
+  return choices.slice(0, 6);
+}
+
+export async function resolveDiscoveryGps(db: SupabaseAdmin, lat: number, lng: number): Promise<Market | null> {
+  if (isInsideGtaBounds(lat, lng)) {
+    const { data, error } = await db.rpc('resolve_gta_municipality', { p_lat: lat, p_lng: lng });
+    if (!error && data?.[0]?.municipality) {
+      return { name: data[0].municipality, country: 'CA', region: 'Ontario', lat, lng };
+    }
+  }
+  const results = await geocodeMarket({ latlng: lat + ',' + lng });
+  return marketFromAddress(results[0], lat, lng);
+}

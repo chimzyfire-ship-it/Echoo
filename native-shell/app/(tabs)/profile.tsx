@@ -29,9 +29,9 @@ export default function ProfileScreen() {
   const { user, profile, signOut, refreshProfile } = useAuth();
 
   const tickets = useQuery({
-    queryKey: ['my-tickets', profile?.email],
-    enabled: Boolean(profile?.email),
-    queryFn: ({ signal }) => getMyTickets(profile!.email, signal),
+    queryKey: ['my-tickets', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: ({ signal }) => getMyTickets(signal),
   });
 
   const displayName = profile?.displayName ?? user?.email?.split('@')[0] ?? 'Member';

@@ -1,6 +1,6 @@
 import { providerFailure } from '../_shared/provider-status.ts';
 
-export async function googleSuggestions(input: { query: string; city: { lat: number; lng: number; coverageLevel?: string }; apiKey?: string }) {
+export async function googleSuggestions(input: { query: string; city: { lat: number; lng: number; country?: string; coverageLevel?: string }; apiKey?: string }) {
   if (!input.apiKey) return { suggestions: [], status: 'not_configured' };
   try {
     const response = await fetch('https://places.googleapis.com/v1/places:autocomplete', {
@@ -9,9 +9,9 @@ export async function googleSuggestions(input: { query: string; city: { lat: num
         'X-Goog-FieldMask': 'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat' },
       body: JSON.stringify({
         input: input.query,
-        includedRegionCodes: ['ca'],
+        includedRegionCodes: [(input.city.country || 'CA').toLowerCase()],
         languageCode: 'en',
-        regionCode: 'ca',
+        regionCode: (input.city.country || 'CA').toLowerCase(),
         locationRestriction: { circle: { center: { latitude: input.city.lat, longitude: input.city.lng }, radius: input.city.coverageLevel === 'municipality' ? 25000 : 50000 } },
       }),
       signal: AbortSignal.timeout(2500),

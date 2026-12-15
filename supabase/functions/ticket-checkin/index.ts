@@ -1,3 +1,4 @@
+import { secretMatches, withOperatorOrigin } from "../_shared/security.ts";
 import {
   CORS_HEADERS,
   getSupabaseAdmin,
@@ -9,10 +10,10 @@ function isAuthorized(req: Request): boolean {
     Deno.env.get("TICKETING_ADMIN_TOKEN") ||
     Deno.env.get("LOCATION_ADMIN_TOKEN");
   const provided = req.headers.get("x-admin-token") || "";
-  return Boolean(expected && provided && expected === provided);
+  return secretMatches(expected, provided);
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withOperatorOrigin(async (req) => {
   if (req.method === "OPTIONS")
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (!isAuthorized(req)) return jsonResponse({ error: "Unauthorized" }, 401);
@@ -26,7 +27,8 @@ Deno.serve(async (req) => {
     const eventId = body.eventId;
     const code = String(body.code || "").trim();
     const operatorLabel = body.operatorLabel || null;
-    if (!eventId || !code)
+    const qr = /^[0-9a-f]{64}$/i.test(code);
+    if (!eventId || (!qr && !/^[\p{L}\d.'-]{1,3}-[a-f\d]{8}$/iu.test(code)))
       return jsonResponse({ error: "eventId and code are required." }, 422);
 
     const { data: ticket, error } = await supabase
@@ -34,7 +36,7 @@ Deno.serve(async (req) => {
       .select(
         "*, ticket_orders(buyer_name,buyer_email,status), ticketed_events(title), ticket_tiers(name)",
       )
-      .or(`display_code.eq.${code.toUpperCase()},qr_token.eq.${code}`)
+      .eq(qr ? "qr_token" : "display_code", qr ? code : code.toUpperCase())
       .maybeSingle();
     if (error) throw error;
 
@@ -69,6 +71,9 @@ Deno.serve(async (req) => {
       );
     }
 
+    if (ticket.ticket_orders?.status !== "confirmed") {
+      return jsonResponse({ status: "invalid", message: "Order is not confirmed." }, 409);
+    }
     if (ticket.checked_in_at) {
       await supabase.from("ticket_checkin_logs").insert({
         ticket_item_id: ticket.id,
@@ -93,11 +98,13 @@ Deno.serve(async (req) => {
       .from("ticket_items")
       .update({ checked_in_at: checkedInAt })
       .eq("id", ticket.id)
+      .is("checked_in_at", null)
       .select(
         "*, ticket_orders(buyer_name,buyer_email,status), ticketed_events(title), ticket_tiers(name)",
       )
-      .single();
+      .maybeSingle();
     if (updateError) throw updateError;
+    if (!updated) return jsonResponse({ status: "already_used", message: "Ticket was already checked in." }, 409);
 
     await supabase.from("ticket_checkin_logs").insert({
       ticket_item_id: updated.id,
@@ -117,4 +124,4 @@ Deno.serve(async (req) => {
     const message = err instanceof Error ? err.message : JSON.stringify(err);
     return jsonResponse({ error: message }, 500);
   }
-});
+}));

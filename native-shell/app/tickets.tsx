@@ -1,6 +1,5 @@
 import {AddToCalendar,useOpenCalendar} from '@/src/calendar/shared';
 import {cityEntry,ticketEntry} from '@/src/calendar/model';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Linking from 'expo-linking';
@@ -13,13 +12,12 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  Mail,
-  Search,
   Sparkles,
   Ticket as TicketIcon,
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -27,7 +25,6 @@ import {
   Share,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -40,8 +37,6 @@ import { useEchooLocation } from '@/src/providers/location-provider';
 import { getMyTickets, getTicketsForSale } from '@/src/services/api';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
-
-const STORAGE_EMAIL_KEY = 'echoo_ticket_buyer_email';
 
 function formatEventDate(value: string | null | undefined): string {
   if (!value) return 'Dates to be announced';
@@ -70,49 +65,31 @@ export default function TicketsScreen() {
   const router = useRouter();
   const openCalendar = useOpenCalendar();
   const insets = useSafeAreaInsets();
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { location } = useEchooLocation();
   const [tab, setTab] = useState<'on_sale' | 'my_passes'>('on_sale');
-  const [emailInput, setEmailInput] = useState(profile?.email || user?.email || '');
-  const [activeEmail, setActiveEmail] = useState(profile?.email || user?.email || '');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_EMAIL_KEY).then((saved) => {
-      if (saved && !activeEmail) {
-        setEmailInput(saved);
-        setActiveEmail(saved);
-      }
-    });
-  }, [activeEmail]);
-
   const onSaleQuery = useQuery({
-    queryKey: ['tickets-for-sale', location.city],
-    queryFn: ({ signal }) => getTicketsForSale(location.city, signal),
+    queryKey: ['tickets-for-sale', location.market, location.city],
+    queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
   });
 
   const myTicketsQuery = useQuery({
-    queryKey: ['my-tickets', activeEmail],
-    enabled: Boolean(activeEmail),
-    queryFn: ({ signal }) => getMyTickets(activeEmail, signal),
+    queryKey: ['my-tickets', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: ({ signal }) => getMyTickets(signal),
   });
-
-  function handleLookup() {
-    const trimmed = emailInput.trim();
-    if (!trimmed) return;
-    void triggerHaptic.light();
-    void AsyncStorage.setItem(STORAGE_EMAIL_KEY, trimmed);
-    setActiveEmail(trimmed);
-  }
 
   async function handleCopyCode(code: string, index: number) {
     if (!code) return;
     void triggerHaptic.selection();
     try {
-      await Share.share({
+      const result = await Share.share({
         message: `Echoo Pass Code: ${code}`,
         title: 'Echoo Ticket Pass',
       });
+      if (result.action !== Share.sharedAction) return;
       setCopiedIndex(index);
       setTimeout(() => setCopiedIndex(null), 2000);
     } catch {
@@ -121,9 +98,12 @@ export default function TicketsScreen() {
   }
 
   function handleOpenTicket(url: string) {
-    if (!url) return;
+    if (!url) {
+      Alert.alert('Ticket link unavailable', 'Check with the organiser for booking details.');
+      return;
+    }
     void triggerHaptic.light();
-    void Linking.openURL(url);
+    void Linking.openURL(url).catch(() => Alert.alert('Could not open ticket link', 'Try again later.'));
   }
 
   function handleAddToCalendar(ticket: Ticket) {
@@ -250,7 +230,7 @@ export default function TicketsScreen() {
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </Text>
                     <View style={styles.saleActionRow}>
-                      <Text style={styles.saleCity}>{item.city || 'Greater Toronto Area'}</Text>
+                      <Text style={styles.saleCity}>{item.city || location.city}</Text>
                       <View style={styles.saleGetBtn}>
                         <Text style={styles.saleGetText}>{item.actionLabel || 'See tickets'}</Text>
                       </View>
@@ -280,33 +260,11 @@ export default function TicketsScreen() {
         {/* MY PASSES TAB */}
         {tab === 'my_passes' ? (
           <View style={styles.myPassesWrap}>
-            {/* Email Lookup Pill */}
-            <View style={styles.lookupPill}>
-              <Mail size={16} color={Colors.peach} />
-              <TextInput
-                value={emailInput}
-                onChangeText={setEmailInput}
-                placeholder="Enter your order email"
-                placeholderTextColor={Colors.textMuted}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                autoCorrect={false}
-                returnKeyType="search"
-                onSubmitEditing={handleLookup}
-                style={styles.lookupInput}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Search tickets"
-                onPress={handleLookup}
-                style={styles.lookupButton}
-              >
-                <Search size={16} color={Colors.inkDark} />
-              </Pressable>
-            </View>
-
             {myTicketsQuery.isLoading ? (
               <ScreenLoading label="Looking up your passes…" />
+            ) : myTicketsQuery.isError ? (
+              <ScreenMessage title="Could not load your passes" body="Check your connection and sign in with your verified account."
+                action={<PrimaryButton label="Try again" onPress={() => void myTicketsQuery.refetch()} />} />
             ) : myTicketsQuery.data?.length ? (
               <View style={styles.passList}>
                 {myTicketsQuery.data.map((ticket, idx) => (
@@ -355,7 +313,7 @@ export default function TicketsScreen() {
                           {copiedIndex === idx ? (
                             <>
                               <Check size={13} color={Colors.peachLight} />
-                              <Text style={styles.copyBtnText}>Copied</Text>
+                              <Text style={styles.copyBtnText}>Shared</Text>
                             </>
                           ) : (
                             <>
@@ -387,7 +345,7 @@ export default function TicketsScreen() {
                           style={styles.passActionPrimary}
                         >
                           <ExternalLink size={14} color={Colors.inkDark} />
-                          <Text style={styles.passActionPrimaryText}>View event</Text>
+                          <Text style={styles.passActionPrimaryText}>Explore events</Text>
                         </Pressable>
                       </View>
                     </View>
@@ -398,8 +356,7 @@ export default function TicketsScreen() {
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyTitle}>Nothing saved here yet</Text>
                 <Text style={styles.emptyBody}>
-                  Your Echoo passes appear automatically after checkout. Enter the email address used during order to
-                  restore them on this device.
+                  Passes confirmed through Echoo appear here when you sign in with the account you used at checkout.
                 </Text>
               </View>
             )}
@@ -608,32 +565,6 @@ const styles = StyleSheet.create({
   },
   myPassesWrap: {
     gap: 16,
-  },
-  lookupPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(24, 22, 21, 0.85)',
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.12)',
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    minHeight: 52,
-    gap: 10,
-  },
-  lookupInput: {
-    flex: 1,
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    paddingVertical: 0,
-  },
-  lookupButton: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: Colors.peach,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   passList: {
     gap: 18,

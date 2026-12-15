@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import type { EchooLocation } from '@/src/models';
-import { DEFAULT_LOCATION, manualMunicipalityLocation } from '@/src/services/location';
+import type { EchooLocation, Market } from '@/src/models';
+import { DEFAULT_LOCATION, FEATURED_MARKETS, manualMunicipalityLocation, marketLocation } from '@/src/services/location';
 import { resolveLocationContext } from '@/src/services/api';
 import { bounded, deviceLocation, DeviceLocationError } from '@/src/services/device-location';
 
@@ -12,7 +12,7 @@ type LocationContextValue = {
   isResolving: boolean;
   error: string | null;
   needsSettings: boolean;
-  chooseMunicipality: (city: string) => boolean;
+  chooseMunicipality: (city: string | Market) => boolean;
   useDeviceLocation: () => Promise<boolean>;
 };
 const STORAGE_KEY = 'echoo:location:city:v1';
@@ -42,10 +42,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     setIsResolving(false);
   }
 
-  function chooseMunicipality(city: string) {
-    const nextLocation = manualMunicipalityLocation(city);
+  function chooseMunicipality(city: string | Market) {
+    const nextLocation = typeof city === 'string' ? manualMunicipalityLocation(city) : marketLocation(city);
     if (!nextLocation) {
-      setError('Choose a listed Ontario city or GTA municipality.');
+      setError('Select a town or city in Canada or the UK.');
       return false;
     }
     cancel();
@@ -54,7 +54,9 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     setNeedsSettings(false);
     setLocation(nextLocation);
-    saveCity(nextLocation.city);
+    if (typeof city === 'string') saveCity(city);
+    else if (FEATURED_MARKETS.includes(city)) saveCity(city.country + ':' + city.name);
+    else writes.current = writes.current.then(() => AsyncStorage.removeItem(STORAGE_KEY)).catch(() => {});
     return true;
   }
 
@@ -77,9 +79,10 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         accuracyMeters: position.coords.accuracy ?? undefined,
       }, abort.signal), abort.signal);
       if (request !== locationRequest.current) return false;
-      if (!context.supported) throw new Error(context.message || 'Choose a location in Ontario.');
+      if (!context.supported) throw new Error(context.message || 'Select a location in Canada or the UK.');
       setLocation({
         mode: 'gps',
+        market: context.market,
         city: context.municipality || 'Ontario',
         label: context.label || 'Near you in Ontario',
         latitude: position.coords.latitude,
@@ -87,7 +90,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         accuracyMeters: context.accuracyMeters ?? position.coords.accuracy ?? undefined,
       });
       // Save only a verified selectable city, never device coordinates or GPS consent.
-      const city = manualMunicipalityLocation(context.municipality || '');
+      const city = !context.market || (context.market.country === 'CA' && context.market.region === 'Ontario')
+        ? manualMunicipalityLocation(context.municipality || '') : null;
       if (city) { fallback.current = city; saveCity(city.city); }
       return true;
     } catch (nextError) {

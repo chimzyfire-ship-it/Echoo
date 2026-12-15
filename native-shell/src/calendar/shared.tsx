@@ -25,7 +25,7 @@ export function useAgenda(
   const { location } = useEchooLocation();
   const owner = user?.id || '';
   const cityName = market?.city || location.city,
-    country = market?.country || 'CA';
+    country = market?.country || location.market?.country || 'CA';
   const dates = grid(selected, true);
   const from = shift(dates[0], 0),
     to = shift(dates[dates.length - 1], 1);
