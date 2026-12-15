@@ -51,6 +51,7 @@ function AppNavigator() {
     rootSegment === 'notifications' ||
     rootSegment === 'plan-map' ||
     rootSegment === 'weekend' ||
+    rootSegment === 'calendar' ||
     rootSegment === 'tickets' ||
     rootSegment === 'cinema';
 
@@ -129,6 +130,7 @@ function AppNavigator() {
         <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="plan-map" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="weekend" />
+        <Stack.Screen name="calendar" options={{ presentation: 'formSheet', sheetAllowedDetents: [0.94], sheetCornerRadius: 30, sheetGrabberVisible: true, animation: 'slide_from_bottom', contentStyle: { backgroundColor: '#11110f' } }} />
         <Stack.Screen name="tickets" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         <Stack.Screen name="cinema" options={{ presentation: 'card', animation: 'slide_from_right' }} />
       </Stack>

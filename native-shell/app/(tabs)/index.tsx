@@ -1,3 +1,4 @@
+import {CalendarIcon,HomeCalendar} from '@/src/calendar/shared';
 import { CompanionEntry } from '@/src/components/companion-entry';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -169,7 +170,7 @@ export default function HomeScreen() {
         >
           {/* Top Brand & Greeting Area matching Inspi */}
           <View style={styles.topSection}>
-            <View style={styles.brandRow}><BrandMark size="small" /><Pressable accessibilityRole="button" accessibilityLabel={`Change location, currently ${location.label}`} onPress={() => setLocationOpen(true)} style={({ pressed }) => [styles.homeLocation, { minHeight: 44, opacity: pressed ? 0.7 : 1 }]}><MapPin size={12} color={Colors.peach} /><Text style={styles.homeLocationText} numberOfLines={1}>{location.city}</Text></Pressable></View>
+            <View style={styles.brandRow}><BrandMark size="small" /><Pressable accessibilityRole="button" accessibilityLabel={`Change location, currently ${location.label}`} onPress={() => setLocationOpen(true)} style={({ pressed }) => [styles.homeLocation, { minHeight: 44, opacity: pressed ? 0.7 : 1 }]}><MapPin size={12} color={Colors.peach} /><Text style={styles.homeLocationText} numberOfLines={1}>{location.city}</Text></Pressable><CalendarIcon /></View>
 
             <View style={styles.greetingWrap}>
               <Text style={styles.greeting}>
@@ -179,6 +180,8 @@ export default function HomeScreen() {
 
             </View>
           </View>
+
+          <HomeCalendar />
 
           {/* 4 Mood Action Buttons matching Inspi */}
           <View style={styles.moods}>

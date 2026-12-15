@@ -1,3 +1,4 @@
+import {AddToCalendar} from '@/src/calendar/shared';
 import { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -274,6 +275,7 @@ export default function PlaceDetailScreen() {
 
         {hasCoords && section !== 'stays' ? <NearbyStays key={`${latitude}:${longitude}`} latitude={latitude} longitude={longitude} destinationName={name} /> : null}
 
+        <AddToCalendar entry={{ id: '', title: name, kind: cached?.type === 'event' ? 'Event' : 'Place', start: Date.parse(cached?.startsAt || text(place.starts_at)), minutes: 60, location: address || name, stops: hasCoords ? [{ name, address, latitude, longitude }] : undefined }} />
         <Text style={styles.sectionLabel}>GET THERE & CONNECT</Text>
         <View style={styles.actions}>
           {hasCoords ? (

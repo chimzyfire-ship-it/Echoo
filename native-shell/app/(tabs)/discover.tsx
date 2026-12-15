@@ -1,3 +1,5 @@
+import {AddToCalendar} from '@/src/calendar/shared';
+import {cityEntry} from '@/src/calendar/model';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -324,6 +326,7 @@ export default function DiscoverScreen() {
                             <Text style={styles.ticketDropPriceText}>{ticket.priceLabel}</Text>
                           ) : null}
                         </View>
+                        <AddToCalendar entry={cityEntry(ticket)} />
                         <Text style={styles.ticketDropTitle} numberOfLines={1}>
                           {ticket.title}
                         </Text>

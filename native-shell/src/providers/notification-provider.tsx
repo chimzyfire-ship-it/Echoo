@@ -1,3 +1,5 @@
+import {reconcileAlerts,readEntries,fetchEvents} from '@/src/calendar/storage';
+import {mergeEntries} from '@/src/calendar/model';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, ReduceMotion } from 'react-native-reanimated';
@@ -36,6 +38,15 @@ export function NotificationProvider({ children }: PropsWithChildren) {
     setNotice(value);
     AccessibilityInfo.announceForAccessibility(`${value.title}. ${value.body}`);
   }, [user?.id]);
+  const calendar = useQuery({queryKey:['agenda',user?.id],queryFn:()=>readEntries(user!.id),enabled:!!user && !!profile?.completedAt,staleTime:30000});
+  const passes = useQuery({queryKey:['calendar-passes',user?.id],queryFn:()=>fetchEvents(),enabled:!!user && !!profile?.completedAt,staleTime:60000});
+  useEffect(() => {
+    if (!ready) return;
+    if (!user) { void reconcileAlerts().catch(() => {}); return; }
+    if (calendar.data) void reconcileAlerts(user.id,mergeEntries(calendar.data,passes.data)).catch(() => {
+      show({title:'Reminder unavailable',body:'Your calendar is saved. Check notification settings.'});
+    });
+  }, [ready, user?.id, calendar.data, passes.data, show]);
   useEffect(() => listenForNotices(show), [show]);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReduced);

@@ -4,7 +4,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import type { QuickPlan } from "@/src/models";
 import { Colors, Fonts } from "@/src/theme/tokens";
 
-export function PlanMapView({ plan }: { plan: QuickPlan }) {
+export function PlanMapView({ plan }: { plan: { city?: string; stops: Pick<QuickPlan["stops"][number], "id" | "latitude" | "longitude" | "name" | "address">[] } }) {
   if (
     Platform.OS === "android" &&
     Constants.appOwnership !== "expo" &&
