@@ -1,15 +1,52 @@
+import type { Market } from '@/src/models';
+import { edgeRequest } from '@/src/services/api';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Crosshair, X } from 'lucide-react-native';
 
-import { MUNICIPALITY_GROUPS, searchMunicipalities } from '@/src/services/location';
+import { MUNICIPALITY_GROUPS, searchFeatured, searchMunicipalities } from '@/src/services/location';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 import { useEchooLocation } from '@/src/providers/location-provider';
 
 export function LocationPicker({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { location, chooseMunicipality, isResolving, useDeviceLocation, error, needsSettings } = useEchooLocation();
   const [search, setSearch] = useState('');
-  const matches = new Set(searchMunicipalities(search));
+  const [country, setCountry] = useState<Market['country']>(location.market?.country ?? 'CA');
+  const [submitted, setSubmitted] = useState('');
+  const matches = new Set(country === 'CA' ? searchMunicipalities(search) : []);
+  const featured = searchFeatured(country, search);
+  const lookup = useQuery({
+    queryKey: ['location-lookup', country, submitted],
+    enabled: visible && Boolean(submitted),
+    queryFn: async ({ signal }) => {
+      const data = await edgeRequest<{ choices: Market[] }>('location-context', {
+        body: { lookup: submitted, country }, signal,
+      });
+      if (!Array.isArray(data?.choices) || data.choices.some(choice => choice?.country !== country)) {
+        throw new Error('Location search is unavailable.');
+      }
+      return data;
+    },
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  function submit() {
+    if (search.trim().length < 2) return;
+    if (submitted === search.trim()) void lookup.refetch();
+    else setSubmitted(search.trim());
+  }
+  function row(m: Market) {
+    const selected = location.mode === 'manual' && location.market?.country === m.country &&
+      location.market.lat === m.lat && location.market.lng === m.lng;
+    return <Pressable key={m.country + m.name + m.lat + m.lng} accessibilityRole="button"
+      accessibilityState={{ selected }} onPress={() => { if (chooseMunicipality(m)) onClose(); }}
+      style={({ pressed }) => [styles.city, selected && styles.citySelected, pressed && styles.pressed]}>
+      <Text style={[styles.cityName, selected && styles.cityNameSelected]}>{m.name}</Text>
+      <Text style={styles.region}>{selected ? 'Selected' : m.region}</Text>
+    </Pressable>;
+  }
 
   async function handleDeviceLocation() {
     try {
@@ -20,11 +57,11 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onShow={() => setSearch('')}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onShow={() => { setSearch(''); setSubmitted(''); setCountry(location.market?.country ?? 'CA'); }}>
       <View style={styles.screen}>
         <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Location</Text>
+          <View style={styles.deviceCopy}>
+            <Text style={styles.title}>Explore a city</Text>
             <Text style={styles.deviceBody}>Current: {location.label}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Close location picker" onPress={onClose} style={styles.close}>
@@ -34,19 +71,46 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
 
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={styles.searchRow}>
+            {(['CA', 'GB'] as const).map(code => <Pressable key={code} accessibilityRole="button"
+              accessibilityState={{ selected: code === country }}
+              onPress={() => { setSubmitted(''); setCountry(code); }}
+              style={[styles.country, country === code && styles.citySelected]}>
+              <Text style={[styles.deviceTitle, country === code && styles.cityNameSelected]}>
+                {code === 'CA' ? 'Canada' : 'United Kingdom'}
+              </Text>
+            </Pressable>)}
+          </View>
+          <View style={styles.searchRow}>
             <TextInput
               value={search}
-              onChangeText={setSearch}
-              accessibilityLabel="Search Ontario cities, GTA municipalities or regions"
-              placeholder="Search city or region"
+              onChangeText={text => { setSubmitted(''); setSearch(text); }}
+              maxLength={100}
+              onSubmitEditing={submit}
+              accessibilityLabel="Search cities, towns or postal codes"
+              placeholder={country === 'CA' ? 'City, town or postal code' : 'City, town or postcode'}
               placeholderTextColor={Colors.textMuted}
               autoCorrect={false}
               autoCapitalize="none"
               returnKeyType="search"
               style={styles.searchInput}
             />
-            {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear municipality search" onPress={() => setSearch('')} style={styles.close}><X size={18} color={Colors.ink} /></Pressable> : null}
+            {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear municipality search" onPress={() => { setSubmitted(''); setSearch(''); }} style={styles.close}><X size={18} color={Colors.ink} /></Pressable> : null}
           </View>
+          {search.trim().length >= 2 ? <Pressable accessibilityRole="button" onPress={submit}
+            disabled={lookup.isFetching} style={styles.deviceRow}>
+            {lookup.isFetching ? <ActivityIndicator color={Colors.peach} /> : null}
+            <Text style={[styles.deviceTitle, styles.cityNameSelected]}>
+              Search all of {country === 'CA' ? 'Canada' : 'the UK'} for “{search.trim()}”
+            </Text>
+          </Pressable> : null}
+          {submitted && lookup.isError ? <Text accessibilityLiveRegion="polite" style={styles.error}>
+            Location search is unavailable. Try again or choose a featured city.
+          </Text> : null}
+          {submitted && lookup.data ? <View>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Google Maps</Text>
+            {lookup.data.choices.length ? lookup.data.choices.map(row) :
+              <Text style={styles.deviceBody}>No match. Check the country or add a region to your search.</Text>}
+          </View> : null}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: isResolving, busy: isResolving }}
@@ -65,14 +129,17 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
 
           {needsSettings ? <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }} style={styles.deviceRow}><Text style={styles.deviceTitle}>Open Settings</Text></Pressable> : null}
 
-          {!matches.size ? <Text style={styles.deviceBody}>No matching selections. Try a city or region name, or use your location in Ontario.</Text> : null}
+          {featured.length ? <View>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Featured cities</Text>
+            {featured.map(row)}
+          </View> : null}
           {MUNICIPALITY_GROUPS.map(({ region, municipalities }) => {
             const visibleMunicipalities = municipalities.filter((municipality) => matches.has(municipality));
             if (!visibleMunicipalities.length) return null;
             return <View key={region} style={styles.cityList}>
               <Text accessibilityRole="header" style={styles.sectionTitle}>{region === 'Other Ontario cities' ? region : `GTA / ${region}`}</Text>
             {visibleMunicipalities.map((municipality) => {
-              const selected = location.mode === 'manual' && location.city === municipality.name;
+              const selected = location.mode === 'manual' && !location.market && location.city === municipality.name;
               return (
                 <Pressable
                   key={municipality.name}
@@ -171,6 +238,10 @@ const styles = StyleSheet.create({
   cityList: {
     gap: 0,
   },
+  country: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 46,
+    borderRadius: 16, backgroundColor: Colors.surfaceElevated,
+  },
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -211,6 +282,7 @@ const styles = StyleSheet.create({
     color: Colors.peach,
   },
   region: {
+    maxWidth: '45%',
     color: Colors.textMuted,
     fontFamily: Fonts.ui,
     fontSize: 12,

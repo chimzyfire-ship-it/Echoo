@@ -1,4 +1,4 @@
-import type { EchooLocation } from '@/src/models';
+import type { EchooLocation, Market } from '@/src/models';
 
 export type GtaMunicipality = {
   name: string;
@@ -64,7 +64,7 @@ export const ONTARIO_CITIES: GtaMunicipality[] = [
 
 export const SELECTABLE_MUNICIPALITIES = [...GTA_MUNICIPALITIES, ...ONTARIO_CITIES];
 export const MUNICIPALITY_GROUPS = [...GTA_MUNICIPALITY_GROUPS, { region: 'Other Ontario cities', municipalities: ONTARIO_CITIES }];
-const normalize = (value: string) => value.toLowerCase().replace(/[.]/g, '').replace(/[-\s]+/g, ' ').trim();
+const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.'’]/g, '').replace(/[-\s]+/g, ' ').trim();
 const searchIndex = SELECTABLE_MUNICIPALITIES.map((municipality) => ({
   municipality,
   text: normalize(`${municipality.name} ${municipality.region} ${municipality.region === 'Other Ontario cities' ? 'Ontario' : 'GTA Region Ontario'}`),
@@ -85,6 +85,8 @@ export function searchGtaMunicipalities(query: string): GtaMunicipality[] {
 }
 
 export function manualMunicipalityLocation(city: string): EchooLocation | null {
+  const preset = FEATURED_MARKETS.find(m => city === m.country + ':' + m.name);
+  if (preset) return marketLocation(preset);
   const municipality = SELECTABLE_MUNICIPALITIES.find((item) => normalize(item.name) === normalize(city));
   return municipality ? { mode: 'manual', city: municipality.name, label: municipality.name } : null;
 }
@@ -96,6 +98,56 @@ export const DEFAULT_LOCATION: EchooLocation = {
 };
 
 export function unsupportedLocationMessage(location: EchooLocation, reason?: string): string {
-  if (reason === 'outside_ontario') return 'This location is outside Ontario discovery coverage.';
+  if (reason === 'outside_coverage') return 'Choose a location in Canada or the United Kingdom.';
   return `The discovery service does not currently support ${location.label}. Your selection is saved, but listings cannot load until service coverage is available.`;
+}
+
+// Public city centres for instant switching. Other towns and postal areas are
+// resolved on demand and kept in memory only.
+const featured: Array<[Market['country'], string, string, number, number]> = [
+  ['CA', 'British Columbia', 'Vancouver', 49.2827, -123.1207],
+  ['CA', 'British Columbia', 'Victoria', 48.4284, -123.3656],
+  ['CA', 'Quebec', 'Montréal', 45.5017, -73.5673],
+  ['CA', 'Quebec', 'Quebec City', 46.8139, -71.208],
+  ['CA', 'Alberta', 'Calgary', 51.0447, -114.0719],
+  ['CA', 'Alberta', 'Edmonton', 53.5461, -113.4938],
+  ['CA', 'Manitoba', 'Winnipeg', 49.8951, -97.1384],
+  ['CA', 'Saskatchewan', 'Saskatoon', 52.1332, -106.67],
+  ['CA', 'Saskatchewan', 'Regina', 50.4452, -104.6189],
+  ['CA', 'Nova Scotia', 'Halifax', 44.6488, -63.5752],
+  ['CA', 'New Brunswick', 'Fredericton', 45.9636, -66.6431],
+  ['CA', 'Prince Edward Island', 'Charlottetown', 46.2382, -63.1311],
+  ['CA', 'Newfoundland and Labrador', "St. John's", 47.5615, -52.7126],
+  ['CA', 'Northwest Territories', 'Yellowknife', 62.454, -114.3718],
+  ['CA', 'Yukon', 'Whitehorse', 60.7212, -135.0568],
+  ['CA', 'Nunavut', 'Iqaluit', 63.7467, -68.517],
+  ['GB', 'England', 'London', 51.5074, -0.1278],
+  ['GB', 'England', 'Manchester', 53.4808, -2.2426],
+  ['GB', 'England', 'Birmingham', 52.4862, -1.8904],
+  ['GB', 'England', 'Liverpool', 53.4084, -2.9916],
+  ['GB', 'England', 'Leeds', 53.8008, -1.5491],
+  ['GB', 'England', 'Bristol', 51.4545, -2.5879],
+  ['GB', 'England', 'Sheffield', 53.3811, -1.4701],
+  ['GB', 'England', 'Nottingham', 52.9548, -1.1581],
+  ['GB', 'England', 'Newcastle upon Tyne', 54.9783, -1.6178],
+  ['GB', 'England', 'Leicester', 52.6369, -1.1398],
+  ['GB', 'England', 'Brighton', 50.8225, -0.1372],
+  ['GB', 'England', 'Oxford', 51.752, -1.2577],
+  ['GB', 'England', 'Cambridge', 52.2053, 0.1218],
+  ['GB', 'Scotland', 'Edinburgh', 55.9533, -3.1883],
+  ['GB', 'Scotland', 'Glasgow', 55.8642, -4.2518],
+  ['GB', 'Wales', 'Cardiff', 51.4816, -3.1791],
+  ['GB', 'Wales', 'Swansea', 51.6214, -3.9436],
+  ['GB', 'Northern Ireland', 'Belfast', 54.5973, -5.9301],
+];
+export const FEATURED_MARKETS: Market[] = featured.map(([country, region, name, lat, lng]) => ({ country, region, name, lat, lng }));
+
+export function marketLocation(market: Market): EchooLocation {
+  return { mode: 'manual', city: market.name, label: [market.name, market.region].filter(Boolean).join(', '), market };
+}
+
+export function searchFeatured(country: Market['country'], input: string) {
+  const terms = normalize(input).split(' ');
+  return FEATURED_MARKETS.filter(m => m.country === country &&
+    terms.every(term => normalize(m.name + ' ' + m.region).includes(term)));
 }

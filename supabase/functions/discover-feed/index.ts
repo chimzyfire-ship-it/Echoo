@@ -1,6 +1,7 @@
 import {
   CORS_HEADERS,
   clampLimit,
+  discoveryMarket,
   getSupabaseAdmin,
   jsonResponse,
   logLocationEvent,
@@ -158,7 +159,7 @@ function normalizeEventCard(item: any): FeedCard {
   };
 }
 
-function normalizeTicketmasterCard(event: any, city: string): FeedCard {
+function normalizeTicketmasterCard(event: any, city: string, country = "CA"): FeedCard {
   const venue = event?._embedded?.venues?.[0] || {};
   const image =
     event?.images?.find((item: any) => item.ratio === "16_9") ||
@@ -185,7 +186,7 @@ function normalizeTicketmasterCard(event: any, city: string): FeedCard {
     source: "ticketmaster",
     startsAt,
     priceLabel: price
-      ? `${price.currency || "CAD"} ${Math.round(price.min)}-${Math.round(
+      ? `${price.currency || (country === "GB" ? "GBP" : "CAD")} ${Math.round(price.min)}-${Math.round(
           price.max,
         )}`
       : "Selling now",
@@ -308,6 +309,7 @@ async function loadEventLane(input: {
 }
 
 async function loadTicketmasterEventLane(input: {
+  country?: string;
   city: string;
   lat?: number;
   lng?: number;
@@ -322,7 +324,7 @@ async function loadTicketmasterEventLane(input: {
   url.searchParams.set("apikey", key);
   url.searchParams.set("size", String(Math.min(Math.max(input.limit, 6), 20)));
   url.searchParams.set("sort", "date,asc");
-  url.searchParams.set("countryCode", "CA");
+  url.searchParams.set("countryCode", input.country || "CA");
   url.searchParams.set("startDateTime", dateWindow.startDateTime);
   url.searchParams.set("endDateTime", dateWindow.endDateTime);
   url.searchParams.set(
@@ -349,7 +351,7 @@ async function loadTicketmasterEventLane(input: {
   const payload = await response.json();
   return (payload?._embedded?.events || [])
     .map((event: any) =>
-      normalizeTicketmasterCard(event, ticketmasterCity(input.city)),
+      normalizeTicketmasterCard(event, ticketmasterCity(input.city), input.country),
     )
     .filter((event: FeedCard) => {
       if (!event.startsAt) return true;
@@ -496,7 +498,17 @@ Deno.serve(async (req) => {
 
     const supabase = getSupabaseAdmin();
     const limit = Math.min(clampLimit(payload.limit), 12);
-    const city = payload.city || "GTA";
+    const market = discoveryMarket(body.market);
+    if (body.market !== undefined && !market) return jsonResponse({ error: "Invalid area" }, 422);
+    const city = market?.name || payload.city || "GTA";
+    if (market?.liveOnly) {
+      const events = await loadTicketmasterEventLane({ city, lat: market.lat, lng: market.lng, country: market.country, limit });
+      return jsonResponse(envelope({
+        location: { city, country: market.country, province: market.provinceName },
+        generatedAt: new Date().toISOString(),
+        lanes: [{ id: 'shows-tickets', title: 'Shows near ' + city, label: 'Tickets', cards: events }],
+      }, { durationMs: Date.now() - startedAt, source: 'ticketmaster' }));
+    }
     const hasGps = Number.isFinite(payload.lat) && Number.isFinite(payload.lng);
 
     const [events, places, news] = await Promise.all([
@@ -566,6 +578,7 @@ Deno.serve(async (req) => {
           location: {
             mode: hasGps ? "gps" : "ontario",
             city,
+            country: "CA",
             province: "Ontario",
             radiusMeters: hasGps ? 30000 : null,
           },

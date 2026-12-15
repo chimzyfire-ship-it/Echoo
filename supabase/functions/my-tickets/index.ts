@@ -1,3 +1,4 @@
+import { verifiedUser } from "../_shared/security.ts";
 import {
   CORS_HEADERS,
   getSupabaseAdmin,
@@ -13,28 +14,15 @@ Deno.serve(async (req) => {
   const supabase = getSupabaseAdmin();
 
   try {
-    const url = new URL(req.url);
-    const sessionId = url.searchParams.get("sessionId");
-    const email = url.searchParams.get("email");
-    if (!sessionId && !email) return jsonResponse({ tickets: [] });
-
-    let ordersQuery = supabase
+    const user = await verifiedUser(req, supabase);
+    if (!user) return jsonResponse({ error: "Sign in with a verified account." }, 401);
+    const { data: orders, error: ordersError } = await supabase
       .from("ticket_orders")
       .select("id")
+      .eq("user_id", user.id)
       .eq("status", "confirmed")
-      .order("created_at", { ascending: false });
-
-    if (sessionId && email) {
-      ordersQuery = ordersQuery.or(
-        `session_id.eq.${sessionId},buyer_email.eq.${email}`,
-      );
-    } else if (sessionId) {
-      ordersQuery = ordersQuery.eq("session_id", sessionId);
-    } else {
-      ordersQuery = ordersQuery.eq("buyer_email", email);
-    }
-
-    const { data: orders, error: ordersError } = await ordersQuery.limit(100);
+      .order("created_at", { ascending: false })
+      .limit(100);
     if (ordersError) throw ordersError;
     const orderIds = (orders || []).map((order) => order.id);
     if (!orderIds.length) return jsonResponse({ tickets: [] });

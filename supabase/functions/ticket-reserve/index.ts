@@ -1,3 +1,4 @@
+import { verifiedUser, consumeLimit } from "../_shared/security.ts";
 import {
   CORS_HEADERS,
   getSupabaseAdmin,
@@ -8,15 +9,8 @@ type ReservePayload = {
   eventId?: string;
   tierId?: string;
   quantity?: number;
-  buyerEmail?: string;
   buyerName?: string;
-  sessionId?: string;
 };
-
-function paymentProvider() {
-  if (Deno.env.get("STRIPE_SECRET_KEY")) return "stripe";
-  return "manual";
-}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS")
@@ -27,41 +21,29 @@ Deno.serve(async (req) => {
   const supabase = getSupabaseAdmin();
 
   try {
+    const user = await verifiedUser(req, supabase);
+    if (!user) return jsonResponse({ error: "Sign in with a verified account." }, 401);
+    if (!await consumeLimit(supabase, 'ticket-reserve:' + user.id, 10, 60)) {
+      return jsonResponse({ error: "Please wait before reserving again." }, 429);
+    }
     const body = (await req.json().catch(() => ({}))) as ReservePayload;
-    const quantity = Math.max(
-      1,
-      Math.min(Math.round(Number(body.quantity || 1)), 10),
-    );
-    if (!body.eventId || !body.tierId)
-      return jsonResponse({ error: "eventId and tierId are required." }, 422);
+    const quantity = body.quantity ?? 1;
+    if (!body.eventId || !body.tierId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10)
+      return jsonResponse({ error: "Select a valid event, tier and quantity." }, 422);
 
-    const { data, error } = await supabase.rpc("reserve_ticket_order", {
+    const { data, error } = await supabase.rpc("reserve_member_ticket_order", {
+      p_user_id: user.id,
       p_event_id: body.eventId,
       p_tier_id: body.tierId,
       p_quantity: quantity,
-      p_buyer_email: body.buyerEmail || null,
       p_buyer_name: body.buyerName || null,
-      p_session_id: body.sessionId || null,
-      p_payment_provider: paymentProvider(),
     });
     if (error) throw error;
-
     const order = data.order;
-    let confirmed = null;
-    if (Number(order.total_cents) === 0) {
-      const confirmation = await supabase.rpc("confirm_ticket_order", {
-        p_order_id: order.id,
-        p_force: true,
-      });
-      if (confirmation.error) throw confirmation.error;
-      confirmed = confirmation.data;
-    }
-
     return jsonResponse({
       ...data,
-      confirmed,
       paymentGateway: {
-        provider: paymentProvider(),
+        provider: "manual",
         status: Number(order.total_cents) === 0 ? "paid" : "not_configured",
         checkoutUrl: null,
         providerReference: null,

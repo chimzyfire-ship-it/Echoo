@@ -3,6 +3,7 @@ import {
   getSupabaseAdmin,
   jsonResponse,
   normalizeCityName,
+  discoveryMarket,
 } from "../_shared/location.ts";
 import {
   clampDiscoveryLimit,
@@ -10,7 +11,7 @@ import {
 } from "../_shared/hybrid-discovery.ts";
 import { googleSuggestions } from './google.ts';
 
-type SuggestionsPayload = { query?: unknown; city?: unknown; limit?: unknown };
+type SuggestionsPayload = { market?: unknown; query?: unknown; city?: unknown; limit?: unknown };
 
 Deno.serve(async (req) => {
   const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
@@ -35,7 +36,8 @@ Deno.serve(async (req) => {
       body.city ?? url.searchParams.get("city"),
       80,
     );
-    const city = normalizeCityName(cityInput || "GTA");
+    const market = discoveryMarket(body.market);
+    const city = body.market !== undefined ? market : normalizeCityName(cityInput || "GTA");
     if (!city) {
       return jsonResponse({
         supported: false,
@@ -52,7 +54,7 @@ Deno.serve(async (req) => {
       20,
     );
     const [local, google] = await Promise.all([
-      supabase.rpc("discovery_search_suggestions", {
+      market?.liveOnly ? { data: [], error: null } : supabase.rpc("discovery_search_suggestions", {
       p_prefix: query,
       p_city: city.coverageLevel === "municipality" ? city.name : null,
       p_limit: limit,
@@ -66,6 +68,7 @@ Deno.serve(async (req) => {
       supported: true,
       query,
       city: city.name,
+      country: market?.country || "CA",
       providerStatus: google.status,
       suggestions: [...google.suggestions, ...(data || []).map((item: any) => ({
         type: item.suggestion_type,

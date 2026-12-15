@@ -4,8 +4,8 @@ import {
   CORS_HEADERS,
   clampRadiusMeters,
   getSupabaseAdmin,
-  resolveOntarioGps,
-  ONTARIO_REGION,
+  resolveDiscoveryGps,
+  discoveryMarket,
   jsonResponse,
   normalizeCityName,
   readLocationCache,
@@ -26,6 +26,7 @@ import {
 } from "../_shared/hybrid-discovery.ts";
 
 type ExplorePayload = {
+  market?: unknown;
   version?: unknown;
   intent?: unknown;
   cultureSlug?: unknown;
@@ -84,8 +85,9 @@ function ownedCard(item: OwnedResult) {
     longitude: optionalDiscoveryNumber(item.longitude),
     distanceMeters: optionalDiscoveryNumber(item.distance_meters),
     startsAt: item.starts_at || null,
-    image: coverUrl
+    image: /^https:\/\//i.test(coverUrl)
       ? {
+          url: coverUrl,
           storagePath: coverUrl,
           alt: item.cover_alt_text || item.title,
           source: item.cover_source || "echoo_approved",
@@ -154,7 +156,9 @@ async function signedPhotoUrl(req: Request, photoName: unknown) {
     JSON.stringify({ photoName: name, expiresAt: Date.now() + 10 * 60_000 }),
   );
   const signature = await sign(token, secret);
-  const url = new URL(req.url);
+  const publicUrl = Deno.env.get("SUPABASE_URL");
+  if (!publicUrl || !/^https:\/\//i.test(publicUrl)) return null;
+  const url = new URL(publicUrl);
   return `${url.origin}/functions/v1/place-photo?token=${encodeURIComponent(token)}&signature=${signature}`;
 }
 
@@ -176,7 +180,7 @@ function normalizedName(value: unknown) {
   return cleanDiscoveryText(value, 200)
     .toLowerCase()
     .replace(/&/g, " and ")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
 
@@ -191,13 +195,13 @@ function namesMatch(a: unknown, b: unknown) {
     right.split(" ").filter((word) => word.length > 2),
   );
   const shared = [...leftWords].filter((word) => rightWords.has(word));
-  return shared.length >= Math.min(2, leftWords.size, rightWords.size);
+  return shared.length >= 2;
 }
 
 function discoveryResultKey(item: Record<string, any>) {
   const title = normalizedName(item.title);
   return title
-    ? `${cleanDiscoveryText(item.type, 30)}:${title}`
+    ? `${cleanDiscoveryText(item.type, 30)}:${title}:${normalizedName(item.address) || item.id}`
     : cleanDiscoveryText(item.id, 220);
 }
 
@@ -254,6 +258,7 @@ async function photoForOwnedCard(input: {
   if (!apiKey || !Deno.env.get("PLACE_MEDIA_SIGNING_SECRET")) return null;
   let googlePlaceId = cleanDiscoveryText(input.googlePlaceId, 180);
   let photoName = "";
+  let authors = [];
 
   try {
     if (googlePlaceId) {
@@ -269,6 +274,7 @@ async function photoForOwnedCard(input: {
       );
       if (response.ok) {
         const place = await response.json();
+        authors = place?.photos?.[0]?.authorAttributions || [];
         photoName = cleanDiscoveryText(place?.photos?.[0]?.name, 500);
       }
     } else {
@@ -316,11 +322,12 @@ async function photoForOwnedCard(input: {
       if (
         !candidate?.id ||
         !namesMatch(input.card.title, candidate.displayName?.text) ||
-        (distance !== undefined && distance > 250)
+        (distance === undefined || distance > 250)
       ) {
         return null;
       }
       googlePlaceId = cleanDiscoveryText(candidate.id, 180);
+      authors = candidate.photos?.[0]?.authorAttributions || [];
       photoName = cleanDiscoveryText(candidate.photos?.[0]?.name, 500);
       if (googlePlaceId && input.card.canonicalId) {
         // Google permits storing a Place ID. Photo metadata and images stay
@@ -339,6 +346,7 @@ async function photoForOwnedCard(input: {
       ? {
           url: imageUrl,
           alt: cleanDiscoveryText(input.card.title, 160),
+          authors,
           source: "google_places",
         }
       : null;
@@ -355,10 +363,10 @@ async function hydrateOwnedCardPhotos(
   req: Request,
   supabase: ReturnType<typeof getSupabaseAdmin>,
   cards: Record<string, any>[],
+  allowMatching = true,
 ) {
   const needsPhoto = cards
-    .filter((card) => !card.image && card.canonicalId)
-    .slice(0, 8);
+    .filter((card) => !card.image && card.canonicalId);
   if (!needsPhoto.length) return cards;
   const canonicalIds = needsPhoto.map((card) => card.canonicalId);
   const [{ data: canonicalPlaces }, { data: approvedPhotos }] =
@@ -401,7 +409,8 @@ async function hydrateOwnedCardPhotos(
   );
   await Promise.all(
     needsPhoto
-      .filter((card) => !card.image)
+      .filter((card) => !card.image && (allowMatching || googleIds.has(card.canonicalId) && googleIds.get(card.canonicalId)))
+      .slice(0, 8)
       .map(async (card) => {
         const image = await photoForOwnedCard({
           req,
@@ -442,10 +451,12 @@ async function renewCardPhotos(
     );
   if (!requested.length) return [];
 
-  await hydrateOwnedCardPhotos(req, supabase, requested);
+  // A renewal may use an existing association, never create a permanent
+  // association from client-supplied names or coordinates.
+  await hydrateOwnedCardPhotos(req, supabase, requested, false);
   await Promise.all(
     requested
-      .filter((card) => !card.image && card.googlePlaceId)
+      .filter((card) => !card.image && /^[a-zA-Z0-9_-]+$/.test(card.googlePlaceId))
       .map(async (card) => {
         card.image = await photoForOwnedCard({
           req,
@@ -482,6 +493,7 @@ async function googleLiveSearch(input: {
   query: string;
   category: string | null;
   city: string;
+  area?: Record<string, any>;
   lat?: number;
   lng?: number;
   limit: number;
@@ -492,11 +504,16 @@ async function googleLiveSearch(input: {
     Deno.env.get("GOOGLE_MAPS_API_KEY");
   if (!key) return { results: [], nextPageToken: null, failure: "not_configured" };
   if (!input.query) return { results: [], nextPageToken: null };
+  const country = input.area?.country || 'CA';
+  const region = input.area?.provinceName ?? 'Ontario';
+  const centerLat = input.lat ?? input.area?.lat;
+  const centerLng = input.lng ?? input.area?.lng;
+  const location = [input.city, region, country === 'GB' ? 'United Kingdom' : 'Canada'].filter(Boolean).join(', ');
   const body: Record<string, unknown> = {
-    textQuery: `${normalizedLiveQuery(input.query, input.category)} in ${input.city || "Greater Toronto Area"}, Ontario`,
+    textQuery: `${normalizedLiveQuery(input.query, input.category)} in ${location}`,
     pageSize: Math.min(Math.max(input.limit, 1), 20),
     languageCode: "en",
-    regionCode: "CA",
+    regionCode: country,
   };
   if (input.pageToken) body.pageToken = input.pageToken;
   const includedType = liveType(input.query, input.category);
@@ -504,10 +521,10 @@ async function googleLiveSearch(input: {
     body.includedType = includedType;
     body.strictTypeFiltering = true;
   }
-  if (Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
+  if (Number.isFinite(centerLat) && Number.isFinite(centerLng)) {
     body.locationBias = {
       circle: {
-        center: { latitude: input.lat, longitude: input.lng },
+        center: { latitude: centerLat, longitude: centerLng },
         // Category searches should feel useful beyond a tiny immediate block;
         // distance ranking still keeps closest options at the top.
         radius: 35000,
@@ -527,7 +544,7 @@ async function googleLiveSearch(input: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": key,
           "X-Goog-FieldMask":
-            "places.id,places.displayName,places.formattedAddress,places.addressComponents,places.location,places.types,places.googleMapsUri,places.photos,places.rating,places.userRatingCount",
+            "nextPageToken,places.id,places.displayName,places.formattedAddress,places.addressComponents,places.location,places.types,places.googleMapsUri,places.photos,places.rating,places.userRatingCount",
         },
         body: JSON.stringify(body),
       },
@@ -549,7 +566,9 @@ async function googleLiveSearch(input: {
   const results = await Promise.all(
     (data.places || []).filter((place: any) => {
       const component = (type: string) => place.addressComponents?.find((item: any) => item.types?.includes(type));
-      return component('country')?.shortText === 'CA' && component('administrative_area_level_1')?.shortText === 'ON';
+      if (!place.id || component('country')?.shortText !== country) return false;
+      const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
+      return centerLat === undefined || (distance !== undefined && distance <= 50000);
     }).map(async (place: any) => {
       const latitude = optionalDiscoveryNumber(place.location?.latitude);
       const longitude = optionalDiscoveryNumber(place.location?.longitude);
@@ -586,6 +605,8 @@ async function googleLiveSearch(input: {
       return {
         id: `google:${cleanDiscoveryText(place.id, 160)}`,
         source: "google_places",
+        country,
+        region: place.addressComponents?.find((item: any) => item.types?.includes('administrative_area_level_1'))?.longText,
         type: "place",
         title: cleanDiscoveryText(place.displayName?.text, 160) || "Place",
         category:
@@ -593,7 +614,7 @@ async function googleLiveSearch(input: {
           "place",
         description: cleanDiscoveryText(place.formattedAddress, 300),
         address: cleanDiscoveryText(place.formattedAddress, 300),
-        city: place.addressComponents?.find((item: any) => item.types?.includes('locality'))?.longText || input.city,
+        city: place.addressComponents?.find((item: any) => item.types?.includes('locality') || item.types?.includes('postal_town'))?.longText || input.city,
         latitude,
         longitude,
         distanceMeters: metersBetween(
@@ -858,6 +879,8 @@ async function v2ExploreResponse(input: {
   preferenceFeatureSlugs: string[];
   limit: number;
   cursor: { score: number; id: string } | null;
+  livePageToken?: string;
+  resumeOwned?: string;
   includeLiveFallback: boolean;
 }) {
   const {
@@ -879,7 +902,7 @@ async function v2ExploreResponse(input: {
     includeLiveFallback,
   } = input;
   const hasCoordinates = lat !== undefined && lng !== undefined;
-  const isInitialPage = !cursor;
+  const isInitialPage = !cursor && !input.livePageToken;
   const allLimit = Math.min(input.limit, 40);
   const primaryLimit = isInitialPage
     ? Math.max(allLimit + 1, 24)
@@ -887,7 +910,9 @@ async function v2ExploreResponse(input: {
   const sqlQuery = intent.id === "search" ? inventoryQuery || query : null;
   const cacheKey = await sha256Hex(
     JSON.stringify({
-      v: 6,
+      v: 7,
+      country: city.country || "CA",
+      region: city.provinceName,
       intent: intent.id,
       query: sqlQuery?.toLowerCase() || null,
       city: cityFilter,
@@ -903,14 +928,15 @@ async function v2ExploreResponse(input: {
       curated: isInitialPage,
     }),
   );
-  const cached = await readLocationCache(supabase, cacheKey);
+  const skipOwned = city.liveOnly || input.livePageToken;
+  const cached = skipOwned ? null : await readLocationCache(supabase, cacheKey);
   let primaryRows: OwnedResult[] = [];
   let nearbyRows: OwnedResult[] = [];
 
   if (cached) {
     primaryRows = (cached as any).primaryRows || [];
     nearbyRows = (cached as any).nearbyRows || [];
-  } else {
+  } else if (!skipOwned) {
     const rpcInput = {
       p_query: sqlQuery,
       p_intent: intent.id,
@@ -961,7 +987,7 @@ async function v2ExploreResponse(input: {
   const allRows = primaryRows.slice(0, allLimit);
   const hasNextPage = primaryRows.length > allLimit;
   const last = allRows.at(-1);
-  const nextCursor =
+  let nextCursor =
     hasNextPage && last
       ? encodeDiscoveryCursor(last.rank_score, last.id)
       : null;
@@ -972,7 +998,7 @@ async function v2ExploreResponse(input: {
   let liveCount = 0;
   let liveSearchFailure: ProviderFailure | undefined;
 
-  if (isInitialPage) {
+  if (isInitialPage || input.livePageToken) {
     const primaryCards = primaryRows.slice(0, 24).map(ownedCard);
     const localNearbyCards = (
       nearbyRows.length ? nearbyRows : primaryRows.slice(0, 16)
@@ -988,14 +1014,22 @@ async function v2ExploreResponse(input: {
             query: query || intent.providerQuery,
             category,
             city: city.name,
+            area: city,
             lat,
             lng,
             limit: 20,
+            pageToken: input.livePageToken,
           })
         : Promise.resolve({ results: [], nextPageToken: null }),
       hydrateOwnedCardPhotos(req, supabase, ownedCurated),
     ]);
     liveCount = live.results.length;
+    // Carry the owned cursor through live pages so neither source is cut off.
+    const resume = input.resumeOwned || nextCursor;
+    nextCursor = live.nextPageToken ? 'live:' + (resume || '') + ':' + live.nextPageToken : resume;
+    if (input.livePageToken && (live as LiveSearchResponse).failure) {
+      throw new Error("More results are temporarily unavailable. Try again.");
+    }
     liveSearchFailure = (live as LiveSearchResponse).failure;
     const hydratedByKey = new Map(
       hydratedOwned.map((card) => [cardIdentityKey(card), card]),
@@ -1056,11 +1090,11 @@ async function v2ExploreResponse(input: {
       mode: locationMode,
       label: hasCoordinates && city.name !== 'Ontario' ? `Near you in ${city.name}` : locationLabel,
       city: city.name,
-      province: "Ontario",
+      province: city.provinceName,
+      country: city.country || "CA",
       radiusMeters: hasCoordinates ? radiusMeters : null,
-      resolution:
-        city.resolution || (hasCoordinates ? "gta_fallback" : "manual_city"),
-      scope: cityFilter ? "municipality" : hasCoordinates ? "ontario_nearby" : "gta_region",
+      resolution: hasCoordinates ? "gps" : "manual_city",
+      scope: cityFilter ? "municipality" : hasCoordinates ? "nearby" : "gta_region",
     },
     nearby: v2Lane(nearby),
     recommended: v2Lane(recommended),
@@ -1068,7 +1102,7 @@ async function v2ExploreResponse(input: {
     meta: {
       ownedResultCount: allRows.length,
       liveCuratedResultCount: liveCount,
-      liveSearch: liveSearchFailure ? { status: "unavailable", reason: liveSearchFailure } : { status: isInitialPage && includeLiveFallback ? "available" : "not_requested" },
+      liveSearch: liveSearchFailure ? { status: "unavailable", reason: liveSearchFailure } : { status: (isInitialPage || input.livePageToken) && includeLiveFallback ? "available" : "not_requested" },
       registeredResultCount: allCards.filter(
         (item: any) => item.placement?.sponsored,
       ).length,
@@ -1108,7 +1142,8 @@ Deno.serve(async (req) => {
     const intent = resolveDiscoveryIntent(get("intent"), searchQuery);
     const lat = optionalDiscoveryNumber(get("lat"));
     const lng = optionalDiscoveryNumber(get("lng"));
-    if ((get('lat') != null && get('lat') !== '' && lat === undefined) ||
+    if (typeof get('lat') === 'boolean' || typeof get('lng') === 'boolean' ||
+        (get('lat') != null && get('lat') !== '' && lat === undefined) ||
         (get('lng') != null && get('lng') !== '' && lng === undefined)) {
       return jsonResponse({ error: 'Coordinates must be finite numbers' }, 422);
     }
@@ -1117,41 +1152,19 @@ Deno.serve(async (req) => {
         { error: "lat and lng must be provided together" },
         422,
       );
-    const gpsContext = lat !== undefined && lng !== undefined
-      ? await resolveOntarioGps(supabase, lat, lng)
-      : undefined;
-    if (
-      lat !== undefined &&
-      lng !== undefined &&
-      !gpsContext
-    ) {
-      if (apiVersion === 2) {
-        return jsonResponse({
-          version: 2,
-          supported: false,
-          reason: "outside_ontario",
-          location: null,
-          nearby: v2Lane([]),
-          recommended: v2Lane([]),
-          all: v2Lane([]),
-        });
-      }
-      return jsonResponse(
-        {
-          supported: false,
-          reason: "outside_ontario",
-          results: [],
-          nextCursor: null,
-        },
-        200,
-      );
+    const suppliedCity = cleanDiscoveryText(get("city"), 100);
+    if ((lat !== undefined && Math.abs(lat) > 90) || (lng !== undefined && Math.abs(lng) > 180)) {
+      return jsonResponse({ error: "Coordinates outside valid ranges" }, 422);
     }
-
-    const suppliedCity = cleanDiscoveryText(get("city"), 80);
-    const city =
-      lat !== undefined && lng !== undefined
-        ? { ...ONTARIO_REGION, name: gpsContext?.municipality || 'Ontario', resolution: 'province_verified' }
-        : normalizeCityName(suppliedCity || "GTA");
+    // A new mobile client already resolved the GPS point in location-context.
+    // Keep legacy clients working without geocoding every page of a search.
+    const gps = lat !== undefined && lng !== undefined;
+    const market = body.market !== undefined ? discoveryMarket(body.market)
+      : gps ? discoveryMarket(await resolveDiscoveryGps(supabase, lat, lng)) : null;
+    if (gps && market && (market.lat !== lat || market.lng !== lng)) {
+      return jsonResponse({ error: "Location changed. Refresh your location." }, 422);
+    }
+    const city = gps || body.market !== undefined ? market : normalizeCityName(suppliedCity || "GTA");
     if (!city) {
       if (apiVersion === 2) {
         return jsonResponse({
@@ -1184,12 +1197,20 @@ Deno.serve(async (req) => {
     if (cultureSlug && !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(cultureSlug)) {
       return jsonResponse({ error: "Invalid culture slug" }, 422);
     }
-    const cursor = decodeDiscoveryCursor(get("cursor"));
-    if (get("cursor") && !cursor)
+    const rawCursor = get("cursor");
+    const liveCursor = apiVersion === 2 && typeof rawCursor === "string"
+      ? /^live:([^:]{0,512}):(.{1,2048})$/.exec(rawCursor) : null;
+    const pageToken = liveCursor?.[2];
+    const resumeOwned = liveCursor?.[1] || undefined;
+    if (resumeOwned && !decodeDiscoveryCursor(resumeOwned)) {
+      return jsonResponse({ error: "Invalid cursor" }, 422);
+    }
+    const cursor = pageToken ? null : decodeDiscoveryCursor(rawCursor);
+    if (rawCursor && !cursor && !pageToken)
       return jsonResponse({ error: "Invalid cursor" }, 422);
     const livePageToken =
       cleanDiscoveryText(get("livePageToken"), 2048) || undefined;
-    const { data: features, error: featuresError } = await supabase
+    const { data: features, error: featuresError } = (market?.liveOnly || pageToken) ? { data: [], error: null } : await supabase
       .from("discovery_feature_catalog")
       .select("slug,label,synonyms")
       .eq("is_active", true);
@@ -1253,6 +1274,8 @@ Deno.serve(async (req) => {
           preferenceFeatureSlugs,
           limit,
           cursor,
+          livePageToken: pageToken,
+          resumeOwned,
           includeLiveFallback: asBoolean(get("includeLiveFallback"), true),
         }), understanding: intent.id === "search" ? discoveryUnderstanding(searchQuery) : undefined },
       );
@@ -1273,13 +1296,13 @@ Deno.serve(async (req) => {
         cursor,
       }),
     );
-    const cached = !livePageToken
+    const cached = !market?.liveOnly && !livePageToken
       ? await readLocationCache(supabase, cacheKey)
       : null;
     let owned: OwnedResult[];
     if (cached) {
       owned = (cached as any).owned || [];
-    } else if (!livePageToken || cursor) {
+    } else if (!market?.liveOnly && (!livePageToken || cursor)) {
       const { data, error } = await supabase.rpc(
         "search_discovery_owned_entities",
         {
@@ -1324,6 +1347,7 @@ Deno.serve(async (req) => {
             query: searchQuery || category || "things to do",
             category,
             city: city.name,
+            area: city,
             lat,
             lng,
             limit,
@@ -1363,7 +1387,7 @@ Deno.serve(async (req) => {
       locationResolution:
         (city as { resolution?: string }).resolution ||
         (lat === undefined ? "manual_city" : "gta_fallback"),
-      searchScope: cityFilter ? "municipality" : lat !== undefined ? "ontario_nearby" : "gta_region",
+      searchScope: cityFilter ? "municipality" : lat !== undefined ? "nearby" : "gta_region",
       results: visualResults,
       ownedResultCount: page.length,
       registeredResultCount: ownedCards.filter(

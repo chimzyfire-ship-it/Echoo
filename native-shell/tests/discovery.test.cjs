@@ -100,3 +100,33 @@ test('activity matching does not confuse similar words with activities', () => {
   assert.equal(matchesDiscoveryCategory({ ...card, title: 'Skin care' }, 'skiing'), false);
   assert.equal(matchesDiscoveryCategory({ ...card, title: 'Parking garage' }, 'parks'), false);
 });
+
+test('a UK selection rejects legacy London Ontario responses and accepts UK places', async () => {
+  const market = { country: 'GB', name: 'London', region: 'England', lat: 51.5074, lng: -0.1278 };
+  let country;
+  const { getDiscovery } = load('../src/services/api.ts', {
+    '@/src/services/supabase': {
+      echooConfig: { supabaseUrl: 'https://example.invalid', supabaseAnonKey: 'test' },
+      supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+    },
+  }, {
+    URL,
+    fetch: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      assert.deepEqual(body.market, market);
+      assert.equal(body.lat, undefined);
+      return { ok: true, json: async () => ({
+        location: { city: 'London', country }, nearby: {}, recommended: {},
+        all: { items: [{ id: 'google:sample', title: 'Sample', country, image: { url: 'https://example.invalid/photo' } }] },
+      }) };
+    },
+  });
+  const input = { intent: 'discover', query: '', location: { mode: 'manual', city: 'London', market } };
+  await assert.rejects(getDiscovery(input), /could not verify/);
+  country = 'CA';
+  await assert.rejects(getDiscovery(input), /could not verify/);
+  country = 'GB';
+  const feed = await getDiscovery(input);
+  assert.equal(feed.all.items[0].country, 'GB');
+  assert.equal(feed.all.items[0].image.url, 'https://example.invalid/photo');
+});

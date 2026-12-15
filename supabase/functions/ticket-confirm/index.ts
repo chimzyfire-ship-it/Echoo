@@ -1,3 +1,4 @@
+import { secretMatches, withOperatorOrigin } from "../_shared/security.ts";
 import {
   CORS_HEADERS,
   getSupabaseAdmin,
@@ -9,15 +10,16 @@ function isAuthorized(req: Request): boolean {
     Deno.env.get("TICKETING_ADMIN_TOKEN") ||
     Deno.env.get("LOCATION_ADMIN_TOKEN");
   const provided = req.headers.get("x-admin-token") || "";
-  return Boolean(expected && provided && expected === provided);
+  return secretMatches(expected, provided);
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withOperatorOrigin(async (req) => {
   if (req.method === "OPTIONS")
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   if (req.method !== "POST")
     return jsonResponse({ error: "Method not allowed" }, 405);
 
+  if (!isAuthorized(req)) return jsonResponse({ error: "Unauthorized" }, 401);
   const supabase = getSupabaseAdmin();
 
   try {
@@ -33,13 +35,6 @@ Deno.serve(async (req) => {
     if (readError) throw readError;
 
     const force = Number(order.total_cents) > 0;
-    if (force && !isAuthorized(req)) {
-      return jsonResponse(
-        { error: "Admin confirmation is required for paid manual orders." },
-        401,
-      );
-    }
-
     const { data, error } = await supabase.rpc("confirm_ticket_order", {
       p_order_id: orderId,
       p_force: force,
@@ -51,4 +46,4 @@ Deno.serve(async (req) => {
     const message = err instanceof Error ? err.message : JSON.stringify(err);
     return jsonResponse({ error: message }, 500);
   }
-});
+}));

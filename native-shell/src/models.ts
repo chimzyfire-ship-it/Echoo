@@ -14,7 +14,10 @@ export type DiscoveryIntent =
   | 'tourism'
   | 'search';
 
+export type Market = { country: 'CA' | 'GB'; name: string; region: string; lat: number; lng: number };
+
 export interface EchooLocation {
+  market?: Market;
   mode: 'gta' | 'manual' | 'gps';
   city: string;
   label: string;
@@ -24,12 +27,15 @@ export interface EchooLocation {
 }
 
 export interface DiscoveryImage {
+  authors?: { displayName: string; uri?: string }[];
   url: string;
   alt: string;
   source?: string;
 }
 
 export interface DiscoveryCard {
+  region?: string;
+  country?: 'CA' | 'GB';
   id: string;
   canonicalId: string | null;
   source: string;

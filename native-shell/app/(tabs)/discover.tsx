@@ -113,7 +113,7 @@ export default function DiscoverScreen() {
       activeIntent,
       intent,
       deferredSearch,
-      location.city,
+      location.market, location.city,
       location.latitude,
       location.longitude,
       culture?.slug ?? '',
@@ -139,8 +139,8 @@ export default function DiscoverScreen() {
   });
 
   const ticketsQuery = useQuery({
-    queryKey: ['discover-tickets-for-sale', location.city],
-    queryFn: ({ signal }) => getTicketsForSale(location.city, signal),
+    queryKey: ['discover-tickets-for-sale', location.market, location.city],
+    queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
     staleTime: 120_000,
   });
 
@@ -154,7 +154,7 @@ export default function DiscoverScreen() {
     ...(cinemaQuery.data?.now_playing?.movies ?? []),
     ...(cinemaQuery.data?.date_night?.movies ?? []),
     ...(cinemaQuery.data?.trending?.movies ?? []),
-  ].filter((m) => Boolean(m.poster_url));
+  ].filter((m, index, movies) => Boolean(m.poster_url) && movies.findIndex(other => (other.tmdb_id || other.title) === (m.tmdb_id || m.title)) === index);
 
   function openPlace(place: DiscoveryCard) {
     cachePlace(place);
@@ -167,14 +167,19 @@ export default function DiscoverScreen() {
   const isSearch = Boolean(deferredSearch);
   const feed = discovery.data?.pages[0];
   const seen = new Set<string>();
-  const mainCards = (discovery.data?.pages.flatMap((page) => page.all.items) ?? []).filter((place) => {
+  const allCards = (discovery.data?.pages.flatMap((page) => page.all.items) ?? []).filter((place) => {
     const key = `${place.type}:${place.canonicalId || place.id}`;
     if (seen.has(key) || (!isSearch && !matchesDiscoveryCategory(place, intent))) return false;
     seen.add(key);
     return true;
   });
   const nearbyCards = feed?.nearby.items.filter((place) => isSearch || matchesDiscoveryCategory(place, intent)) ?? [];
-  const recommendedCards = feed?.recommended.items.filter((place) => isSearch || matchesDiscoveryCategory(place, intent)) ?? [];
+  const featuredIds = new Set(isSearch ? [] : nearbyCards.map(place => place.id));
+  const recommendedCards = isSearch ? [] : (feed?.recommended.items ?? [])
+    .filter(place => !featuredIds.has(place.id) && matchesDiscoveryCategory(place, intent))
+    .slice(0, 4);
+  for (const place of recommendedCards) featuredIds.add(place.id);
+  const mainCards = allCards.filter(place => !featuredIds.has(place.id));
   const currentCategory = CATEGORIES.find((c) => c.key === intent);
   const featureTitle = currentCategory?.headline || 'Worth going out for';
   const featureSub = currentCategory?.subhead
@@ -221,7 +226,7 @@ export default function DiscoverScreen() {
           <Text style={styles.title}>{culture ? `Discover ${culture.label} culture.` : 'Your next good find.'}</Text>
         </View>
 
-        <DiscoverSearch value={search} city={location.city} onSearch={setSearch} />
+        <DiscoverSearch value={search} city={location.city} market={location.market} onSearch={setSearch} />
 
         {isSearch ? <View style={{ gap: 8 }}>
           {culture ? <Text style={{ fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 13 }}>Your search takes priority over the {culture.label} lens.</Text> : null}
@@ -295,7 +300,7 @@ export default function DiscoverScreen() {
                 <View style={styles.featureHead}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.sectionTitle}>Live show drops</Text>
-                    <Text style={styles.sectionSub}>Priority booking around {location.label}</Text>
+                    <Text style={styles.sectionSub}>Upcoming events around {location.label}</Text>
                   </View>
                 </View>
                 <AppleScrollRail contentContainerStyle={styles.featureRail}>
@@ -305,7 +310,7 @@ export default function DiscoverScreen() {
                       accessibilityRole="button"
                       onPress={() => {
                         void triggerHaptic.light();
-                        if (ticket.detailUrl) void Linking.openURL(ticket.detailUrl);
+                        if (/^https:\/\//i.test(ticket.detailUrl || '')) void Linking.openURL(ticket.detailUrl!).catch(() => router.push('/tickets'));
                         else router.push('/tickets');
                       }}
                       style={({ pressed }) => [styles.ticketDropCard, pressed && styles.pressed]}
@@ -391,7 +396,7 @@ export default function DiscoverScreen() {
             {!isSearch && recommendedCards.length ? (
               <DiscoverySection title="Picked for you" subtitle="Your next good find" cards={recommendedCards} onOpen={openPlace} />
             ) : null}
-            <DiscoverySection
+            {mainCards.length || !featuredIds.size ? <DiscoverySection
               title={mainTitle}
               subtitle={mainSub}
               cards={mainCards}
@@ -399,7 +404,7 @@ export default function DiscoverScreen() {
               emptyBody={feed?.liveSearch?.status === "unavailable"
                 ? `Live place search is unavailable right now, and Echoo’s saved listings have no matching results in ${location.label}. Pull down to try again.`
                 : `No matching places found in ${location.label}${isSearch ? ` for "${deferredSearch}"` : ""}. Try another search or change your city.`}
-            />
+            /> : null}
             {discovery.isError ? <Text style={styles.empty}>{discovery.isFetchNextPageError ? 'More places could not load. Your current results are still here.' : 'Could not refresh places. Your current results are still here.'}</Text> : null}
             {discovery.hasNextPage ? <PrimaryButton
               label={discovery.isFetchNextPageError ? 'Try loading more again' : 'Load more places'}

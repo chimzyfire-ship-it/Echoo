@@ -206,7 +206,7 @@ test('picker renders headings without actions and city rows select then close', 
   let chosen;
   let closed = 0;
   const react = {
-    useState: () => ['', () => {}],
+    useState: initial => [initial, () => {}],
     createElement: (type, props, ...children) => ({ type, props: props || {}, children: children.flat(Infinity) }),
   };
   const picker = load('native-shell/src/components/location-picker.tsx', {
@@ -215,6 +215,8 @@ test('picker renders headings without actions and city rows select then close', 
       ...Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'ScrollView', 'Text', 'TextInput', 'View'].map((name) => [name, name])),
       StyleSheet: { create: (styles) => styles, hairlineWidth: 1 },
     },
+    '@/src/services/api': {},
+    '@tanstack/react-query': { useQuery: () => ({}) },
     'lucide-react-native': { Crosshair: 'Crosshair', X: 'X' },
     '@/src/services/location': native,
     '@/src/theme/tokens': { Colors: {}, Fonts: {}, Spacing: {} },
@@ -233,7 +235,7 @@ test('picker renders headings without actions and city rows select then close', 
   assert.equal(heading.props.accessibilityRole, 'header');
   assert.equal(heading.props.onPress, undefined);
   const rows = nodes.filter((node) => node.type === 'Pressable' && node.props.accessibilityState?.selected !== undefined);
-  assert.equal(rows.length, 36);
+  assert.equal(rows.length, 36 + native.searchFeatured('CA', '').length + 2);
   const ottawa = rows.find((row) => row.children.some((child) => child?.children?.includes('Ottawa')));
   assert.equal(ottawa.props.accessibilityState.selected, true);
   ottawa.props.onPress();
@@ -301,12 +303,12 @@ test('location-context and Explore V2 accept Ontario choices and return honest e
     from: () => ({ select: () => ({ eq: async () => ({ data: [], error: null }) }) }),
     rpc: async (name, input) => { calls.push({ name, input }); return { data: [], error: null }; },
   };
-  let verifiedGps = { municipality: 'Ottawa', regionalMunicipality: null };
+  let verifiedGps = { name: 'Ottawa', region: 'Ontario', country: 'CA', lat: 45.4215, lng: -75.6972 };
   const shared = {
     ...backend,
     getSupabaseAdmin: () => db,
     jsonResponse: (value, status = 200) => new Response(JSON.stringify(value), { status }),
-    resolveOntarioGps: async () => verifiedGps,
+    resolveDiscoveryGps: async () => verifiedGps,
     sha256Hex: async () => 'test',
     readLocationCache: async () => null,
     writeLocationCache: async () => {},
@@ -349,4 +351,95 @@ test('location-context and Explore V2 accept Ontario choices and return honest e
     assert.equal((await (await handler(request({ version: 2, lat: 42.3314, lng: -83.0458 }))).json()).supported, false);
     assert.equal((await (await handler(request({ version: 2, city: 'Montreal' }))).json()).supported, false);
   }
+});
+
+test('nationwide shortcuts cover all jurisdictions, restore by country and disambiguate London', () => {
+  const regions = new Set(['Ontario']);
+  for (const m of native.FEATURED_MARKETS) {
+    regions.add(m.region);
+    const selected = native.manualMunicipalityLocation(m.country + ':' + m.name);
+    assert.equal(selected.market.name, m.name);
+    assert.equal(selected.latitude, undefined);
+    assert.equal(backend.discoveryMarket(selected.market).country, m.country);
+  }
+  assert.equal(regions.size, 17);
+  assert.equal(native.searchFeatured('CA', 'montreal')[0].name, 'Montréal');
+  assert.equal(native.manualMunicipalityLocation('London').market, undefined);
+  assert.equal(native.manualMunicipalityLocation('GB:London').market.region, 'England');
+  assert.equal(backend.discoveryMarket({ ...native.searchFeatured('GB', 'London')[0], country: 'CA' }), null);
+});
+
+test('country-filtered town and postcode lookup, GPS outside Ontario and border rejection', async () => {
+  let country = 'GB';
+  let url;
+  const location = load('supabase/functions/_shared/location.ts', {
+    'https://esm.sh/@supabase/supabase-js@2': {},
+  }, {
+    URL, URLSearchParams, AbortSignal, Deno: { env: { get: () => 'test' } },
+    fetch: async request => {
+      url = request;
+      return Response.json({ status: 'OK', results: [{
+        types: ['postal_code'], geometry: { location: { lat: 51.5, lng: -0.1 } },
+        address_components: [
+          { types: ['country'], short_name: country },
+          { types: ['postal_town'], long_name: 'London' },
+          { types: ['postal_code'], long_name: 'SE1 9TG' },
+          { types: ['administrative_area_level_1'], long_name: 'England' },
+        ],
+      }] });
+    },
+  });
+  const [result] = await location.findMarkets('SE1 9TG', 'GB');
+  assert.equal(url.searchParams.get('components'), 'country:GB');
+  assert.equal(result.name, 'SE1 9TG, London');
+  assert.equal((await location.resolveDiscoveryGps({}, 51.5, -0.1)).name, 'London');
+  country = 'US';
+  assert.equal(await location.resolveDiscoveryGps({}, 42.3, -83), null);
+  assert.equal((await location.findMarkets('London', 'GB')).length, 0);
+});
+
+test('live discovery keeps local branches, rejects foreign and distant places, signs photos and continues paging', async () => {
+  let handler;
+  let search;
+  const market = native.searchFeatured('GB', 'London')[0];
+  const place = (id, country, lat) => ({
+    id, displayName: { text: 'Coffee' }, formattedAddress: id + ' Street',
+    addressComponents: [{ types: ['country'], shortText: country }],
+    location: { latitude: lat, longitude: -0.12 },
+    photos: [{ name: 'places/' + id + '/photos/cover', authorAttributions: [{ displayName: 'Owner' }] }],
+  });
+  const env = { GOOGLE_PLACES_API_KEY: 'fixture', PLACE_MEDIA_SIGNING_SECRET: 'fixture', SUPABASE_URL: 'https://test.invalid' };
+  load('supabase/functions/explore-search/index.ts', {
+    '../_shared/location.ts': { ...backend, getSupabaseAdmin: () => ({}), sha256Hex: async () => 'test',
+      jsonResponse: (body, status = 200) => Response.json(body, { status }) },
+    '../_shared/mobile-access.ts': { requireMobileAccess: async () => null },
+    '../_shared/hybrid-discovery.ts': load('supabase/functions/_shared/hybrid-discovery.ts'),
+    '../_shared/planning-intent.ts': load('supabase/functions/_shared/planning-intent.ts'),
+    '../_shared/provider-status.ts': load('supabase/functions/_shared/provider-status.ts'),
+  }, {
+    URL, Response, console, crypto, TextEncoder, btoa, atob, setTimeout, clearTimeout, AbortController,
+    Deno: { env: { get: key => env[key] }, serve: fn => { handler = fn; } },
+    fetch: async (_url, options) => {
+      search = JSON.parse(options.body);
+      assert.ok(options.headers['X-Goog-FieldMask'].includes('nextPageToken'));
+      return Response.json(search.pageToken ? { places: [place('third', 'GB', 51.51)] } : {
+        nextPageToken: 'page-two',
+        places: [place('first', 'GB', 51.5), place('second', 'GB', 51.52),
+          place('canada', 'CA', 51.5), place('distant', 'GB', 53.5)],
+      });
+    },
+  });
+  const call = async cursor => (await handler(new Request('https://test.invalid', {
+    method: 'POST', body: JSON.stringify({ version: 2, market, query: 'coffee', city: 'London', cursor }),
+  }))).json();
+  const first = await call();
+  assert.equal(search.regionCode, 'GB');
+  assert.match(search.textQuery, /London, England, United Kingdom/);
+  assert.equal(first.all.items.length, 2);
+  assert.match(first.all.items[0].image.url, /^https:\/\/test.invalid\/functions\/v1\/place-photo/);
+  assert.equal(first.all.items[0].image.authors[0].displayName, 'Owner');
+  const second = await call(first.all.pagination.nextCursor);
+  assert.equal(search.pageToken, 'page-two');
+  assert.equal(second.all.items[0].id, 'google:third');
+  assert.equal(second.all.pagination.hasMore, false);
 });

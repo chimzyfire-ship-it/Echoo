@@ -86,6 +86,8 @@ function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
 
   return {
     id,
+    region: text(value.region) || undefined,
+    country: value.country === 'GB' ? 'GB' : 'CA',
     canonicalId: text(value.canonicalId) || text(value.canonical_id) || null,
     source: text(value.source) || 'echoo',
     type: value.type === 'event' ? 'event' : 'place',
@@ -102,6 +104,7 @@ function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
       ? {
           url: imageUrl,
           alt: imageAlt || title,
+          authors: (rawImage as DiscoveryCard['image'])?.authors,
           source:
             rawImage && typeof rawImage === 'object'
               ? text((rawImage as Record<string, unknown>).source) || undefined
@@ -162,7 +165,7 @@ export async function getDiscovery(
   signal?: AbortSignal
 ): Promise<DiscoveryFeed> {
   const isGps = input.location.mode === 'gps';
-  const manual = isGps ? null : manualMunicipalityLocation(input.location.city);
+  const manual = isGps ? null : input.location.market ? input.location : manualMunicipalityLocation(input.location.city);
   if (!isGps && !manual) throw new EchooApiError('Select a listed city, not a region heading.', 422, 'invalid_city');
   const payload = await edgeRequest<Record<string, unknown>>('explore-search', {
     body: {
@@ -170,6 +173,7 @@ export async function getDiscovery(
       intent: input.intent,
       query: input.query,
       cultureSlug: input.cultureSlug || undefined,
+      market: input.location.market,
       city: manual?.city ?? input.location.city,
       lat: isGps ? input.location.latitude : undefined,
       lng: isGps ? input.location.longitude : undefined,
@@ -191,6 +195,11 @@ export async function getDiscovery(
     payload.location && typeof payload.location === 'object'
       ? (payload.location as Record<string, unknown>)
       : {};
+  const selected = input.location.market;
+  if (selected && payload.supported !== false &&
+      (rawLocation.country !== selected.country || rawLocation.city !== selected.name)) {
+    throw new EchooApiError('We could not verify results for this location. Please try again later.', 503, 'market_mismatch');
+  }
   const rawIntent =
     payload.intent && typeof payload.intent === 'object'
       ? (payload.intent as Record<string, unknown>)
@@ -203,6 +212,7 @@ export async function getDiscovery(
     reason: text(payload.reason) || undefined,
     location: {
       mode: input.location.mode,
+      market: input.location.market,
       city: text(rawLocation.city) || input.location.city,
       label: text(rawLocation.label) || input.location.label,
       latitude: input.location.latitude,
@@ -227,6 +237,7 @@ export async function resolveLocationContext(
     supported: boolean;
     reason?: string;
     message?: string;
+    market?: EchooLocation['market'];
     municipality?: string | null;
     label?: string;
     accuracyMeters?: number | null;
@@ -392,11 +403,9 @@ export async function askCompanion(
   });
 }
 
-export async function getMyTickets(email: string, signal?: AbortSignal): Promise<Ticket[]> {
-  if (!email) return [];
+export async function getMyTickets(signal?: AbortSignal): Promise<Ticket[]> {
   const payload = await edgeRequest<{ tickets: Array<Record<string, unknown>> }>('my-tickets', {
     method: 'GET',
-    query: { email },
     signal,
   });
   return payload.tickets.map((ticket) => {
@@ -410,8 +419,8 @@ export async function getMyTickets(email: string, signal?: AbortSignal): Promise
         : {};
     return {
       id: text(ticket.id),
-      ticketCode: text(ticket.ticket_code) || text(ticket.code),
-      status: text(ticket.status) || 'confirmed',
+      ticketCode: text(ticket.display_code) || text(ticket.ticket_code) || text(ticket.code),
+      status: ticket.checked_in_at ? 'used' : text(ticket.status) || 'confirmed',
       eventTitle: text(event.title),
       venueName: text(event.venue_name),
       city: text(event.city),
@@ -426,20 +435,21 @@ export async function callLinkUp<T>(name: string, body: Record<string, unknown>,
   return edgeRequest<T>(name, { body, signal });
 }
 
-export async function getTicketsForSale(city?: string, signal?: AbortSignal): Promise<TicketSaleItem[]> {
+export async function getTicketsForSale(city?: string, signal?: AbortSignal, market?: EchooLocation['market']): Promise<TicketSaleItem[]> {
   try {
     const payload = await edgeRequest<{
       data?: {
+        location?: { country?: string };
         lanes?: Array<{
           id: string;
           cards?: Array<Record<string, unknown>>;
         }>;
       };
     }>('discover-feed', {
-      method: 'GET',
-      query: { city: city || 'Toronto', limit: '12' },
+      body: { city: city || 'Toronto', market, limit: 12 },
       signal,
     });
+    if (market && payload?.data?.location?.country !== market.country) return [];
     const lane = payload?.data?.lanes?.find((l) => l.id === 'shows-tickets');
     if (!lane?.cards) return [];
     return lane.cards.map((card) => ({
@@ -451,7 +461,9 @@ export async function getTicketsForSale(city?: string, signal?: AbortSignal): Pr
       imageUrl: text(card.imageUrl) || '',
       statusLabel: text(card.statusLabel) || 'Selling now',
       actionLabel: text(card.actionLabel) || 'See tickets',
-      detailUrl: text(card.detailUrl) || '',
+      detailUrl: /^event\.html\?id=/.test(text(card.detailUrl))
+        ? 'https://echoocity.com/' + text(card.detailUrl)
+        : /^https:\/\//i.test(text(card.detailUrl)) ? text(card.detailUrl) : '',
       source: text(card.source) || 'ticketmaster',
       startsAt: text(card.startsAt) || null,
       priceLabel: text(card.priceLabel) || 'See tickets',

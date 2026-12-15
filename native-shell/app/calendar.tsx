@@ -32,6 +32,7 @@ import {
 } from '@/src/calendar/model';
 import { EntryEditor } from '@/src/calendar/editor';
 import { PlanMapView } from '@/src/components/plan-map-view';
+import { useEchooLocation } from '@/src/providers/location-provider';
 import { useAuth } from '@/src/providers/auth-provider';
 import { triggerHaptic } from '@/src/utils/haptics';
 
@@ -55,9 +56,10 @@ export default function CalendarScreen() {
   const [mode, setMode] = useState<'Month' | 'Week' | 'Day'>('Month');
   const [inCity, setCity] = useState(false),
     [map, setMap] = useState(false);
-  const [market, choose] = useState({ country: 'CA', city: '' });
+  const { location } = useEchooLocation();
+  const [market, choose] = useState({ country: location.market?.country ?? 'CA', city: location.city });
   const [search, setSearch] = useState(''),
-    [country, setCountry] = useState('CA');
+    [country, setCountry] = useState(market.country);
   function applyMarket() {
     choose({ country, city: search.trim() || (country === 'CA' ? 'Toronto' : 'London') });
     setMap(false);
@@ -233,7 +235,7 @@ export default function CalendarScreen() {
                 <TextInput
                   style={[s.input, { flex: 1 }]}
                   accessibilityLabel="City"
-                  placeholder={country === 'CA' ? 'Toronto' : 'London'}
+                  placeholder={market.city}
                   placeholderTextColor={C.textMuted}
                   value={search}
                   onChangeText={setSearch}
