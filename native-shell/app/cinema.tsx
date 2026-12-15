@@ -18,7 +18,7 @@ import {
   Image,
   Pressable,
   RefreshControl,
-  ScrollView,
+  ScrollView, type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
@@ -104,7 +104,7 @@ const FALLBACK_FILMS: MovieItem[] = [
 export default function CinemaScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const { width } = useWindowDimensions();
   const [selectedMovie, setSelectedMovie] = useState<MovieItem | null>(null);
 

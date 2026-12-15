@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Modal, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Modal, ScrollView, StyleSheet, Text, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Mask, Rect as SvgRect } from 'react-native-svg';
@@ -17,7 +17,7 @@ const steps = [
 ] as const;
 type Target = typeof steps[number]['key'];
 type Rect = { x: number; y: number; width: number; height: number };
-const Targets = createContext<React.MutableRefObject<Partial<Record<Target, View | null>>> | null>(null);
+const Targets = createContext<React.MutableRefObject<Partial<Record<Target, ViewInstance | null>>> | null>(null);
 // Share in-flight requests across Strict Mode effects; consume only after a live
 // instance receives the result. Remounts and token refreshes cannot replay it.
 const claims = new Map<string, Promise<boolean>>();
@@ -38,7 +38,7 @@ export function TourTarget({ name, children }: { name: Target; children: React.R
 }
 export function FirstUseWalkthrough({ children }: { children: React.ReactNode }) {
   const { user, profile } = useAuth();
-  const targets = useRef<Partial<Record<Target, View | null>>>({});
+  const targets = useRef<Partial<Record<Target, ViewInstance | null>>>({});
   const [owner, setOwner] = useState<string | null>(null);
   const [step, setStep] = useState(-1);
   const [rect, setRect] = useState<Rect | null>(null);

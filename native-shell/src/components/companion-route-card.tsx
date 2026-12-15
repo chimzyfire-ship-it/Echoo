@@ -13,7 +13,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  View,
+  View, type ViewInstance,
   useWindowDimensions,
 } from "react-native";
 import type { QuickPlan } from "@/src/models";
@@ -37,7 +37,7 @@ export function CompanionRouteCard({
 }) {
   const router = useRouter();
   const { height } = useWindowDimensions();
-  const views = useRef<Record<string, View | null>>({});
+  const views = useRef<Record<string, ViewInstance | null>>({});
   const shown = useRef(new Set<string>());
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
