@@ -56,9 +56,27 @@ export function left(date: string, now: number) {
     ? (m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60 ? (m % 60) + 'm ' : '') : m + 'm ') + 'left'
     : 'Ended';
 }
+export function refreshFailure(error: Error & { status?: number }) {
+  const status = error.status;
+  if (status === 401) return { message: 'Your session expired. Sign in again to refresh Link Up.', retry: false };
+  if (status === 402 || status === 403) return { message: 'Check your account access to use Link Up.', retry: false };
+  if (status === 429) return { message: 'Too many requests. Wait a moment before retrying.', retry: false };
+  if (error.name === 'OfflineError') return { message: 'You’re offline. Reconnect to refresh Link Up.', retry: false };
+  if (error.name === 'RequestTimeoutError' || error.name === 'TypeError') {
+    return { message: 'Connection interrupted. Check your signal and try again.', retry: true };
+  }
+  if (error.name === 'InvalidInbox') return { message: 'Link Up returned incomplete data. Please retry.', retry: false };
+  const detail = status ? ` (HTTP ${status})` : '';
+  return { message: `Link Up is temporarily unavailable${detail}. Try again shortly.`, retry: !!status && status >= 500 };
+}
+
 export async function inbox(signal: AbortSignal) {
   const data = await callLinkUp<Inbox>('linkup-presence', { action: 'snapshot' }, signal);
-  if (typeof data?.enabled !== 'boolean' || !Array.isArray(data.items)) throw new Error('Please refresh Link Up.');
+  if (typeof data?.enabled !== 'boolean' || !Array.isArray(data.items)) {
+    const error = new Error('Invalid Link Up response.');
+    error.name = 'InvalidInbox';
+    throw error;
+  }
   return data;
 }
 export async function checkIn(p: DiscoveryCard, minutes: number) {

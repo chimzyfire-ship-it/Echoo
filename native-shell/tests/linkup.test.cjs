@@ -134,3 +134,17 @@ test('mutual chat, leave, blocked pair isolation, expiry, RLS and rematch suppre
   );
   assert.equal((await inbox(a)).items.length, 0);
 });
+
+test('snapshot refresh retries transient failures only and keeps server details private', () => {
+  const { refreshFailure } = load('../src/services/linkup.ts');
+  for (const status of [401, 402, 403, 429]) {
+    assert.equal(refreshFailure({ status }).retry, false);
+  }
+  const unavailable = refreshFailure({ status: 503, message: 'private detail' });
+  assert.equal(unavailable.retry, true);
+  assert.match(unavailable.message, /503/);
+  assert.doesNotMatch(unavailable.message, /private detail/);
+  assert.equal(refreshFailure({ name: 'RequestTimeoutError' }).retry, true);
+  assert.equal(refreshFailure({ name: 'OfflineError' }).retry, false);
+  assert.equal(refreshFailure({ name: 'InvalidInbox' }).retry, false);
+});
