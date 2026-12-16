@@ -253,13 +253,23 @@ export function ticketFitsLens(ticket:TicketSaleItem,key:string,lens?:Lens|null)
 }
 
 export function filteredPlaces(cards: DiscoveryCard[], key: string, lens?: Lens | null) {
-  const seen = new Set<string>();
-  return cards.filter(card => {
-    const id = card.canonicalId || card.id;
-    if (seen.has(id) || !matchesDiscoveryCategory(card, key) || !matchesCulture(card, lens)) return false;
-    seen.add(id);
-    return true;
-  });
+  const result: DiscoveryCard[] = [];
+  const positions = new Map<string, number>();
+  for (const card of cards) {
+    if (!matchesDiscoveryCategory(card,key) || !matchesCulture(card,lens)) continue;
+    const keys = [card.canonicalId || card.id];
+    if (card.type === 'place' && card.address && card.title) {
+      keys.push([card.country,normalize(card.city || ''),normalize(card.title),normalize(card.address)].join('|'));
+    }
+    const index = keys.map(k => positions.get(k)).find(i => i !== undefined) ?? result.length;
+    const prior = result[index];
+    if (!prior) result.push(card);
+    else if (!prior.image && card.image && prior.id === card.id) {
+      result[index] = {...prior, image:card.image, gallery:card.gallery};
+    }
+    keys.forEach(k => positions.set(k,index));
+  }
+  return result;
 }
 
 // Preserve provider order among equal matches. Never merge same-name branches

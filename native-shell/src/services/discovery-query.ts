@@ -14,7 +14,10 @@ export function discoveryQuery(
       'discover', category.intent, intent, search, location.market, location.city,
       location.latitude, location.longitude, culture?.slug ?? '', ...(mapArea ? [mapArea] : []),
     ],
-    staleTime: 120_000,
+    staleTime: search ? 120_000 : 300_000,
+    gcTime: search ? 300_000 : 900_000,
+    refetchOnReconnect: true,
+    refetchOnWindowFocus: true,
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: DiscoveryFeed, _pages: DiscoveryFeed[], _lastParam: string | undefined, pageParams: (string | undefined)[]) => {
       const cursor = lastPage.all.nextCursor;

@@ -169,6 +169,7 @@ export async function getDiscovery(
     intent: DiscoveryIntent;
     query: string;
     location: EchooLocation;
+    expandNearby?: boolean;
     mapArea?: SearchArea;
     cultureSlug?: string;
     preferenceFeatureSlugs?: string[];
@@ -193,6 +194,7 @@ export async function getDiscovery(
         lng: (input.mapArea.west + input.mapArea.east) / 2,
       } : selected,
       mapArea: input.mapArea,
+      expandNearby: input.expandNearby,
       city: manual?.city ?? input.location.city,
       lat: isGps && !input.mapArea ? input.location.latitude : undefined,
       lng: isGps && !input.mapArea ? input.location.longitude : undefined,

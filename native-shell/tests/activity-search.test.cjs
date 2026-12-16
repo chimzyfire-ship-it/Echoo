@@ -74,7 +74,7 @@ test('UK Culture Lens joins approved country tags with nearby provider results a
     return new Response(JSON.stringify({places:['GB','CA'].map(country=>({...place,id:country,addressComponents:[{types:['country'],shortText:country}]}))}));
   });
   const filters={};
-  const db={from(table){
+  const db={rpc:async()=>({error:{code:"PGRST202"}}),from(table){
     assert.equal(table,'location_entities');
     return {select(){return this},eq(k,v){filters[k]=v;return this},order(){return this},limit:async()=>({data:[{
       id:'local-venue',city:'Manchester',title:'Community kitchen',latitude:53.48,longitude:-2.24,country_code:'GB',category:'restaurant'
@@ -94,4 +94,31 @@ test('UK Culture Lens joins approved country tags with nearby provider results a
   assert.equal(query.strictTypeFiltering,undefined);
   assert.deepEqual(Array.from(result.all.items,c=>c.id),['local-venue','google:GB']);
   assert.ok(result.all.items[0].features.includes('culture:ng'));
+});
+
+test('ranked catalogue includes Canadian and UK markets outside Ontario', async () => {
+  const {v2ExploreResponse} = backend(async () => Response.json({places:[]}));
+  for (const [name,country,lat,lng] of [
+    ['Edmonton','CA',53.55,-113.49], ['Quebec City','CA',46.81,-71.21],
+    ['Manchester','GB',53.48,-2.24], ['Cardiff','GB',51.48,-3.18],
+    ['Glasgow','GB',55.86,-4.25], ['Belfast','GB',54.6,-5.93],
+  ]) {
+    const result = await v2ExploreResponse({
+      req:new Request('https://echoo.test/functions/v1/explore-search'),
+      supabase:{rpc:async (rpc,args)=>{
+        assert.equal(rpc,'search_discovery_owned_entities_v3');
+        assert.equal(args.p_country,country);
+        assert.equal(args.p_city,name);
+        assert.equal(args.p_lat,lat);
+        return {data:[{id:'local',city:name,entity_type:'place',title:'Local Kitchen',
+          category:'restaurant',cover_url:'https://example.com/owned.jpg'}]};
+      }},
+      query:'restaurants',inventoryQuery:'restaurant',intent:{id:'food',label:'Food'},
+      city:{country,name,lat,lng,liveOnly:true,coverageLevel:'municipality'},cityFilter:name,
+      limit:20,radiusMeters:25000,category:null,cultureSlug:null,featureSlugs:[],
+      preferenceFeatureSlugs:[],cursor:null,includeLiveFallback:true,
+    });
+    assert.equal(result.all.items[0].country,country);
+    assert.equal(result.all.items[0].title,'Local Kitchen');
+  }
 });

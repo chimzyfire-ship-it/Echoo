@@ -44,6 +44,7 @@ type ExplorePayload = {
   cursor?: unknown;
   livePageToken?: unknown;
   includeLiveFallback?: unknown;
+  expandNearby?: boolean;
   requireImages?: unknown;
   photoCards?: unknown;
 };
@@ -87,6 +88,7 @@ function ownedCard(item: OwnedResult) {
     canonicalId: item.entity_id || null,
     source: "echoo",
     country: item.country_code === 'GB' ? 'GB' : 'CA',
+    region: item.admin_area_1,
     type: item.entity_type === "event" ? "event" : "place",
     title: item.title,
     category: item.category || item.entity_type,
@@ -301,10 +303,10 @@ async function photoForOwnedCard(input: {
               "places.id,places.displayName,places.location,places.photos",
           },
           body: JSON.stringify({
-            textQuery: `${cleanDiscoveryText(input.card.title, 160)} ${cleanDiscoveryText(input.card.city, 80)} Ontario`,
+            textQuery: `${cleanDiscoveryText(input.card.title, 160)} ${cleanDiscoveryText(input.card.city, 80)} ${input.card.country === "GB" ? "United Kingdom" : "Canada"}`,
             pageSize: 1,
             languageCode: "en",
-            regionCode: "CA",
+            regionCode: input.card.country === "GB" ? "GB" : "CA",
             ...(Number.isFinite(input.card.latitude) &&
             Number.isFinite(input.card.longitude)
               ? {
@@ -643,6 +645,7 @@ async function googleLiveSearch(input: {
   category: string | null;
   city: string;
   area?: Record<string, any>;
+  expandNearby?: boolean;
   mapArea?: SearchArea;
   lat?: number;
   lng?: number;
@@ -655,13 +658,13 @@ async function googleLiveSearch(input: {
   if (!key) return { results: [], nextPageToken: null, failure: "not_configured" };
   if (!input.query) return { results: [], nextPageToken: null };
   const country = input.area?.country || 'CA';
-  const region = input.area?.provinceName ?? 'Ontario';
+  const region = input.area?.provinceName ?? (country === 'GB' ? '' : 'Ontario');
   const box = input.mapArea;
   const centerLat = box ? (box.south + box.north) / 2 : input.lat ?? input.area?.lat;
   const centerLng = box ? (box.west + box.east) / 2 : input.lng ?? input.area?.lng;
   const location = [input.city, region, country === 'GB' ? 'United Kingdom' : 'Canada'].filter(Boolean).join(', ');
   const body: Record<string, unknown> = {
-    textQuery: box ? normalizedLiveQuery(input.query, input.category)
+    textQuery: (box || input.expandNearby) ? normalizedLiveQuery(input.query, input.category)
       : `${normalizedLiveQuery(input.query, input.category)} in ${location}`,
     pageSize: Math.min(Math.max(input.limit, 1), 20),
     languageCode: "en",
@@ -686,7 +689,7 @@ async function googleLiveSearch(input: {
         center: { latitude: centerLat, longitude: centerLng },
         // Category searches should feel useful beyond a tiny immediate block;
         // distance ranking still keeps closest options at the top.
-        radius: box ? Math.min(50000, Math.max(100, metersBetween(centerLat, centerLng, box.north, box.east) ?? 100)) : 35000,
+        radius: box ? Math.min(50000, Math.max(100, metersBetween(centerLat, centerLng, box.north, box.east) ?? 100)) : input.expandNearby ? 50000 : 35000,
       },
     };
     // The selected quick filter controls provider relevance; GPS is a bias
@@ -967,6 +970,7 @@ async function v2ExploreResponse(input: {
   cursor: { score: number; id: string } | null;
   livePageToken?: string;
   resumeOwned?: string;
+  expandNearby?: boolean;
   mapArea?: SearchArea;
   includeLiveFallback: boolean;
 }) {
@@ -989,6 +993,7 @@ async function v2ExploreResponse(input: {
     includeLiveFallback,
   } = input;
   const box = input.mapArea;
+  const started = Date.now();
   const hasCoordinates = lat !== undefined && lng !== undefined;
   const isInitialPage = !cursor && !input.livePageToken;
   const allLimit = Math.min(input.limit, 40);
@@ -1000,7 +1005,8 @@ async function v2ExploreResponse(input: {
   const sqlQuery = intent.id === "search" ? inventoryQuery || query : null;
   const cacheKey = await sha256Hex(
     JSON.stringify({
-      v: 8,
+      v: 9,
+      center: [city.lat,city.lng],
       box,
       country: city.country || "CA",
       region: city.provinceName,
@@ -1019,14 +1025,77 @@ async function v2ExploreResponse(input: {
       curated: isInitialPage,
     }),
   );
-  const skipOwned = city.liveOnly || input.livePageToken;
+  const skipOwned = !!input.livePageToken;
+  const country = city.country || 'CA';
+  let catalogueFailure = false;
   const cached = skipOwned ? null : await readLocationCache(supabase, cacheKey);
   let primaryRows: OwnedResult[] = [];
   let nearbyRows: OwnedResult[] = [];
 
+  if (cached) {
+    primaryRows = (cached as any).primaryRows || [];
+    nearbyRows = (cached as any).nearbyRows || [];
+  } else if (!skipOwned) {
+    const rpcInput = {
+      p_query: sqlQuery,
+      p_intent: intent.id,
+      p_culture_slug: catalogueSlug,
+      p_feature_slugs: featureSlugs,
+      p_preference_feature_slugs: preferenceFeatureSlugs,
+      p_lat: box ? (box.north + box.south) / 2 : lat ?? city.lat ?? null,
+      p_lng: box ? (box.west + box.east) / 2 : lng ?? city.lng ?? null,
+      p_radius_meters: radiusMeters,
+      p_city: cityFilter,
+      p_category: category,
+    };
+    async function ranked(args: Record<string, unknown>) {
+      const result = await supabase.rpc("search_discovery_owned_entities_v3", {...args, p_country:country});
+      if (result.error?.code === 'PGRST202' && !city.liveOnly && country === 'CA') {
+        return supabase.rpc("search_discovery_owned_entities_v2",args);
+      }
+      return result;
+    }
+    const [primaryResult, nearbyResult] = await Promise.all([
+      ranked({
+        ...rpcInput,
+        p_lane: "all",
+        p_limit: primaryLimit,
+        p_cursor_score: cursor?.score ?? null,
+        p_cursor_id: cursor?.id ?? null,
+      }),
+      isInitialPage && hasCoordinates
+        ? ranked({
+            ...rpcInput,
+            p_lane: "nearby",
+            p_limit: 16,
+            p_cursor_score: null,
+            p_cursor_id: null,
+          })
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (primaryResult.error) {
+      if (!isInitialPage || !includeLiveFallback) throw primaryResult.error;
+      catalogueFailure = true;
+    }
+    if (nearbyResult.error) {
+      console.warn(
+        "Explore V2 nearby lane unavailable:",
+        cleanDiscoveryText(nearbyResult.error.message, 160),
+      );
+    }
+    primaryRows = primaryResult.data || [];
+    nearbyRows = nearbyResult.error ? [] : nearbyResult.data || [];
+    if (!catalogueFailure && !nearbyResult.error) await writeLocationCache(
+      supabase,
+      cacheKey,
+      { primaryRows, nearbyRows },
+      90,
+    );
+  }
+
   // The legacy ranked RPC is Ontario-only. Elsewhere, also surface
   // published, explicitly reviewed local listings for a selected lens.
-  if (city.liveOnly && isInitialPage && cultureSlug && catalogueSlug && !box &&
+  if (catalogueFailure && city.liveOnly && isInitialPage && cultureSlug && catalogueSlug && !box &&
     intent.id !== 'search' && !featureSlugs.length && !category) {
     const {data, error} = await supabase.from('location_entities')
       .select('id,entity_id,entity_type,title,category,description,city,latitude,longitude,starts_at,country_code,culture_entity_tags!inner(review_status,culture_catalog!inner(slug,is_active))')
@@ -1041,57 +1110,7 @@ async function v2ExploreResponse(input: {
         (row.entity_type !== 'event' || !row.starts_at || Date.parse(row.starts_at) >= Date.now()-10800000);
     }).map(row => ({...row, feature_slugs:['culture:'+cultureSlug]}));
   }
-  if (cached) {
-    primaryRows = (cached as any).primaryRows || [];
-    nearbyRows = (cached as any).nearbyRows || [];
-  } else if (!skipOwned) {
-    const rpcInput = {
-      p_query: sqlQuery,
-      p_intent: intent.id,
-      p_culture_slug: catalogueSlug,
-      p_feature_slugs: featureSlugs,
-      p_preference_feature_slugs: preferenceFeatureSlugs,
-      p_lat: box ? (box.north + box.south) / 2 : lat ?? null,
-      p_lng: box ? (box.west + box.east) / 2 : lng ?? null,
-      p_radius_meters: radiusMeters,
-      p_city: cityFilter,
-      p_category: category,
-    };
-    const [primaryResult, nearbyResult] = await Promise.all([
-      supabase.rpc("search_discovery_owned_entities_v2", {
-        ...rpcInput,
-        p_lane: "all",
-        p_limit: primaryLimit,
-        p_cursor_score: cursor?.score ?? null,
-        p_cursor_id: cursor?.id ?? null,
-      }),
-      isInitialPage && hasCoordinates
-        ? supabase.rpc("search_discovery_owned_entities_v2", {
-            ...rpcInput,
-            p_lane: "nearby",
-            p_limit: 16,
-            p_cursor_score: null,
-            p_cursor_id: null,
-          })
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-    if (primaryResult.error) throw primaryResult.error;
-    if (nearbyResult.error) {
-      console.warn(
-        "Explore V2 nearby lane unavailable:",
-        cleanDiscoveryText(nearbyResult.error.message, 160),
-      );
-    }
-    primaryRows = primaryResult.data || [];
-    nearbyRows = nearbyResult.error ? [] : nearbyResult.data || [];
-    await writeLocationCache(
-      supabase,
-      cacheKey,
-      { primaryRows, nearbyRows },
-      90,
-    );
-  }
-
+  for (const row of [...primaryRows,...nearbyRows]) row.country_code = country;
   const allRows = primaryRows.slice(0, allLimit);
   const hasNextPage = primaryRows.length > allLimit;
   const last = allRows.at(-1);
@@ -1128,13 +1147,14 @@ async function v2ExploreResponse(input: {
             city: city.name,
             area: city,
             mapArea: box,
+            expandNearby: input.expandNearby,
             lat,
             lng,
             limit: 20,
             pageToken: input.livePageToken,
           })
         : Promise.resolve({ results: [], nextPageToken: null }),
-      hydrateOwnedCardPhotos(req, supabase, ownedCurated, !city.liveOnly),
+      hydrateOwnedCardPhotos(req, supabase, ownedCurated),
     ]);
     liveCount = live.results.length;
     // Carry the owned cursor through live pages so neither source is cut off.
@@ -1183,7 +1203,7 @@ async function v2ExploreResponse(input: {
     allCards = await hydrateOwnedCardPhotos(req, supabase, allCards);
   }
 
-  if (cultureSlug && !city.liveOnly) {
+  if (cultureSlug && !catalogueFailure) {
     const cards = [...nearby,...recommended,...allCards].filter(c => c.source === 'echoo');
     if (cards.length) {
       const { data } = await supabase.from('culture_entity_tags')
@@ -1194,6 +1214,12 @@ async function v2ExploreResponse(input: {
       for (const card of cards) if (approved.has(card.id)) card.features = [...(card.features || []),'culture:'+cultureSlug];
     }
   }
+  // Bounded dimensions only. Never log search terms, account IDs or GPS.
+  console.info("discovery_quality", JSON.stringify({
+    country, intent:intent.id, lens:!!cultureSlug, cached:!!cached, catalogueFailure,
+    live:liveSearchFailure || (liveCount ? 'ok' : 'empty'), count:allCards.length,
+    photos:allCards.filter(c=>c.image?.url).length, elapsedMs:Date.now()-started
+  }));
   const locationMode = hasCoordinates
     ? "gps"
     : city.coverageLevel === "municipality"
@@ -1216,14 +1242,15 @@ async function v2ExploreResponse(input: {
       city: city.name,
       province: city.provinceName,
       country: city.country || "CA",
-      radiusMeters: hasCoordinates ? radiusMeters : null,
+      radiusMeters: hasCoordinates || input.expandNearby ? radiusMeters : null,
       resolution: hasCoordinates ? "gps" : "manual_city",
-      scope: box ? "map_area" : cityFilter ? "municipality" : hasCoordinates ? "nearby" : "gta_region",
+      scope: box ? "map_area" : cityFilter ? "municipality" : (hasCoordinates || input.expandNearby) ? "nearby" : "gta_region",
     },
     nearby: v2Lane(nearby),
     recommended: v2Lane(recommended),
     all: v2Lane(allCards.map(present), nextCursor),
     meta: {
+      catalogueFailure,
       ownedResultCount: allRows.filter(visible).length,
       liveCuratedResultCount: liveCount,
       liveSearch: liveSearchFailure ? { status: "unavailable", reason: liveSearchFailure } : { status: (isInitialPage || input.livePageToken) && includeLiveFallback ? "available" : "not_requested" },
@@ -1344,11 +1371,11 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Invalid cursor" }, 422);
     const livePageToken =
       cleanDiscoveryText(get("livePageToken"), 2048) || undefined;
-    const { data: features, error: featuresError } = (market?.liveOnly || pageToken) ? { data: [], error: null } : await supabase
+    const { data: features, error: featuresError } = ((apiVersion !== 2 && market?.liveOnly) || pageToken) ? { data: [], error: null } : await supabase
       .from("discovery_feature_catalog")
       .select("slug,label,synonyms")
       .eq("is_active", true);
-    if (featuresError) throw featuresError;
+    if (featuresError && (apiVersion !== 2 || (Array.isArray(body.featureSlugs) && body.featureSlugs.length) || url.searchParams.has("featureSlugs"))) throw featuresError;
     const explicitRequiredFeatures = stringArray(
       body.featureSlugs ?? url.searchParams.getAll("featureSlugs"),
     );
@@ -1390,6 +1417,7 @@ Deno.serve(async (req) => {
         ? city.name
         : null;
     if (apiVersion === 2) {
+      const expandNearby = body.expandNearby === true && !box && !!market && intent.id === 'search';
       return jsonResponse(
         { ...await v2ExploreResponse({
           req,
@@ -1398,11 +1426,12 @@ Deno.serve(async (req) => {
           inventoryQuery,
           intent,
           city,
-          cityFilter: box ? null : cityFilter,
+          cityFilter: box || expandNearby ? null : cityFilter,
+          expandNearby,
           mapArea: box,
           lat,
           lng,
-          radiusMeters,
+          radiusMeters: expandNearby ? 50000 : radiusMeters,
           category,
           cultureSlug,
           featureSlugs,
