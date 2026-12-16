@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
-import { deviceLocation } from '@/src/services/device-location';
 import type { QuickPlan } from '@/src/models';
 import { getQuickPlan, type QuickPlanBudgetStyle, type QuickPlanProfileInput } from '@/src/services/api';
 import { supabase } from '@/src/services/supabase';
@@ -22,17 +21,6 @@ export async function loadActiveOuting(userId: string): Promise<ActiveOuting | n
   if (!raw) return null;
   const value = JSON.parse(raw) as ActiveOuting;
   if (value.ownerId !== userId || !value.id || !value.choices || !value.progress || !Array.isArray(value.plan?.stops) || !value.plan.stops.some((place) => place.id === value.plan.anchorId)) return null;
-  // Recover an arrival if the server committed but the app closed before saving.
-  // Failure to connect must not destroy the locally saved route or its progress.
-  if (value.plan.generatedAt) {
-    try {
-      const { data } = await supabase.from('outing_verified_visits').select('id,place_id,arrived_at')
-        .eq('user_id', userId).in('place_id', value.plan.stops.map((place) => place.id)).gte('arrived_at', value.plan.generatedAt);
-      for (const visit of data || []) {
-        if (!value.progress[visit.place_id]) value.progress[visit.place_id] = { status: 'arrived', visitId: visit.id, at: visit.arrived_at };
-      }
-    } catch { /* Keep saved progress when verification is unavailable. */ }
-  }
   return value;
 }
 
@@ -58,20 +46,6 @@ export async function generateOuting(input: Parameters<typeof getQuickPlan>[0], 
     await saveActiveOuting(userId, outing);
   }
   return outing;
-}
-
-export async function verifyArrival(userId: string, placeId: string) {
-  await requireUser(userId);
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(placeId)) throw new Error('This place cannot be verified in Echoo inventory yet.');
-  // Called only by the explicit arrival button. No background tracking.
-  const fix = await deviceLocation({ precise: true });
-  await requireUser(userId);
-  const { data, error } = await supabase.rpc('verify_outing_arrival', {
-    p_place_id: placeId, p_latitude: fix.coords.latitude, p_longitude: fix.coords.longitude,
-    p_accuracy: fix.coords.accuracy, p_observed_at: new Date(fix.timestamp).toISOString(),
-  });
-  if (error) throw new Error(error.code === 'PGRST202' ? 'Visit verification is not available on this server yet. No points were added.' : error.message);
-  return data as { visitId: string; arrivedAt: string; awardedPoints: number; city: string };
 }
 
 export type CityScore = { city_key: string; city_name: string; points: number; visit_count: number; badge_count: number };

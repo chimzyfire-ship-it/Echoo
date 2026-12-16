@@ -1,3 +1,4 @@
+import { StartOuting } from './outing-actions';
 import {AddToCalendar} from '@/src/calendar/shared';
 import {flowEntry} from '@/src/calendar/model';
 import { useRef, useState } from "react";
@@ -303,6 +304,7 @@ export function PlanningMemoryScreen() {
                 <Text style={styles.body}>
                   {row.plan.stops.map((stop) => stop.name).join(" → ")}
                 </Text>
+                <StartOuting entry={flowEntry(row.plan)} />
                 <AddToCalendar entry={flowEntry({...row.plan,planId:row.id})} />
                 <Text style={styles.note}>
                   {new Date(row.created_at).toLocaleDateString()}{" "}

@@ -1,3 +1,4 @@
+import { clearOutings } from '@/src/services/outing-run';
 import React, { useState } from 'react';
 import { Alert, Linking, Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -24,6 +25,7 @@ export default function AccountScreen() {
         if (!appleAuthorizationCode) return;
       }
       await edgeRequest('mobile-account-delete', { body: { appleAuthorizationCode }, timeoutMs: 60000 });
+      if (user) await clearOutings(user.id).catch(() => undefined);
       await signOut(); router.replace('/');
     }
     catch (error) { fail(error); }

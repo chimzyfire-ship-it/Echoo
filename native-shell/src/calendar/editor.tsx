@@ -1,3 +1,4 @@
+import { StartOuting } from '../components/outing-actions';
 import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -168,6 +169,7 @@ export function EntryEditor({
         contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: 24, paddingTop: 0 }}
       >
         <View style={s.panel}>
+          {existing && !busy && <StartOuting entry={entry} />}
           {['Personal', 'Booking', 'Birthday', 'Link Up'].includes(entry.kind) ? (
             <View style={s.wrap}>
               {(['Personal', 'Booking', 'Birthday', 'Link Up'] as const).map((k) => (

@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
-import { useQueryClient } from '@tanstack/react-query';
+import { StartOuting } from './outing-actions';
+import { flowEntry } from '../calendar/model';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DiscoveryCard } from '@/src/models';
 import { QuickPlanCard } from '@/src/components/quick-plan-card';
 import { OutingChoices } from '@/src/components/outing-choices';
-import { defaultOutingChoices, generateOuting, loadActiveOuting, saveActiveOuting, verifyArrival, type ActiveOuting } from '@/src/services/outing';
+import { defaultOutingChoices, generateOuting, loadActiveOuting, type ActiveOuting } from '@/src/services/outing';
 import { Colors, Fonts } from '@/src/theme/tokens';
-import { announce } from '@/src/services/notification-events';
 
 export function OutingScreen({ initial, userId }: { initial?: string; userId?: string }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
   const [outing, setOuting] = useState<ActiveOuting | null>(null);
   const [choices, setChoices] = useState(defaultOutingChoices);
   const [ready, setReady] = useState(false);
@@ -23,9 +22,6 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
   const locked = useRef(false);
   const mounted = useRef(true);
   const scroll = useRef<ScrollViewInstance>(null);
-  const cardTop = useRef(0);
-  const placeTops = useRef<Record<string, number>>({});
-
   useEffect(() => {
     mounted.current = true;
     void (async () => {
@@ -53,34 +49,6 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
     finally { locked.current = false; if (mounted.current) setBusy(false); }
   }
 
-  async function progress(placeId: string, action: 'arrive' | 'leave' | 'skip') {
-    if (!outing) return;
-    const current = outing.plan.stops.find((place) => !['completed', 'skipped'].includes(outing.progress[place.id]?.status || 'planned'));
-    if (current?.id !== placeId || (action === 'leave' && outing.progress[placeId]?.status !== 'arrived')) return;
-    let visitId = outing.progress[placeId]?.visitId;
-    if (action === 'arrive') {
-      if (!userId) throw new Error('Sign in to verify arrival and earn city points.');
-      const result = await verifyArrival(userId, placeId);
-      visitId = result.visitId;
-      if (mounted.current) setMessage(result.awardedPoints ? `Arrival verified. 10 points added in ${result.city}.` : `Arrival verified. This place already earned points today in ${result.city}.`);
-      void queryClient.invalidateQueries({ queryKey: ['city-scores', userId] });
-    }
-    const next: ActiveOuting = { ...outing, progress: { ...outing.progress, [placeId]: {
-      status: action === 'arrive' ? 'arrived' : action === 'leave' ? 'completed' : 'skipped', visitId, at: new Date().toISOString(),
-    } } };
-    if (userId) await saveActiveOuting(userId, next);
-    if (mounted.current) {
-      setOuting(next);
-      if (action === 'arrive') announce({ title: 'You’ve arrived', body: current.name, userId });
-      if (action === 'leave') announce({ title: 'On to the next', body: `You’ve marked your stop at ${current.name} complete.`, userId });
-      if (action !== 'arrive') {
-        const following = next.plan.stops.find((place) => !['completed', 'skipped'].includes(next.progress[place.id]?.status || 'planned'));
-        setMessage(following ? `Next place: ${following.name}. No points added for moving on.` : 'Outing finished. Your verified visits are saved.');
-        if (following) scroll.current?.scrollTo({ y: cardTop.current + (placeTops.current[following.id] || 0), animated: false });
-      }
-    }
-  }
-
   async function regenerate() {
     if (!outing) return;
     const place = outing.plan.stops.find((item) => item.id === outing.plan.anchorId);
@@ -92,9 +60,6 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
     if (mounted.current) { setOuting(next); setEditing(false); scroll.current?.scrollTo({ y: 0, animated: false }); }
   }
 
-  const finished = outing && outing.plan.stops.every((place) => ['completed', 'skipped'].includes(outing.progress[place.id]?.status || 'planned'));
-  const started = outing && Object.keys(outing.progress).length > 0;
-  const currentIndex = outing?.plan.stops.findIndex((place) => !['completed', 'skipped'].includes(outing.progress[place.id]?.status || 'planned')) ?? -1;
   const changedChoices = outing && JSON.stringify(choices) !== JSON.stringify(outing.choices);
   return <ScrollView ref={scroll} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6, paddingBottom: Math.max(insets.bottom, 24) + 24 }]}>
     <Pressable accessibilityRole="button" onPress={() => router.back()} style={({ pressed }) => [{ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 }]}><Text style={styles.status}>Close outing</Text></Pressable>
@@ -102,31 +67,16 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
       <Text style={styles.title}>Choose your first stop</Text><Text style={styles.body}>Open a place to start a new plan.</Text>
       <Action label="Explore places" onPress={() => router.push('/(tabs)/discover')} />
     </View> : <>
-      <View onLayout={(event) => { cardTop.current = event.nativeEvent.layout.y; }}><QuickPlanCard plan={outing.plan} onPlaceLayout={(id, y) => { placeTops.current[id] = y; }} renderProgress={(place, index) => {
-        const state = outing.progress[place.id]?.status || 'planned';
-        return <View style={styles.section}>
-          <Text style={styles.status}>{state === 'arrived' ? 'Checked in' : state === 'completed' ? 'Completed' : state === 'skipped' ? 'Skipped' : 'Planned'}</Text>
-
-          <Action label="Directions" quiet disabled={busy} onPress={() => void run(async () => { await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`); })} />
-          {index === currentIndex && state === 'planned' && !place.id.toLowerCase().startsWith('google:') ? <>
-            <Text style={styles.note}>“I’m here” shares your location once to check you’re within 150 m. No background tracking.</Text>
-            <Action label={busy ? 'Please wait...' : "I'm here"} disabled={busy} onPress={() => void run(() => progress(place.id, 'arrive'))} />
-          </> : null}
-          {index === currentIndex && state === 'planned' && place.id.toLowerCase().startsWith('google:') ? (
-            <Text style={styles.note}>Check-in unavailable here.</Text>
-          ) : null}
-          {index === currentIndex && state === 'planned' ? <Action label={index === outing.plan.stopCount - 1 ? 'Skip & finish' : 'Skip stop'} disabled={busy} quiet onPress={() => void run(() => progress(place.id, 'skip'))} /> : null}
-          {index === currentIndex && state === 'arrived' ? <Action label={index === outing.plan.stopCount - 1 ? "Finish outing" : "Next stop"} disabled={busy} onPress={() => void run(() => progress(place.id, 'leave'))} /> : null}
-        </View>;
-      }} /></View>
-      <Text style={styles.note}>{finished ? 'Outing complete' : 'Stop ' + (currentIndex+1) + ' of ' + outing.plan.stopCount}{!userId ? ' · Guest progress ends when you leave.' : ''}</Text>
-      {!started && outing.source!=='companion' ? <View style={styles.section}>
+      <StartOuting entry={flowEntry(outing.plan)} />
+      <QuickPlanCard plan={outing.plan} renderProgress={(place) => (
+        <Action label="Directions" quiet disabled={busy} onPress={() => void run(async () => { await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`); })} />
+      )} />
+      {outing.source!=='companion' ? <View style={styles.section}>
         <Action label={editing ? 'Hide preferences' : 'Change outing preferences'} quiet disabled={busy} onPress={() => setEditing(!editing)} />
         {editing ? <OutingChoices value={choices} onChange={setChoices} disabled={busy} /> : null}
         <Action label={busy ? 'Finding alternatives...' : 'Try another plan'} disabled={busy || (outing.plan.alternativesExhausted === true && !changedChoices)} onPress={() => void run(regenerate)} />
         {outing.plan.alternativesExhausted && !changedChoices ? <Text style={styles.note}>Change preferences to see more options.</Text> : null}
       </View> : null}
-      {finished ? <Action label="See city scores and badges" onPress={() => router.push('/(tabs)/profile')} /> : null}
     </>}
     {message ? <Text selectable accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
   </ScrollView>;

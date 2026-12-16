@@ -22,7 +22,8 @@ export function CityScoreSection({ userId }: { userId?: string }) {
     <Text style={styles.title}>Every visit adds up.</Text>
     <Text style={styles.body}>Earn 10 points per distinct verified place per local day. At 100, claim a city milestone badge. Claiming deducts 100; any extra points carry forward.</Text>
     <Text style={styles.note}>City badges are keepsakes, not money, discounts or partner offers. Arrival requires a foreground location check. Planning and pressing next do not earn points.</Text>
-    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/planner', params: { quickPlan: 'resume' } })} style={styles.link}><Text style={styles.linkText}>Return to my outing</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={() => router.push('/outing')} style={styles.link}><Text style={styles.linkText}>Outings &amp; recaps</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/planner', params: { quickPlan: 'resume' } })} style={styles.link}><Text style={styles.linkText}>Open last suggested plan</Text></Pressable>
     {!userId ? <Text style={styles.body}>Sign in to keep verified visits and city badges.</Text> : scores.isPending ? <Text style={styles.body}>Loading verified city scores...</Text> : scores.isError ? <>
       <Text selectable style={styles.body}>{scores.error.message}</Text>
       <Pressable accessibilityRole="button" style={styles.link} onPress={() => void scores.refetch()}><Text style={styles.linkText}>Try again</Text></Pressable>

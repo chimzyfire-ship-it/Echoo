@@ -45,6 +45,7 @@ export function schedule(stops: DiscoveryCard[], city: string): Entry {
         ? [
             {
               name: s.title,
+              placeId: stopId(s), category: s.category,
               address: s.address || s.city,
               latitude: s.latitude,
               longitude: s.longitude,

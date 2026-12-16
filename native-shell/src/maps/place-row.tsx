@@ -30,7 +30,7 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
   function add() {
     if (plan) return calendar(undefined, dayKey(plan.start));
     calendar({ id: '', title, location: address, kind: place?.type === 'event' ? 'Event' : 'Place',
-      start: Date.parse(place?.startsAt || ''), minutes: 60, stops: [{ name: title, address, latitude, longitude }] });
+      start: Date.parse(place?.startsAt || ''), minutes: 60, stops: [{ placeId: place?.canonicalId || place?.id, category: place?.category, name: title, address, latitude, longitude }] });
   }
   function open() {
     if (!place) return add();

@@ -48,21 +48,8 @@ test('generation persists per-account route, bounded nonchosen history, and a ch
   await assert.rejects(s.saveActiveOuting('u1', first), /Sign in again/);
 });
 
-test('arrival alone asks for foreground location; server receives neither city nor points', async () => {
-  const s = service();
-  const result = await s.verifyArrival('u1', 'aaaaaaaa-1111-4111-8111-111111111111');
-  assert.equal(s.calls.permissions, 1);
-  assert.equal(result.visitId, 'visit');
-  assert.equal(s.calls.rpc[0].name, 'verify_outing_arrival');
-  assert.deepEqual(Object.keys(s.calls.rpc[0].input).sort(), ['p_accuracy', 'p_latitude', 'p_longitude', 'p_observed_at', 'p_place_id']);
-  assert.equal(s.storage.size, 0);
-});
-
-test('auth and noncanonical arrival fail before asking location; offline claims never mutate local scores', async () => {
+test('offline claims never mutate local scores', async () => {
   const s = service({ rpcError: { message: 'offline' } });
-  await assert.rejects(s.verifyArrival('u2', 'aaaaaaaa-1111-4111-8111-111111111111'), /Sign in/);
-  await assert.rejects(s.verifyArrival('u1', 'google:fake'), /cannot be verified/);
-  assert.equal(s.calls.permissions, 0);
   await assert.rejects(s.claimCityBadge('u1', { city_key: 'CA:ON:toronto', badge_count: 2 }), /offline/);
   assert.equal(s.calls.rpc[0].input.p_milestone, 3);
   assert.equal(s.storage.size, 0);
@@ -101,12 +88,8 @@ test('guest rotation retains earlier history and onboarding taste without storin
   assert.equal(s.storage.size, 0);
 });
 
-test('denied permission and unavailable setup never create an arrival or award locally', async () => {
-  const denied = service({ permission: 'denied' });
-  await assert.rejects(denied.verifyArrival('u1', 'aaaaaaaa-1111-4111-8111-111111111111'), /not granted/);
-  assert.equal(denied.calls.rpc.length, 0);
+test('missing badge setup does not mutate scores', async () => {
   const unavailable = service({ rpcError: { code: 'PGRST202', message: 'missing' } });
-  await assert.rejects(unavailable.verifyArrival('u1', 'aaaaaaaa-1111-4111-8111-111111111111'), /not available on this server/);
   await assert.rejects(unavailable.claimCityBadge('u1', { city_key: 'CA:ON:toronto', badge_count: 0 }), /Server setup is required/);
   assert.equal(unavailable.storage.size, 0);
 });

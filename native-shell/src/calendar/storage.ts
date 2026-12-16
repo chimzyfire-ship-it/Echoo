@@ -83,7 +83,7 @@ export async function fetchEvents(filter?: {
       start,
       minutes: minutes > 0 ? Math.min(10080, minutes) : 90,
       kind: filter ? 'Event' : 'Ticket',
-      stops: [{ name: e.venue || e.title, address: location, latitude: e.latitude, longitude: e.longitude }],
+      stops: [{ placeId: e.id, category: 'Event', name: e.venue || e.title, address: location, latitude: e.latitude, longitude: e.longitude }],
     };
   });
 }
