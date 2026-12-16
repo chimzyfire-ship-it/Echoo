@@ -26,7 +26,7 @@ import {
   StyleSheet,
   Text,
   View,
-  useWindowDimensions,
+
 } from 'react-native';
 
 import { LinearGradient } from 'expo-linear-gradient';
@@ -46,7 +46,7 @@ import { useEchooLocation } from '@/src/providers/location-provider';
 import { getMoviesFeed, getTicketsForSale } from '@/src/services/api';
 import { DISCOVER_CATEGORIES as CATEGORIES, filteredPlaces, rankSearch } from '@/src/services/discover-categories';
 import { discoveryQuery } from '@/src/services/discovery-query';
-import { discoveryRows, hasPhoto, localFirst, gridColumns } from '@/src/services/place-presentation';
+import { hasPhoto, localFirst } from '@/src/services/place-presentation';
 import { cachePlace } from '@/src/services/place-cache';
 import { unsupportedLocationMessage } from '@/src/services/location';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -90,7 +90,7 @@ export default function DiscoverScreen() {
   const [playing, play] = useState<MovieItem | null>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [cultureOpen, setCultureOpen] = useState(false);
-  const list = useRef<FlatList<DiscoveryCard[]>>(null);
+  const list = useRef<FlatList<DiscoveryCard>>(null);
   const deferredSearch = search.trim().replace(/\s+/g,' ');
   const overview = !culture && !deferredSearch && intent === 'discover';
   const showEvents = overview || (!culture && !search && intent === 'events');
@@ -131,7 +131,7 @@ export default function DiscoverScreen() {
   }
 
   const insets = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
+
 
   const isSearch = Boolean(deferredSearch);
   const feed = discovery.data?.pages[0];
@@ -147,8 +147,6 @@ export default function DiscoverScreen() {
   }, [discovery.data, intent, culture, deferredSearch, location.city, broken]);
   const currentCategory = CATEGORIES.find(c => c.key === intent);
   const mainTitle = isSearch ? 'Results for “' + deferredSearch + '”' : culture ? culture.label + ' · ' + mainCards.length + ' matches' : undefined;
-  const columns = gridColumns(width, fontScale);
-  const rows = useMemo(() => discoveryRows(mainCards, columns, broken), [mainCards, columns, broken]);
   const country = location.market?.country ?? 'CA';
   function choose(key: string) {
     void triggerHaptic.selection();
@@ -159,24 +157,20 @@ export default function DiscoverScreen() {
     <View style={styles.screen}>
       <LinearGradient pointerEvents="none" colors={['#241F1B', '#141312', '#111110']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
       <FlatList
-        ref={list} data={rows}
-        keyExtractor={row => row[0].canonicalId || row[0].id}
+        ref={list} data={mainCards}
+        keyExtractor={row => row.canonicalId || row.id}
         style={{ marginTop: insets.top }}
         contentContainerStyle={styles.content}
-        initialNumToRender={4} windowSize={5} maxToRenderPerBatch={6}
+        initialNumToRender={8} windowSize={5} maxToRenderPerBatch={6}
         keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={discovery.isRefetching && !discovery.isFetchingNextPage}
           onRefresh={() => { setBroken(new Set()); void discovery.refetch(); if (showEvents) void ticketsQuery.refetch(); }} tintColor={Colors.peach} />}
         showsVerticalScrollIndicator={false}
-        renderItem={({item: row}) => <View style={{flexDirection:'row', gap:10}}>
-          {row.map(place => <View key={place.canonicalId || place.id} style={{flex:1, minWidth:0}}>
-            <EditorialPlaceCard place={place} compact textOnly={!hasPhoto(place,broken)}
-              onUnavailable={onUnavailable} onPress={() => openPlace(place)} />
-          </View>)}
-          {hasPhoto(row[0], broken) && Array.from({length: columns - row.length}, (_,i) =>
-            <View key={'space-' + i} style={{flex:1}} />)}
-        </View>}
-        ListHeaderComponent={<View style={{ gap: 10 }}>
+        renderItem={({item: place}) => (
+          <EditorialPlaceCard place={place} listRow textOnly={!hasPhoto(place,broken)}
+            onUnavailable={onUnavailable} onPress={() => openPlace(place)} />
+        )}
+        ListHeaderComponent={<View style={{ gap: 10, paddingBottom: 10 }}>
         <View style={styles.filterRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Change city, currently ' + location.label}
             onPress={() => setLocationOpen(true)} style={styles.locationButton}>
@@ -203,7 +197,7 @@ export default function DiscoverScreen() {
           {feed?.understanding?.notices?.map(notice => <Text key={notice} style={styles.sectionSub}>{notice}</Text>)}
         </View> : null}
         <View style={{ gap: 4 }}>
-          <View style={styles.filterRow}>
+          {!overview ? <View style={styles.filterRow}>
             <Pressable accessibilityRole="button" accessibilityLabel="Change activity" onPress={() => setCategoriesExpanded(true)}
               style={[styles.filterRow, { minHeight:44, flex:1 }]}>
               <Text style={[styles.sectionTitle,{flexShrink:1}]}>{overview || isSearch || intent === 'discover' ? 'Activities' : currentCategory?.label}</Text>
@@ -212,8 +206,15 @@ export default function DiscoverScreen() {
               </View>
             </Pressable>
             {!overview && (isSearch || intent !== 'discover') ? <Pressable accessibilityRole="button" accessibilityLabel="Clear activity and search" style={styles.chip} onPress={() => choose('discover')}><X color={Colors.ink} size={16}/></Pressable> : null}
-          </View>
-          {overview ? <ActivityStrip country={country} active="discover" onSelect={choose} /> : null}
+          </View> : <View style={styles.filterRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="All activity filters" style={styles.chip}
+              onPress={() => setCategoriesExpanded(true)}>
+              <SlidersHorizontal size={16} color={Colors.peach}/><Text style={styles.cultureText}>Filters</Text>
+            </Pressable>
+            <View style={{flex:1, overflow:'hidden'}}>
+              <ActivityStrip country={country} active="discover" onSelect={choose} />
+            </View>
+          </View>}
         </View>
 
         {discovery.isLoading ? (
@@ -378,8 +379,8 @@ const styles = StyleSheet.create({
   screen: { flex:1, backgroundColor:'#151413' },
   featureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   featureRail: { gap: 14, paddingRight: 2 },
-  content: { paddingHorizontal: 20, paddingBottom: 60, paddingTop: 4, gap: 16 },
-  title: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 35, letterSpacing: -1, flexShrink:1 },
+  content: { paddingHorizontal: 20, paddingBottom: 60, paddingTop: 8, gap: 0 },
+  title: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 29, letterSpacing: -1, flexShrink:1 },
   locationButton: { flex:1, flexDirection:'row', alignItems:'center', minHeight:44, gap:6 },
   locationText: { color: Colors.peach, fontFamily: Fonts.uiSemiBold, fontSize: 16, flexShrink:1 },
   filterRow: { flexDirection:'row', alignItems:'center', justifyContent:'space-between', gap:8 },
