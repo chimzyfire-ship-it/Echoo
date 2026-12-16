@@ -71,17 +71,27 @@ function asBoolean(value: unknown, fallback: boolean) {
   return value === true || value === "true" || value === 1 || value === "1";
 }
 
+// Native lenses use ISO codes. Only map a country to its specific catalogue
+// culture, never to a broader language or region.
+const catalogueSlugs: Record<string, string> = {
+  am:'armenian', br:'brazilian', cn:'chinese', et:'ethiopian', ph:'filipino',
+  gr:'greek', ht:'haitian', ir:'iranian', it:'italian', jm:'jamaican',
+  jp:'japanese', kr:'korean', lb:'lebanese', mx:'mexican', ng:'nigerian',
+  pk:'pakistani', pl:'polish', so:'somali', tr:'turkish', ua:'ukrainian', vn:'vietnamese'
+};
+
 function ownedCard(item: OwnedResult) {
   const coverUrl = cleanDiscoveryText(item.cover_url, 500);
   return {
     id: item.id,
     canonicalId: item.entity_id || null,
     source: "echoo",
+    country: item.country_code === 'GB' ? 'GB' : 'CA',
     type: item.entity_type === "event" ? "event" : "place",
     title: item.title,
     category: item.category || item.entity_type,
     description: item.description || "",
-    city: item.city || "Greater Toronto Area",
+    city: item.city || "",
     address: null,
     latitude: optionalDiscoveryNumber(item.latitude),
     longitude: optionalDiscoveryNumber(item.longitude),
@@ -659,7 +669,9 @@ async function googleLiveSearch(input: {
   };
   if (input.pageToken) body.pageToken = input.pageToken;
   const includedType = liveType(input.query, input.category);
-  if (includedType) {
+  // A multi-word request can span types (e.g. a jazz pub or a trail
+  // outside a park). Keep strict filtering for an explicit single type.
+  if (includedType && (box || /^(?:restaurants?|cafes?|bars?|parks?|libraries|library|art galleries|museums?)$/i.test(input.query.trim()))) {
     body.includedType = includedType;
     body.strictTypeFiltering = true;
   }
@@ -983,10 +995,12 @@ async function v2ExploreResponse(input: {
   const primaryLimit = isInitialPage
     ? Math.max(allLimit + 1, 24)
     : allLimit + 1;
+  const catalogueSlug = cultureSlug && Object.hasOwn(catalogueSlugs, cultureSlug)
+    ? catalogueSlugs[cultureSlug] : cultureSlug;
   const sqlQuery = intent.id === "search" ? inventoryQuery || query : null;
   const cacheKey = await sha256Hex(
     JSON.stringify({
-      v: 7,
+      v: 8,
       box,
       country: city.country || "CA",
       region: city.provinceName,
@@ -1010,6 +1024,23 @@ async function v2ExploreResponse(input: {
   let primaryRows: OwnedResult[] = [];
   let nearbyRows: OwnedResult[] = [];
 
+  // The legacy ranked RPC is Ontario-only. Elsewhere, also surface
+  // published, explicitly reviewed local listings for a selected lens.
+  if (city.liveOnly && isInitialPage && cultureSlug && catalogueSlug && !box &&
+    intent.id !== 'search' && !featureSlugs.length && !category) {
+    const {data, error} = await supabase.from('location_entities')
+      .select('id,entity_id,entity_type,title,category,description,city,latitude,longitude,starts_at,country_code,culture_entity_tags!inner(review_status,culture_catalog!inner(slug,is_active))')
+      .eq('status','published').eq('country_code',city.country).eq('city',city.name)
+      .eq('culture_entity_tags.review_status','approved')
+      .eq('culture_entity_tags.culture_catalog.slug',catalogueSlug)
+      .eq('culture_entity_tags.culture_catalog.is_active',true)
+      .order('id').limit(allLimit);
+    if (!error) primaryRows = (data || []).filter(row => {
+      const distance = metersBetween(city.lat,city.lng,row.latitude,row.longitude);
+      return distance !== undefined && distance <= 50000 &&
+        (row.entity_type !== 'event' || !row.starts_at || Date.parse(row.starts_at) >= Date.now()-10800000);
+    }).map(row => ({...row, feature_slugs:['culture:'+cultureSlug]}));
+  }
   if (cached) {
     primaryRows = (cached as any).primaryRows || [];
     nearbyRows = (cached as any).nearbyRows || [];
@@ -1017,7 +1048,7 @@ async function v2ExploreResponse(input: {
     const rpcInput = {
       p_query: sqlQuery,
       p_intent: intent.id,
-      p_culture_slug: cultureSlug,
+      p_culture_slug: catalogueSlug,
       p_feature_slugs: featureSlugs,
       p_preference_feature_slugs: preferenceFeatureSlugs,
       p_lat: box ? (box.north + box.south) / 2 : lat ?? null,
@@ -1103,7 +1134,7 @@ async function v2ExploreResponse(input: {
             pageToken: input.livePageToken,
           })
         : Promise.resolve({ results: [], nextPageToken: null }),
-      hydrateOwnedCardPhotos(req, supabase, ownedCurated),
+      hydrateOwnedCardPhotos(req, supabase, ownedCurated, !city.liveOnly),
     ]);
     liveCount = live.results.length;
     // Carry the owned cursor through live pages so neither source is cut off.
@@ -1152,12 +1183,12 @@ async function v2ExploreResponse(input: {
     allCards = await hydrateOwnedCardPhotos(req, supabase, allCards);
   }
 
-  if (cultureSlug) {
+  if (cultureSlug && !city.liveOnly) {
     const cards = [...nearby,...recommended,...allCards].filter(c => c.source === 'echoo');
     if (cards.length) {
       const { data } = await supabase.from('culture_entity_tags')
         .select('location_entity_id,culture_catalog!inner(slug,is_active)')
-        .eq('review_status','approved').eq('culture_catalog.slug',cultureSlug).eq('culture_catalog.is_active',true)
+        .eq('review_status','approved').eq('culture_catalog.slug',catalogueSlug).eq('culture_catalog.is_active',true)
         .in('location_entity_id', [...new Set(cards.map(c => c.id))]);
       const approved = new Set(data?.map(tag => tag.location_entity_id));
       for (const card of cards) if (approved.has(card.id)) card.features = [...(card.features || []),'culture:'+cultureSlug];

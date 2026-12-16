@@ -1,4 +1,4 @@
-import type { DiscoveryCard, DiscoveryIntent } from '../models';
+import type { DiscoveryCard, DiscoveryIntent, TicketSaleItem } from '../models';
 
 export interface DiscoverCategory {
   key: string;
@@ -125,7 +125,7 @@ const localActivities: DiscoverCategory[] = [
   { key: 'poutine', label: 'Poutine', query: 'poutine restaurants', match: /\b(poutine|poutinerie|casse cro[uû]te)\b/i },
   { key: 'patios', label: 'Patio dining', query: 'patio restaurants', match: /\b(patios?|terrasse|terrace|outdoor seating)\b/i },
   { key: 'curling', label: 'Curling', query: 'curling clubs', match: /\bcurling\b/i },
-  { key: 'farmers', label: 'Farmers’ markets', query: 'farmers markets', match: /\b(farmers?[’']? markets?|farm shop|marché|farmstand)\b/i },
+  { key: 'farmers', label: 'Farmers’ markets', query: 'farmers markets', match: /\b(farmers?[’']? markets?|farm shop|farmstand)\b/i },
 ];
 DISCOVER_CATEGORIES.push(...localActivities);
 
@@ -150,6 +150,56 @@ const evidence: Record<string, RegExp> = {
   tourism: /\b(tourist attraction|landmarks?|museums?|tourism|tours?|historic sites?|monuments?|castles?|observation deck|aquarium|zoo)\b/i,
 };
 
+// Normalised titles and structured types only. In particular neither the
+// street address nor the provider's search term is proof of a match.
+const additional:Record<string,RegExp>={
+  food:/\b(?:restos?|rotisserie|pizzeria|brasserie|boulangerie|cuisine|takeout|kebab|fish and chips|ramen|tapas|shawarma|curry house)\b/,
+  cafes:/\b(?:cafeteria|brulerie|salon de the|torr[eé]facteur|coffeehouse)\b/,
+  music:/\b(?:live sound|live performances|gig venue|live gigs|salles? de (?:spectacles?|concerts?)|musique (?:live|en direct)|cabaret)\b/,
+  comedy:/\b(?:humour|humoriste|improvisation|comediens?)\b/,
+  nightlife:/\b(?:discotheque|boites? de nuit|nightspot|discotheques)\b/,
+  art:/\b(?:musees?|galeries?|expositions?|sculpture|kunsthalle)\b/,
+  sports:/\b(?:sportif|sportifs|stades?|patinoires?|athletic fields?)\b/,
+  markets:/\b(?:marches?|halles|food hall|artisan fair|marketplace)\b/,
+  tourism:/\b(?:attraits? touristiques?|attractions? touristiques?|sites? historiques?|chateaux?|musees?|national trust|heritage site|viewpoint)\b/,
+  brunch:/\b(?:dejeuners?|pancake house|breakfast and brunch)\b/,
+  desserts:/\b(?:patisseries?|cremeries?|creme glacee|confiserie|boulangerie|cake shop|cupcakes?|waffles?)\b/,
+  hiking:/\b(?:sentiers?|randonnee|hiking area|hill walking|national trails?)\b/,
+  parks:/\b(?:parcs?|jardins?|botanical garden|recreation ground|common land)\b/,
+  skating:/\b(?:patinoires?|patinage|ice centre|ice center)\b/,
+  'escape-rooms':/\b(?:evasion|breakout rooms?|exit games?)\b/,
+  'board-games':/\b(?:jeux de societe|boardgames?|table top games?|cafe ludique)\b/,
+  bowling:/\b(?:quilles|tenpin|ten pin bowling)\b/,
+  climbing:/\b(?:escalade|bloc shop)\b/,
+  pottery:/\b(?:poterie|ceramique|atelier de peinture)\b/,
+  wellness:/\b(?:bains? nordiques?|hammam|steam baths?|thermes)\b/,
+  breweries:/\b(?:microbrasseries?|microbreweries|tap rooms?|brewing|brew house|brewhouse)\b/,
+  water:/\b(?:canots?|paddleboards?|paddleboarding|aviron)\b/,
+  tea:/\b(?:salon de the|teahouse|cream tea)\b/,
+  football:/\b(?:afc|f c|football club|soccer field)\b/,
+  walks:/\b(?:sentiers?|randonnee|promenade|pedestre|footpaths?|greenway|nature preserves?)\b/,
+  theatre:/\b(?:theatres?|salle de spectacle|playhouses?)\b/,
+  hockey:/\b(?:ice skating rink|patinoire de hockey)\b/,
+  farmers:/\b(?:marche(?:s)? (?:publics?|fermiers?|agricoles?)|farmers? market|farmers? s market)\b/,
+};
+const cuisine:Record<string,RegExp>={
+  ng:/\b(?:suya|egusi|ofada|asun|abacha|amala|lagos kitchen)\b/,
+  gh:/\b(?:waakye|kenkey|banku)\b/,
+  jm:/\b(?:jerk chicken|jerk centre|jerk hut|jamaica patties)\b/,
+  tt:/\b(?:trini doubles|trinbago)\b/,
+  jp:/\b(?:sushi|izakaya|ramen|yakitori|okonomiyaki)\b/,
+  kr:/\b(?:korean bbq|bibimbap|bulgogi|kimbap)\b/,
+  cn:/\b(?:dim sum|szechuan|sichuan|cantonese|peking duck)\b/,
+  vn:/\b(?:pho|banh mi)\b/,th:/\b(?:pad thai|tom yum)\b/,
+  ph:/\b(?:pinoy|filipina|lechon manok|kababayan)\b/,
+  it:/\b(?:trattoria|osteria|neapolitan pizza)\b/,
+  mx:/\b(?:taqueria|tacos al pastor)\b/,
+  br:/\b(?:churrascaria|feijoada)\b/,
+  in:/\b(?:south indian|kerala|gujarati|masala dosa)\b/,
+  pk:/\b(?:lahori|karachi kitchen)\b/,
+  fr:/\b(?:french bistro|cuisine francaise)\b/,
+};
+
 function signals(card: DiscoveryCard) {
   // Google descriptions in this feed are formatted addresses. A venue on
   // Park Street or by a stadium does not qualify for parks or sports.
@@ -162,9 +212,15 @@ export function matchesDiscoveryCategory(card: DiscoveryCard, key: string): bool
   if (key === 'discover' || key === 'search') return true;
   if (key === 'events') return card.type === 'event' || !!card.startsAt && Number.isFinite(Date.parse(card.startsAt));
   if (key === 'parks' && /restaurant|bar\b|cafe|hotel|parking|garden center|garden centre/i.test(card.category)) return false;
+  if (key === 'bowling' && /(?:salad|poke|rice|noodle|acai|burrito) bowl/i.test(signals(card))) return false;
+  if (key === 'theatre' && /movie theater|movie theatre|cinema/i.test(card.category)) return false;
+  if (key === 'late-night' && card.weekdayHours?.some(line =>
+    /open 24 hours|[–—-]\s*(?:12|[1-5])(?::[0-5]\d)?\s*(?:am|a\.m\.)|[–—-]\s*11(?::[0-5]\d)?\s*(?:pm|p\.m\.)/i.test(line.replace(/\s+/g,' '))) &&
+    /restaurant|food|diner|takeaway|pizza|burger/i.test(signals(card))) return true;
   if (key === 'nightlife' && /ice cream|juice bar|salad bar|snack bar|coffee bar/i.test(signals(card))) return false;
   const pattern = DISCOVER_CATEGORIES.find(c => c.key === key)?.match ?? evidence[key];
-  return !!pattern?.test(signals(card));
+  const text=normalize(signals(card));
+  return !!pattern?.test(text) || !!additional[key]?.test(text);
 }
 
 type Lens = { slug: string; aliases: string[] };
@@ -173,8 +229,27 @@ const normalize = (s: string) => ' ' + s.normalize('NFD').replace(/[\u0300-\u036
 export function matchesCulture(card: DiscoveryCard, lens?: Lens | null) {
   if (!lens) return true;
   if (card.source === 'echoo' && card.features.includes('culture:' + lens.slug)) return true;
-  const text = normalize(signals(card));
+  return cultureEvidence(signals(card), lens);
+}
+function cultureEvidence(value:string,lens:Lens){
+  const text = normalize(value);
+  const food = /\b(?:restaurant|food|takeaway|kitchen|cafe|bakery|catering|dining|eatery|diner|grill|bar|meal|market|grocery|shop|store)\b/.test(text);
+  if(food && cuisine[lens.slug]?.test(text))return true;
   return lens.aliases.some(alias => !/^(caribbean|desi)$/i.test(alias) && normalize(alias).length > 3 && text.includes(normalize(alias)));
+}
+
+const performance: Record<string, RegExp> = {
+  music: /\b(?:live music|music|concerts?|jazz|orchestra|symphony|opera|musique)\b/,
+  comedy: /\b(?:comedy|stand up|improv|humour|comedian)\b/,
+  theatre: /\b(?:theatre|theater|musical|playhouse|ballet)\b/,
+  sports: evidence.sports, football: /\b(?:football|soccer)\b/, hockey: /\bhockey\b/,
+};
+export function showsTicketRail(key:string){
+  return key==='events'||Object.prototype.hasOwnProperty.call(performance,key);
+}
+export function ticketFitsLens(ticket:TicketSaleItem,key:string,lens?:Lens|null){
+  const text = normalize(ticket.title+' '+ticket.category);
+  return (!lens||cultureEvidence(text,lens)) && (!performance[key]||performance[key].test(text));
 }
 
 export function filteredPlaces(cards: DiscoveryCard[], key: string, lens?: Lens | null) {

@@ -275,3 +275,35 @@ test('search puts exact names first, ignores accents and keeps distinct branches
   const matches=rankSearch([{...a,id:'b',title:'Café Élan North'},a,{...a,id:'dup'},{...a,id:'c',address:'2 Street'}],'cafe elan');
   assert.deepEqual([...matches].map(c=>c.id),['a','c','b']);
 });
+
+test('UK and Canadian activity searches use focused terms, regional alternatives and venue evidence',()=>{
+  const {matchesDiscoveryCategory:matches,matchesCulture}=load('../src/services/discover-categories.ts',{});
+  const {countryFor,cultureQueryFor,alternateQuery}=load('../src/services/culture.ts',{});
+  const card={source:'google_places',title:'Local spot',category:'restaurant',features:[],description:'Nigeria Street'};
+  const ng=countryFor('ng');
+  assert.equal(cultureQueryFor('food',ng),'Nigerian restaurants');
+  assert.equal(cultureQueryFor('music',null),'live music venues');
+  assert.equal(alternateQuery('discover',ng,'England'),'Nigerian cultural centre');
+  assert.equal(alternateQuery('bowling',null,'Québec'),'salons de quilles');
+  assert.equal(alternateQuery('discover',null,'Scotland'),'');
+  assert.equal(matchesCulture({...card,title:'Suya House'},ng),true);
+  assert.equal(matchesCulture({...card,title:'West African Cuisine'},ng),false);
+  assert.equal(matchesCulture({...card,title:'Jollof Kitchen'},ng),false);
+  assert.equal(matchesCulture({...card,category:'thai_restaurant'},countryFor('th')),true);
+  assert.equal(matchesCulture({...card,category:'sushi_restaurant'},countryFor('jp')),true);
+  for(const [key,title] of [['bowling','Salle de quilles'],['art','Musée du Québec'],['skating','Patinoire'],['climbing','Escalade'],['breweries','Microbrasserie'],['walks','Sentier du fleuve'],['football','Town AFC'],['tea','The Teahouse'],['theatre','Théâtre royal']]){
+    assert.ok(matches({...card,title,category:'place'},key),title);
+  }
+  assert.equal(matches({...card,weekdayHours:['Thursday: 5:00 PM – 1:00 AM']},'late-night'),true);
+  assert.equal(matches({...card,weekdayHours:['Thursday: 5:00 AM – 11:00 AM']},'late-night'),false);
+  assert.equal(matches({...card,title:'Poke Bowl'},'bowling'),false);
+});
+
+test('ticket rail intersects the selected activity and culture without matching addresses',()=>{
+  const {ticketFitsLens}=load('../src/services/discover-categories.ts',{});
+  const lens={slug:'ng',aliases:['Nigerian','Nigeria']};
+  const show={title:'Nigerian Comedy Night',category:'Comedy',subtitle:'England'};
+  assert.equal(ticketFitsLens(show,'comedy',lens),true);
+  assert.equal(ticketFitsLens(show,'sports',lens),false);
+  assert.equal(ticketFitsLens({...show,title:'Open mic',subtitle:'Nigeria Street'},'comedy',lens),false);
+});
