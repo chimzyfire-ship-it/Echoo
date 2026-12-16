@@ -60,11 +60,13 @@ Deno.serve(async (req) => {
     if (!membership)
       return jsonResponse({ error: "Not a member of this conversation" }, 403);
 
+    const {data:match,error:matchError}=await supabase.from("linkup_matches").select("status").eq("id",conv.match_id).maybeSingle();
+    if(matchError||match?.status!=="accepted"||Date.parse(conv.expires_at)<=Date.now())return jsonResponse({error:"Chat ended"},410);
     const { data: messages, error: msgError } = await supabase
       .from("linkup_messages")
       .select("id, sender_id, body, created_at")
       .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true })
+      .order("created_at", { ascending: false })
       .limit(100);
     if (msgError) throw msgError;
 
@@ -75,7 +77,7 @@ Deno.serve(async (req) => {
         expiresAt: conv.expires_at,
         writable: new Date(conv.expires_at).getTime() > Date.now(),
       },
-      messages: messages ?? [],
+      messages: (messages ?? []).reverse(),
     });
   } catch (error) {
     console.error("linkup-chat failed", error);

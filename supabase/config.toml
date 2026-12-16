@@ -421,6 +421,22 @@ verify_jwt = false
 [functions.search-suggestions]
 verify_jwt = false
 
+# Each Link Up handler authenticates via requireMobileAccess.
+[functions.linkup-presence]
+verify_jwt = false
+
+[functions.linkup-match]
+verify_jwt = false
+
+[functions.linkup-block]
+verify_jwt = false
+
+[functions.linkup-report]
+verify_jwt = false
+
+[functions.linkup-chat]
+verify_jwt = false
+
 [functions.explore-search]
 verify_jwt = false
 

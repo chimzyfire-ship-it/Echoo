@@ -69,7 +69,7 @@ export function disabledResponse(): Response {
 }
 
 // ─────────────────────────────────────────────────────────────────────────
-// Eligibility: completed onboarding + verified identity + 18+.
+// Eligibility: completed onboarding, photo, bio and self-reported age of 18+.
 // Reads auth.users metadata (service role) and user_onboarding_profiles.
 // ─────────────────────────────────────────────────────────────────────────
 export type OnboardingProfile = {
@@ -174,16 +174,14 @@ export function ageBandCompatible(
   ageA: number | null | undefined,
   ageB: number | null | undefined,
 ): boolean {
-  // If either side has no DOB, we can't enforce a band — allow it (identity is
-  // gated by completed onboarding + the affinity threshold elsewhere). If both
-  // have a DOB, enforce the band and the 18+ floor.
+  // Missing ages are never eligible for a proposal.
   if (
     ageA === null ||
     ageA === undefined ||
     ageB === null ||
     ageB === undefined
   )
-    return true;
+    return false;
   if (ageA < MIN_AGE || ageB < MIN_AGE) return false;
   return (
     Math.abs(ageA - ageB) <=

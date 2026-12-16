@@ -1,1299 +1,498 @@
-import {AddToCalendar} from '@/src/calendar/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useDeferredValue, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
-import { Eye, EyeOff, Link2, LogOut, MapPin, Radio, Search, Timer, X } from 'lucide-react-native';
-import { Image, KeyboardAvoidingView, Modal, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ChevronDown, ChevronRight, Ellipsis, ShieldCheck } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { PrimaryButton } from '@/src/components/primary-button';
-import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
+import { AddToCalendar } from '@/src/calendar/shared';
+import { LocationPicker } from '@/src/components/location-picker';
+import { Chat } from '@/src/linkup/chat';
+import { VenueSheet } from '@/src/linkup/venue';
+import { Avatar, Button, Coffee, s } from '@/src/linkup/ui';
 import type { DiscoveryCard } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import {
+  adult,
+  block,
   checkIn,
-  checkOut,
-  endMatch,
-  loadLinkUpSnapshot,
-  respondToMatch,
-  setPresenceVisibility,
+  current,
+  inbox,
+  leave,
+  left,
+  report,
+  respond,
+  resume,
+  saveBirthday,
+  type Connection,
 } from '@/src/services/linkup';
-import { getDiscovery } from '@/src/services/api';
-import { cachePlace } from '@/src/services/place-cache';
-import { supabase } from '@/src/services/supabase';
-import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
+import { cachePlace, getCachedPlace } from '@/src/services/place-cache';
+import { Colors as C } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
-import { announce } from '@/src/services/notification-events';
 
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+const safety = () =>
+  Alert.alert(
+    'Your privacy',
+    'Only check in where you are. Meet in a public area and keep personal details private. Use the ••• menu to block or report someone. Leaving stops new introductions. Mutual chats stay open until you end them or they expire.',
+  );
+const reasons: Record<string, string> = {
+  shared_interests: 'Shared interests',
+  shared_style: 'Similar events',
+  shared_energy: 'Similar plans',
+  shared_crowd: 'Similar social interests',
+  same_energy: 'Similar pace',
+  same_home_city: 'Same home city',
+  same_budget: 'Similar budget',
+};
 
-function remainingLabel(expiresAt: string, now: number) {
-  const ms = new Date(expiresAt).getTime() - now;
-  if (!Number.isFinite(ms)) return null;
-  if (ms <= 0) return 'expired';
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return 'under a minute left';
-  if (minutes < 60) return `${minutes}m left`;
-  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m left`;
+export default function LinkUp() {
+  const { user } = useAuth();
+  return user ? <Hub key={user.id} owner={user.id} /> : null;
 }
-
-const HOW_IT_WORKS = [
-  { title: 'Pick your spot', body: 'Find the place you are at right now.' },
-  { title: 'Check in', body: 'A few hours of presence. No background tracking.' },
-  { title: 'Make it mutual', body: 'When you both say yes, a private chat opens.' },
-];
-
-export default function LinkUpScreen() {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const { user, profile } = useAuth();
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [checkingIn, setCheckingIn] = useState(false);
-  const [openConversation, setOpenConversation] = useState<{ conversationId: string; title: string; expiresAt: string } | null>(null);
-  const [now, setNow] = useState(Date.now);
-
+function Hub({ owner }: { owner: string }) {
+  const [dob, birthday] = useState('');
+  const { profile, refreshProfile } = useAuth(),
+    { location } = useEchooLocation();
+  const router = useRouter(),
+    focused = useIsFocused(),
+    insets = useSafeAreaInsets();
+  const { venue, request } = useLocalSearchParams<{ venue?: string; request?: string }>();
+  const consumed = useRef(''),
+    locked = useRef(false);
+  const [picker, pick] = useState<{ initial?: DiscoveryCard } | null>(null),
+    [city, change] = useState(false);
+  const [open, chat] = useState(''),
+    [now, tick] = useState(Date.now),
+    [notice, say] = useState(''),
+    [error, fail] = useState(''),
+    [busy, loading] = useState(false);
+  const [tab, select] = useState<'meet' | 'chats' | null>(null);
   const snapshot = useQuery({
-    queryKey: ['linkup-snapshot', user?.id],
-    enabled: Boolean(user),
-    queryFn: () => loadLinkUpSnapshot(user!.id),
-    refetchInterval: 30_000,
+    queryKey: ['linkup-snapshot', owner],
+    enabled: focused,
+    queryFn: ({ signal }) => inbox(signal),
+    refetchInterval: focused ? 20000 : false,
+    retry: false,
+    gcTime: 0,
   });
-
-  // Drives every visible countdown without a per-second render.
-  useInterval(() => setNow(Date.now()), 20_000);
-
-  async function runAction(action: () => Promise<unknown>) {
-    if (busy) return;
-    setBusy(true);
-    setActionError(null);
+  const { data } = snapshot;
+  const { presence, intros, chats } = current(data, now);
+  const selected = chats.find((c) => c.matchId === open);
+  const active = tab || (!intros.length && chats.length ? 'chats' : 'meet');
+  const ready = !!(profile?.completedAt && profile.photoUrl && profile.bio?.trim() && adult(profile.dob));
+  const available = ready && data?.enabled && data.mode === 'active' && !presence;
+  useEffect(() => {
+    if (!focused) return;
+    tick(Date.now());
+    const timer = setInterval(() => tick(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, [focused]);
+  useEffect(() => {
+    if (!focused || !available || !request || !venue || consumed.current === request) return;
+    consumed.current = request;
+    const initial = getCachedPlace(venue);
+    pick({ initial: initial || undefined });
+  }, [focused, available, venue, request]);
+  async function run(work: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    loading(true);
+    fail('');
+    say('');
     try {
-      await action();
-      await snapshot.refetch();
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Link Up action failed.');
+      await work();
+      void triggerHaptic.selection();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Please try again.';
+      if (open) Alert.alert('Could not finish', message);
+      else fail(message);
     } finally {
-      setBusy(false);
+      await snapshot.refetch();
+      tick(Date.now());
+      locked.current = false;
+      loading(false);
     }
   }
-
-  async function checkInAt(place: DiscoveryCard) {
-    if (checkingIn) return;
-    setCheckingIn(true);
-    setActionError(null);
-    try {
-      await checkIn(place.canonicalId || place.id);
+  function join(place: DiscoveryCard, minutes: number) {
+    void run(async () => {
+      const result = await checkIn(place, minutes);
       cachePlace(place);
-      void triggerHaptic.success();
-      setPickerOpen(false);
-      announce({ title: 'You’re checked in', body: `${place.title}. Enjoy your time here.`, userId: user?.id });
-      await snapshot.refetch();
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Check-in failed.');
-    } finally {
-      setCheckingIn(false);
+      pick(null);
+      select('meet');
+      if (result.delayed) say('Checked in. Introductions are delayed.');
+    });
+  }
+  function options(item: Connection) {
+    const name = item.peer.displayName;
+    function submit(reason: string) {
+      void run(async () => {
+        await report(item.matchId, reason);
+        chat('');
+        say(reason === 'harassment' ? 'Report sent and member blocked.' : 'Report sent. Thank you.');
+      });
     }
+    Alert.alert(name, 'Manage this connection', [
+      {
+        text: 'Report',
+        onPress: () =>
+          Alert.alert('Report connection', 'Harassment reports also block this member.', [
+            { text: 'Harassment', onPress: () => submit('harassment') },
+            { text: 'Spam or other', onPress: () => submit('other') },
+            { text: 'Cancel', style: 'cancel' },
+          ]),
+      },
+      {
+        text: 'Block',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Block ' + name + '?', 'This ends your connection and prevents future matches.', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Block',
+              style: 'destructive',
+              onPress: () =>
+                void run(async () => {
+                  await block(item.peer.userId);
+                  chat('');
+                  say('Member blocked.');
+                }),
+            },
+          ]),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   }
-
-  if (!user) {
-    return (
-      <View style={styles.screen}>
-        <ScreenMessage
-          title="Sign in to Link Up"
-          body="Create an account to connect with the right people, at the right place."
-          icon={<Radio size={28} color={Colors.peach} />}
-          action={
-            <PrimaryButton label="Sign in" onPress={() => router.push('/auth')} variant="secondary" />
-          }
-        />
-      </View>
-    );
+  function respondTo(item: Connection, choice: 'accepted' | 'declined' | 'end') {
+    void run(async () => {
+      const result = await respond(item.matchId, choice);
+      if (result.status === 'accepted') {
+        select('chats');
+        chat(item.matchId);
+      } else if (result.status === 'expired') say('This introduction has expired.');
+      else if (result.status === 'pending') say('You said yes. Chat opens if they do too.');
+      else if (choice === 'end') chat('');
+    });
   }
-
-  if (!profile?.completedAt || !profile.photoUrl || !profile.bio) {
-    return (
-      <View style={styles.screen}>
-        <ScreenMessage
-          title="Add a photo and a bio"
-          body="Every Link Up match has a face and a one-liner. Finish your profile to start matching."
-          action={<PrimaryButton label="Complete profile" onPress={() => router.push('/onboarding')} />}
-        />
-      </View>
-    );
-  }
-
-  if (snapshot.isLoading) {
-    return (
-      <View style={styles.screen}>
-        <ScreenLoading label="Finding your Link Up status." />
-      </View>
-    );
-  }
-
-  if (snapshot.isError) {
-    return (
-      <View style={styles.screen}>
-        <ScreenMessage
-          title="Link Up could not load"
-          body={snapshot.error instanceof Error ? snapshot.error.message : 'Try again in a moment.'}
-          action={<PrimaryButton label="Try again" onPress={() => snapshot.refetch()} />}
-        />
-      </View>
-    );
-  }
-
-  const data = snapshot.data!;
-
-  if (!data.enabled) {
-    return (
-      <View style={styles.screen}>
-        <ScreenMessage
-          title="Link Up is rolling out"
-          body="We're opening Link Up city by city. Hang tight — it's almost here."
-          icon={<Link2 size={28} color={Colors.peach} />}
-        />
-      </View>
-    );
-  }
-
-  if (data.paused) {
-    return (
-      <View style={styles.screen}>
-        <ScreenMessage
-          title="Link Up is paused"
-          body="You won't be matched while paused. Your active conversations are unaffected."
-          icon={<Link2 size={28} color={Colors.peach} />}
-          action={
-            <PrimaryButton
-              label="Resume Link Up"
-              onPress={() => void runAction(() => setPresenceVisibility(user.id, 'active'))}
-              loading={busy}
-            />
-          }
-        />
-      </View>
-    );
-  }
-
-  const hasActivity = data.pending.length || data.waiting.length || data.conversations.length;
-  const presenceRemaining = data.presence ? remainingLabel(data.presence.expiresAt, now) : null;
-
+  const initial = snapshot.isPending;
+  const list = active === 'chats' ? chats : intros;
+  const venueName = presence && (presence.placeName || getCachedPlace(presence.placeId)?.title || 'Your venue');
   return (
     <ScrollView
-      style={styles.screenScroll}
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.screen}
+      style={s.page}
+      contentContainerStyle={[s.content, { paddingTop: insets.top + 12 }]}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          tintColor={C.peach}
+          refreshing={snapshot.isRefetching && !busy && snapshot.isError}
+          onRefresh={() => void snapshot.refetch()}
+        />
+      }
     >
-      <View style={styles.topCopy}>
-        <Text style={styles.kicker}>LINK UP</Text>
-        <Text style={styles.title}>Good company, right here.</Text>
-      </View>
-
-      {data.presence ? (
-        <>
-          <View style={styles.presenceCard}>
-            <View style={styles.presenceDot} />
-            <View style={styles.presenceCopy}>
-              <Text style={styles.presenceTitle} numberOfLines={1}>
-                {data.presence.placeName ?? 'Your spot'}
-              </Text>
-              <Text style={styles.presenceSub}>
-                {data.ghost ? 'Ghost on · hidden from new matches' : 'Scanning for the right person here'}
-                {presenceRemaining && presenceRemaining !== 'expired' ? ` · ${presenceRemaining}` : ''}
-              </Text>
-            </View>
+      <View style={s.row}>
+        <View style={s.copy}>
+          <Text style={s.title}>Link Up</Text>
+          {!presence && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Leave this place"
-              disabled={busy}
-              accessibilityState={{ disabled: busy }}
-              onPress={() => {
-                void triggerHaptic.medium();
-                void runAction(async () => { await checkOut(); announce({ title: 'You’re checked out', body: 'Your presence here has ended. See you at the next spot.', userId: user.id }); });
-              }}
-              style={styles.leaveButton}
+              onPress={() => change(true)}
+              style={[s.row, { minHeight: 40, gap: 6 }]}
             >
-              <LogOut size={15} color={Colors.peach} />
-              <Text style={styles.leaveText}>Leave</Text>
+              <Text style={s.hint}>{location.city}</Text>
+              <ChevronDown color={C.peach} size={16} />
             </Pressable>
-          </View>
-
-          <View style={styles.presenceTools}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={data.ghost ? 'Turn ghost mode off' : 'Go ghost — stay checked in but hidden from new matches'}
-              disabled={busy}
-              accessibilityState={{ disabled: busy, selected: data.ghost }}
-              onPress={() => {
-                void triggerHaptic.light();
-                void runAction(() => setPresenceVisibility(user.id, data.ghost ? 'active' : 'ghost'));
-              }}
-              style={[styles.toolButton, data.ghost && styles.toolButtonActive]}
-            >
-              {data.ghost ? <Eye size={14} color={Colors.background} /> : <EyeOff size={14} color={Colors.peach} />}
-              <Text style={[styles.toolText, data.ghost && styles.toolTextActive]}>{data.ghost ? 'Ghost on' : 'Go ghost'}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Extend your presence here"
-              disabled={busy}
-              accessibilityState={{ disabled: busy }}
-              onPress={() => void runAction(() => checkIn(data.presence!.placeId))}
-              style={styles.toolButton}
-            >
-              <Timer size={14} color={Colors.peach} />
-              <Text style={styles.toolText}>Stay longer</Text>
-            </Pressable>
-          </View>
-        </>
-      ) : (
-        <View style={styles.startCard}>
-          <View style={styles.startIntro}>
-            <View style={styles.startEyebrow}>
-              <MapPin size={15} color={Colors.peach} />
-              <Text style={styles.startEyebrowText}>SAME PLACE. SHARED TASTE.</Text>
-            </View>
-            <Text style={styles.startTitle}>Already out? Start here.</Text>
-            <Text style={styles.startBody}>
-              Check in to meet someone here who shares your taste. One introduction at a time.
-            </Text>
-          </View>
-
-          <View style={styles.steps}>
-            {HOW_IT_WORKS.map((step, index) => (
-              <View key={step.title} style={styles.stepRow}>
-                <View style={styles.stepNumber}>
-                  <Text style={styles.stepNumberText}>{index + 1}</Text>
-                </View>
-                <View style={styles.stepCopy}>
-                  <Text style={styles.stepTitle}>{step.title}</Text>
-                  <Text style={styles.stepBody}>{step.body}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-
-          <View style={styles.startActions}>
-            <PrimaryButton
-              label="Find my spot"
-              onPress={() => {
-                setActionError(null);
-                setPickerOpen(true);
-              }}
-            />
-            <PrimaryButton
-              label="Browse Discover instead"
-              variant="quiet"
-              onPress={() => router.push('/(tabs)/discover')}
-            />
-          </View>
+          )}
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Privacy and safety"
+          style={s.icon}
+          onPress={safety}
+        >
+          <ShieldCheck color={C.peach} size={22} />
+        </Pressable>
+      </View>
+      {initial ? (
+        <ActivityIndicator color={C.peach} />
+      ) : snapshot.isError ? (
+        <View style={s.panel}>
+          <Text style={s.body}>Couldn’t refresh Link Up. Your visibility may have changed.</Text>
+          <Button label="Retry" onPress={() => void snapshot.refetch()} />
+        </View>
+      ) : null}
+      {!!error && !picker && (
+        <Text accessibilityLiveRegion="polite" style={s.error}>
+          {error}
+        </Text>
       )}
-
-      {data.pending.length ? (
-        <MatchSection title="People to link up with">
-          {data.pending.map((match) => (
-            <PeerCard
-              key={match.matchId}
-              name={match.peer.displayName}
-              photoUrl={match.peer.photoUrl}
-              bio={match.peer.bio}
-              meta={`at ${match.placeName ?? 'this place'}`}
-              actions={
+      {!!notice && (
+        <Text accessibilityLiveRegion="polite" style={s.hint}>
+          {notice}
+        </Text>
+      )}
+      {data && !data.enabled ? (
+        <View style={s.panel}>
+          <Coffee />
+          <Text style={s.name}>Link Up is currently unavailable</Text>
+          <Button label="Check again" quiet onPress={() => void snapshot.refetch()} />
+        </View>
+      ) : data?.enabled ? (
+        <>
+          {presence ? (
+            <LinearGradient colors={['#253E35', '#1D2A26']} style={s.hero}>
+              <View style={s.row}>
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#9DDFBB' }} />
+                <Text style={[s.hint, { color: '#B6E4CE' }]}>
+                  {data.mode === 'active' ? 'Checked in' : 'Hidden'} · {left(presence.expiresAt, now)}
+                </Text>
+              </View>
+              <Text style={s.name}>{venueName}</Text>
+              <Text style={s.body}>Leaving stops introductions. Your mutual chats stay open.</Text>
+              <Button
+                label="Leave venue"
+                disabled={busy}
+                quiet
+                onPress={() =>
+                  void run(async () => {
+                    await leave();
+                    say('You’re no longer visible here.');
+                    select(null);
+                  })
+                }
+              />
+            </LinearGradient>
+          ) : !ready ? (
+            <View style={s.panel}>
+              <Text style={s.name}>Link Up is for adults</Text>
+              <Text style={s.body}>
+                A photo, short bio and date of birth are required. Your birthday stays private.
+              </Text>
+              {!profile?.bio?.trim() || !profile.photoUrl ? (
+                <Button label="Complete profile" onPress={() => router.push('/onboarding')} />
+              ) : !profile.dob ? (
                 <>
-                  <PrimaryButton
-                    label="Link up"
-                    fullWidth={false}
-                    loading={busy}
-                    onPress={() => {
-                      void triggerHaptic.success();
-                      void runAction(() => respondToMatch(match.matchId, 'accepted'));
-                    }}
+                  <TextInput
+                    accessibilityLabel="Date of birth, year month day"
+                    style={[s.input, { flex: 0 }]}
+                    value={dob}
+                    keyboardType="number-pad"
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={C.textMuted}
+                    onChangeText={(v) =>
+                      birthday(
+                        v
+                          .replace(/[^0-9]/g, '')
+                          .slice(0, 8)
+                          .replace(/^(\d{4})(\d)/, '$1-$2')
+                          .replace(/^(\d{4}-\d{2})(\d)/, '$1-$2'),
+                      )
+                    }
                   />
-                  <PrimaryButton
-                    label="Not now"
-                    variant="secondary"
-                    fullWidth={false}
-                    disabled={busy}
-                    onPress={() => void runAction(() => respondToMatch(match.matchId, 'declined'))}
+                  {dob.length === 10 && !adult(dob) && (
+                    <Text style={s.error}>Enter a valid date of birth. Link Up is available from age 18.</Text>
+                  )}
+                  <Button
+                    label="Save date of birth"
+                    disabled={!adult(dob) || busy}
+                    onPress={() =>
+                      void run(async () => {
+                        await saveBirthday(owner, dob);
+                        await refreshProfile();
+                      })
+                    }
                   />
                 </>
-              }
-            />
-          ))}
-        </MatchSection>
+              ) : null}
+            </View>
+          ) : data.mode !== 'active' ? (
+            <View style={s.panel}>
+              <Text style={s.name}>You’re invisible</Text>
+              <Text style={s.body}>Resume to choose a venue. You stay private until you check in.</Text>
+              <Button label="Resume Link Up" disabled={busy} onPress={() => void run(() => resume(owner))} />
+            </View>
+          ) : (
+            <LinearGradient colors={['#39282C', '#2B2220']} style={s.hero}>
+              {!chats.length && <Coffee />}
+              <Text style={[s.name, { fontSize: 24 }]}>Meet someone here</Text>
+              <Text style={s.body}>
+                Check in at a public place. We’ll introduce you to people here who share your interests.
+              </Text>
+              <Button
+                label="Choose a venue"
+                disabled={busy || snapshot.isError}
+                onPress={() => {
+                  fail('');
+                  pick({});
+                }}
+              />
+              <Text style={[s.body, { textAlign: 'center', fontSize: 13 }]}>
+                Invisible until you check in · 18+
+              </Text>
+            </LinearGradient>
+          )}
+          {(!!presence || !!chats.length || !!intros.length) && (
+            <>
+              <View style={[s.row, { backgroundColor: C.glassPill, padding: 4, borderRadius: 20, gap: 2 }]}>
+                {(['meet', 'chats'] as const).map((key) => (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: key === active }}
+                    onPress={() => select(key)}
+                    style={[s.pill, key === active && { backgroundColor: '#403832' }]}
+                  >
+                    <Text style={s.action}>
+                      {key === 'meet' ? 'Introductions' : 'Chats'} · {key === 'meet' ? intros.length : chats.length}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {!list.length && (
+                <View style={{ gap: 6 }}>
+                  <Text style={s.name}>
+                    {active === 'chats'
+                      ? 'No chats yet'
+                      : presence
+                        ? 'You’re all set'
+                        : 'Choose a venue to meet people'}
+                  </Text>
+                  <Text style={s.body}>
+                    {active === 'chats'
+                      ? 'Chats open when you both say yes.'
+                      : presence
+                        ? 'We’ll show introductions here while you’re checked in.'
+                        : 'You can still open existing chats.'}
+                  </Text>
+                </View>
+              )}
+              {list.map((item) => (
+                <View key={item.matchId} style={s.panel}>
+                  <View style={s.row}>
+                    <Avatar item={item} />
+                    <View style={s.copy}>
+                      <Text style={s.name}>{item.peer.displayName}</Text>
+                      <Text style={s.hint}>
+                        {item.conversationId
+                          ? 'Private chat'
+                          : item.waiting
+                            ? 'Waiting for a reply'
+                            : 'Introduction'}{' '}
+                        · {left(item.expiresAt, now)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityLabel={'Report or block ' + item.peer.displayName}
+                      accessibilityRole="button"
+                      style={s.icon}
+                      onPress={() => options(item)}
+                    >
+                      <Ellipsis size={22} color={C.ink} />
+                    </Pressable>
+                  </View>
+                  {item.conversationId ? (
+                    <>
+                      <Pressable
+                        accessibilityRole="button"
+                        style={[s.row, s.line]}
+                        onPress={() => chat(item.matchId)}
+                      >
+                        <Text style={[s.action, { flex: 1, textAlign: 'left', color: C.peach }]}>Open chat</Text>
+                        <ChevronRight size={20} color={C.peach} />
+                      </Pressable>
+                      <View style={s.row}>
+                        <AddToCalendar
+                          compact
+                          entry={{
+                            id: '',
+                            title: 'Link Up with ' + item.peer.displayName,
+                            location: '',
+                            kind: 'Link Up',
+                            start: NaN,
+                            minutes: 60,
+                          }}
+                        />
+                        <View style={{ flex: 1 }} />
+                        <Button
+                          quiet
+                          disabled={busy}
+                          label="End chat"
+                          onPress={() =>
+                            Alert.alert('End this chat?', 'Neither of you can send more messages.', [
+                              { text: 'Cancel', style: 'cancel' },
+                              { text: 'End chat', style: 'destructive', onPress: () => respondTo(item, 'end') },
+                            ])
+                          }
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      {!!item.peer.bio && <Text style={s.body}>{item.peer.bio}</Text>}
+                      <Text style={s.hint}>
+                        {item.reasonTags
+                          .map((tag) => reasons[tag])
+                          .filter(Boolean)
+                          .slice(0, 2)
+                          .join(' · ') || 'At the same venue'}
+                      </Text>
+                      <View style={s.row}>
+                        <View style={s.copy}>
+                          <Button
+                            quiet
+                            disabled={busy}
+                            label={item.waiting ? 'Withdraw' : 'Pass'}
+                            onPress={() => respondTo(item, 'declined')}
+                          />
+                        </View>
+                        {!item.waiting && (
+                          <View style={s.copy}>
+                            <Button disabled={busy} label="Say yes" onPress={() => respondTo(item, 'accepted')} />
+                          </View>
+                        )}
+                      </View>
+                    </>
+                  )}
+                </View>
+              ))}
+            </>
+          )}
+        </>
       ) : null}
-
-      {data.waiting.length ? (
-        <MatchSection title="Waiting on them">
-          {data.waiting.map((match) => (
-            <PeerCard
-              key={match.matchId}
-              name={match.peer.displayName}
-              photoUrl={match.peer.photoUrl}
-              bio={match.peer.bio}
-              meta={`at ${match.placeName ?? 'this place'}`}
-              badge="You're in"
-            />
-          ))}
-        </MatchSection>
-      ) : null}
-
-      {data.conversations.length ? (
-        <MatchSection title="Your conversations">
-          {data.conversations.map((conversation) => (
-            <PeerCard
-              key={conversation.conversationId}
-              name={conversation.peer.displayName}
-              photoUrl={conversation.peer.photoUrl}
-              meta={
-                remainingLabel(conversation.expiresAt, now)
-                  ? `Private chat · ${remainingLabel(conversation.expiresAt, now)}`
-                  : 'Chat expired'
-              }
-              onPress={() =>
-                setOpenConversation({
-                  conversationId: conversation.conversationId,
-                  title: conversation.peer.displayName,
-                  expiresAt: conversation.expiresAt,
-                })
-              }
-              trailingAction={
-                <View style={{flexDirection:'row',alignItems:'center'}}>
-                <AddToCalendar compact entry={{id:'',title:'Link Up with '+conversation.peer.displayName,location:'',kind:'Link Up',start:NaN,minutes:60}} />
-                <PrimaryButton
-                  label="End"
-                  variant="danger"
-                  fullWidth={false}
-                  disabled={busy}
-                  onPress={() => void runAction(() => endMatch(conversation.matchId))}
-                /></View>
-              }
-            />
-          ))}
-        </MatchSection>
-      ) : null}
-
-      {data.presence && !hasActivity ? (
-        <Text style={styles.scanningNote}>
-          {data.ghost
-            ? 'Ghosting — you are checked in but hidden from new matches. Turn ghost off to be introduced.'
-            : 'Scanning for the right people here — we will surface a match the moment there is one.'}
-        </Text>
-      ) : null}
-
-      {actionError ? <Text style={styles.actionError}>{actionError}</Text> : null}
-
-      <PlacePickerModal
-        visible={pickerOpen}
-        checkingIn={checkingIn}
-        error={actionError}
-        onClose={() => setPickerOpen(false)}
-        onPick={(place) => void checkInAt(place)}
-      />
-
-      {openConversation ? (
-        <ConversationModal
-          conversation={openConversation}
-          onClose={() => {
-            setOpenConversation(null);
-            void queryClient.invalidateQueries({ queryKey: ['linkup-snapshot'] });
+      <LocationPicker visible={city} onClose={() => change(false)} />
+      {picker && (
+        <VenueSheet
+          initial={picker.initial}
+          error={error}
+          busy={busy}
+          close={() => {
+            if (!busy) {
+              pick(null);
+              fail('');
+            }
           }}
+          join={join}
         />
-      ) : null}
+      )}
+      {selected && focused && (
+        <Chat
+          key={selected.matchId}
+          item={selected}
+          owner={owner}
+          now={now}
+          options={() => options(selected)}
+          close={() => chat('')}
+        />
+      )}
     </ScrollView>
   );
 }
-
-function useInterval(callback: () => void, ms: number) {
-  const saved = useRef(callback);
-  saved.current = callback;
-  useEffect(() => {
-    const id = setInterval(() => saved.current(), ms);
-    return () => clearInterval(id);
-  }, [ms]);
-}
-
-function MatchSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      <View style={styles.matchList}>{children}</View>
-    </View>
-  );
-}
-
-function PeerCard({
-  name,
-  photoUrl,
-  bio,
-  meta,
-  badge,
-  actions,
-  trailingAction,
-  onPress,
-}: {
-  name: string;
-  photoUrl: string | null;
-  bio?: string;
-  meta: string;
-  badge?: string;
-  actions?: React.ReactNode;
-  trailingAction?: React.ReactNode;
-  onPress?: () => void;
-}) {
-  return (
-    <View style={styles.peerCard}>
-      <View style={styles.peerProfile}>
-        {photoUrl ? (
-          <Image source={{ uri: photoUrl }} style={styles.peerAvatar} />
-        ) : (
-          <View style={styles.peerAvatarFallback}>
-            <Text style={styles.peerAvatarInitials}>{initials(name)}</Text>
-          </View>
-        )}
-        <View style={styles.peerBody}>
-          <View style={styles.peerRow}>
-            <Text style={styles.peerName} numberOfLines={1}>
-              {name}
-            </Text>
-            {badge ? <Text style={styles.peerBadge}>{badge}</Text> : null}
-          </View>
-          {bio ? (
-            <Text style={styles.peerBio} numberOfLines={2}>
-              {bio}
-            </Text>
-          ) : null}
-          <Text style={styles.peerMeta}>{meta}</Text>
-        </View>
-      </View>
-      {actions || onPress || trailingAction ? (
-        <View style={styles.peerActions}>
-          {actions}
-          {onPress ? <PrimaryButton label="Open chat" onPress={onPress} fullWidth={false} /> : null}
-          {trailingAction}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function PlacePickerModal({
-  visible,
-  checkingIn,
-  error,
-  onClose,
-  onPick,
-}: {
-  visible: boolean;
-  checkingIn: boolean;
-  error: string | null;
-  onClose: () => void;
-  onPick: (place: DiscoveryCard) => void;
-}) {
-  const { location } = useEchooLocation();
-  const [search, setSearch] = useState('');
-  const deferredSearch = useDeferredValue(search.trim());
-
-  const discovery = useQuery({
-    queryKey: ['linkup-places', deferredSearch, location.market, location.city, location.latitude, location.longitude],
-    enabled: visible,
-    queryFn: ({ signal }) =>
-      getDiscovery(
-        {
-          intent: deferredSearch ? 'search' : 'discover',
-          query: deferredSearch || 'discover',
-          location,
-        },
-        signal,
-      ),
-    staleTime: 60_000,
-  });
-
-  const places: DiscoveryCard[] = [];
-  const feed = discovery.data;
-  if (feed) {
-    const seen = new Set<string>();
-    for (const place of [...feed.nearby.items, ...feed.recommended.items, ...feed.all.items]) {
-      const key = place.canonicalId || place.id;
-      if (place.type !== 'place' || !/^[0-9a-f-]{36}$/i.test(key) || seen.has(key)) continue;
-      seen.add(key);
-      places.push(place);
-      if (places.length >= 24) break;
-    }
-  }
-
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={styles.pickerScreen}>
-        <View style={styles.pickerHeader}>
-          <View style={styles.pickerHeaderCopy}>
-            <Text style={styles.pickerTitle}>Where are you?</Text>
-            <Text style={styles.pickerSub}>Check in to be introduced to one member here.</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close place picker" onPress={onClose} style={styles.pickerClose}>
-            <X size={18} color={Colors.ink} />
-          </Pressable>
-        </View>
-
-        <View style={styles.searchBox}>
-          <Search size={17} color={Colors.textMuted} />
-          <TextInput
-            value={search}
-            accessibilityLabel="Search places"
-            onChangeText={setSearch}
-            placeholder="Search places, food, music..."
-            placeholderTextColor={Colors.textMuted}
-            returnKeyType="search"
-            style={styles.searchInput}
-          />
-        </View>
-
-        {error ? <Text selectable accessibilityRole="alert" style={styles.pickerError}>{error}</Text> : null}
-
-        {discovery.isLoading ? (
-          <Text style={styles.pickerNote}>Finding places nearby.</Text>
-        ) : discovery.isError ? (
-          <Text style={styles.pickerNote}>
-            {discovery.error instanceof Error ? discovery.error.message : 'Could not load places. Try again.'}
-          </Text>
-        ) : places.length ? (
-          <ScrollView style={styles.pickerList} contentContainerStyle={styles.pickerListContent} keyboardShouldPersistTaps="handled">
-            {places.map((place) => (
-              <Pressable
-                key={place.canonicalId || place.id}
-                accessibilityRole="button"
-                accessibilityLabel={`Check in at ${place.title}`}
-                onPress={() => onPick(place)}
-                style={({ pressed }) => [styles.placeRow, pressed && styles.pressed]}
-                disabled={checkingIn}
-              >
-                <View style={styles.placeRowIcon}>
-                  <MapPin size={15} color={Colors.peach} />
-                </View>
-                <View style={styles.placeRowCopy}>
-                  <Text style={styles.placeRowTitle} numberOfLines={1}>
-                    {place.title}
-                  </Text>
-                  <Text style={styles.placeRowMeta} numberOfLines={1}>
-                    {place.city}
-                    {place.community?.isHot ? ' · Live tonight' : ''}
-                  </Text>
-                </View>
-                <Text style={styles.placeRowAction}>{checkingIn ? '…' : 'Check in'}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : (
-          <Text style={styles.pickerNote}>No verified places matched. Try a different search.</Text>
-        )}
-      </View>
-    </Modal>
-  );
-}
-
-type ChatMessage = { id: string; senderId: string; body: string; createdAt: string };
-
-function ConversationModal({
-  conversation,
-  onClose,
-}: {
-  conversation: { conversationId: string; title: string; expiresAt: string };
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
-  const insets = useSafeAreaInsets();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(Date.now);
-  const listRef = useRef<ScrollViewInstance>(null);
-  const writable = new Date(conversation.expiresAt).getTime() > Date.now();
-
-  useInterval(() => setNow(Date.now()), 20_000);
-
-  async function loadHistory(silent = false) {
-    try {
-      const { data: row } = await supabase
-        .from('linkup_conversations')
-        .select('id, expires_at')
-        .eq('id', conversation.conversationId)
-        .maybeSingle();
-      if (!row) throw new Error('This conversation has ended.');
-      const { data: rows, error: historyError } = await supabase
-        .from('linkup_messages')
-        .select('id, sender_id, body, created_at')
-        .eq('conversation_id', conversation.conversationId)
-        .order('created_at', { ascending: true })
-        .limit(100);
-      if (historyError) throw historyError;
-      setMessages(
-        (rows ?? []).map((message) => ({
-          id: message.id,
-          senderId: message.sender_id,
-          body: message.body,
-          createdAt: message.created_at,
-        })),
-      );
-      setError(null);
-    } catch (loadError) {
-      if (!silent) setError(loadError instanceof Error ? loadError.message : 'Could not load chat.');
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    void loadHistory();
-    // Keep both sides current without realtime: a light poll while open.
-    const interval = setInterval(() => void loadHistory(true), 5_000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation.conversationId]);
-
-  useEffect(() => {
-    if (messages.length) listRef.current?.scrollToEnd({ animated: false });
-  }, [messages.length]);
-
-  async function send() {
-    const body = draft.trim();
-    if (!body || body.length > 1000 || !user || sending || new Date(conversation.expiresAt).getTime() <= Date.now()) return;
-    setSending(true);
-    setError(null);
-    try {
-      const { error: insertError } = await supabase.from('linkup_messages').insert({
-        conversation_id: conversation.conversationId,
-        sender_id: user.id,
-        body,
-      });
-      if (insertError) throw insertError;
-      setDraft('');
-      await loadHistory(true);
-    } catch (sendError) {
-      setError(sendError instanceof Error ? sendError.message : 'Could not send that message.');
-    } finally {
-      setSending(false);
-    }
-  }
-
-  const remaining = remainingLabel(conversation.expiresAt, now);
-
-  return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.chatScreen} behavior={process.env.EXPO_OS === 'ios' ? 'padding' : 'height'}>
-        <View style={styles.chatHeader}>
-          <View style={styles.chatHeaderCopy}>
-            <Text style={styles.chatTitle}>{conversation.title}</Text>
-            <Text style={styles.chatSub}>
-              {remaining && remaining !== 'expired' ? `Private · ${remaining}` : 'Private · chat expired'}
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close chat" onPress={onClose} style={styles.pickerClose}>
-            <X size={18} color={Colors.ink} />
-          </Pressable>
-        </View>
-
-        <ScrollView ref={listRef} style={styles.chatScroll} contentContainerStyle={styles.chatList} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled">
-          {loading ? (
-            <Text style={styles.chatEmpty}>Loading messages.</Text>
-          ) : messages.length ? (
-            messages.map((message) => {
-              const mine = message.senderId === user?.id;
-              return (
-                <View key={message.id} style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-                  <Text style={mine ? styles.bubbleMineText : styles.bubbleTheirsText}>{message.body}</Text>
-                </View>
-              );
-            })
-          ) : (
-            <Text style={styles.chatEmpty}>Say hello — messages disappear when the conversation ends.</Text>
-          )}
-        </ScrollView>
-
-        {error ? <Text style={styles.chatError}>{error}</Text> : null}
-
-        {writable ? (
-          <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
-            <View style={styles.composerBox}>
-              <TextInput
-                value={draft}
-                accessibilityLabel="Message"
-                onChangeText={setDraft}
-                placeholder="Message…"
-                placeholderTextColor={Colors.textMuted}
-                style={styles.composerInput}
-                maxLength={1000}
-                returnKeyType="send"
-                editable={!sending}
-                onSubmitEditing={send}
-              />
-            </View>
-            <PrimaryButton label="Send" onPress={send} loading={sending} disabled={!draft.trim()} fullWidth={false} />
-          </View>
-        ) : (
-          <Text style={styles.chatExpired}>This conversation expired and is read-only.</Text>
-        )}
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
-const styles = StyleSheet.create({
-  screenScroll: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  screen: {
-    backgroundColor: Colors.background,
-    padding: Spacing.lg,
-    paddingBottom: 36,
-    gap: Spacing.lg,
-  },
-  topCopy: {
-    gap: 6,
-    marginTop: 4,
-    marginBottom: 4,
-  },
-  kicker: {
-    color: 'rgba(248, 245, 239, 0.45)',
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  title: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    lineHeight: 29,
-  },
-  startCard: {
-    gap: Spacing.xl,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    padding: Spacing.xl,
-  },
-  startIntro: {
-    gap: Spacing.sm,
-  },
-  startEyebrow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 4,
-  },
-  startEyebrowText: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-  startActions: {
-    gap: 2,
-  },
-  startTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 21,
-    lineHeight: 27,
-    fontWeight: '600',
-    letterSpacing: -0.4,
-  },
-  startBody: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: -2,
-  },
-  steps: {
-    gap: Spacing.lg,
-    paddingVertical: Spacing.lg,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: Colors.border,
-  },
-  stepRow: {
-    flexDirection: 'row',
-    gap: Spacing.md,
-    alignItems: 'flex-start',
-  },
-  stepNumber: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.peachSubtle,
-    marginTop: 1,
-  },
-  stepNumberText: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  stepCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 3,
-  },
-  stepTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  stepBody: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  presenceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.peachBorder,
-    backgroundColor: Colors.peachSubtle,
-    padding: Spacing.lg,
-  },
-  presenceDot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: Colors.success,
-  },
-  presenceCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  presenceTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  presenceSub: {
-    color: 'rgba(248, 245, 239, 0.65)',
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  leaveButton: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.peachBorder,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-  },
-  leaveText: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  presenceTools: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-    marginTop: -Spacing.sm + 2,
-  },
-  toolButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 12,
-    minHeight: 44,
-  },
-  toolButtonActive: {
-    borderColor: Colors.peach,
-    backgroundColor: Colors.peach,
-  },
-  toolText: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  toolTextActive: {
-    color: Colors.background,
-  },
-  section: {
-    gap: Spacing.md,
-    marginTop: 4,
-  },
-  sectionTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 18,
-    fontWeight: '600',
-    letterSpacing: -0.35,
-  },
-  matchList: {
-    gap: Spacing.sm,
-  },
-  peerCard: {
-    gap: Spacing.lg,
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.card,
-    padding: Spacing.lg,
-  },
-  peerProfile: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.md,
-  },
-  pressed: {
-    opacity: 0.78,
-  },
-  peerAvatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-  },
-  peerAvatarFallback: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceElevated,
-  },
-  peerAvatarInitials: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiBold,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  peerBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 5,
-  },
-  peerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  peerName: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 15,
-    fontWeight: '600',
-    flex: 1,
-  },
-  peerBadge: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  peerBio: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  peerMeta: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  peerActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  scanningNote: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 19,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
-    backgroundColor: 'rgba(24, 22, 21, 0.72)',
-    padding: Spacing.md,
-  },
-  actionError: {
-    color: '#FFAAA0',
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  pickerScreen: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    paddingTop: Spacing['2xl'],
-  },
-  pickerHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.md,
-    gap: Spacing.md,
-  },
-  pickerHeaderCopy: {
-    flex: 1,
-    gap: 6,
-  },
-  pickerTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 21,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-  },
-  pickerSub: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  pickerClose: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.surfaceElevated,
-  },
-  searchBox: {
-    marginHorizontal: Spacing.lg,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 15,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    paddingHorizontal: 14,
-  },
-  searchInput: {
-    flex: 1,
-    minHeight: 48,
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 15,
-    paddingVertical: 0,
-  },
-  pickerList: {
-    marginTop: Spacing.md,
-  },
-  pickerListContent: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: 32,
-    gap: Spacing.sm,
-  },
-  pickerNote: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: 'center',
-    padding: Spacing.xl,
-  },
-  pickerError: {
-    color: '#FFAAA0',
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    lineHeight: 19,
-    marginHorizontal: Spacing.lg,
-    marginTop: Spacing.md,
-  },
-  placeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.surface,
-    padding: Spacing.md,
-  },
-  placeRowIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.peachSubtle,
-  },
-  placeRowCopy: {
-    flex: 1,
-    minWidth: 0,
-    gap: 4,
-  },
-  placeRowTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  placeRowMeta: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.ui,
-    fontSize: 11,
-  },
-  placeRowAction: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  chatScreen: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  chatHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing['2xl'],
-    paddingBottom: Spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(248, 245, 239, 0.08)',
-    gap: Spacing.md,
-  },
-  chatHeaderCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  chatTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 21,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-  },
-  chatSub: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    marginTop: 2,
-  },
-  chatScroll: {
-    flex: 1,
-  },
-  chatList: {
-    padding: Spacing.lg,
-    gap: 8,
-    paddingBottom: 24,
-  },
-  bubble: {
-    maxWidth: '78%',
-    borderRadius: 20,
-    borderCurve: 'continuous',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  bubbleMine: {
-    alignSelf: 'flex-end',
-    backgroundColor: Colors.cardAccent,
-  },
-  bubbleTheirs: {
-    alignSelf: 'flex-start',
-    backgroundColor: Colors.surfaceElevated,
-  },
-  bubbleMineText: {
-    color: Colors.inkDark,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  bubbleTheirsText: {
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  chatEmpty: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    textAlign: 'center',
-    paddingVertical: Spacing.xl,
-  },
-  chatError: {
-    color: '#FFAAA0',
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: 6,
-  },
-  chatExpired: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.ui,
-    fontSize: 13,
-    textAlign: 'center',
-    padding: Spacing.lg,
-  },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: Spacing.lg,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(248, 245, 239, 0.08)',
-    gap: Spacing.sm,
-  },
-  composerBox: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 48,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.12)',
-    backgroundColor: 'rgba(24, 22, 21, 0.82)',
-    paddingHorizontal: Spacing.md,
-    justifyContent: 'center',
-  },
-  composerInput: {
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 15,
-    paddingVertical: 12,
-  },
-});

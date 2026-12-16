@@ -38,10 +38,11 @@ export async function applySymmetricBlock(
 ): Promise<void> {
   if (userA === userB) return;
   const [lo, hi] = userA < userB ? [userA, userB] : [userB, userA];
-  await supabase.from("linkup_blocks").upsert(
+  const {error}=await supabase.from("linkup_blocks").upsert(
     { user_a: lo, user_b: hi },
     { onConflict: "user_a,user_b" },
   );
+  if(error) throw error;
 }
 
 Deno.serve(async (req) => {
@@ -112,21 +113,6 @@ Deno.serve(async (req) => {
       }
       if (counterpartyId) {
         await applySymmetricBlock(supabase, userId, counterpartyId);
-        // End any active match between them.
-        const { data: mine } = await supabase
-          .from("linkup_match_members")
-          .select("match_id")
-          .eq("user_id", userId);
-        if (mine && mine.length) {
-          await supabase
-            .from("linkup_matches")
-            .update({ status: "ended", ended_at: new Date().toISOString() })
-            .in(
-              "id",
-              mine.map((m: { match_id: string }) => m.match_id),
-            )
-            .eq("status", "accepted");
-        }
       }
     }
 

@@ -1,293 +1,137 @@
-// Link Up · presence + matching
-//
-// POST with { action: 'checkin' | 'checkout', placeId, sessionToken? }
-//
-// checkin:
-//   1. Verify eligibility (onboarding complete). Email/DOB are advisory.
-//   2. Enforce rate limit on 'checkin' actions.
-//   3. Upsert one active presence (per user-per-place) with a TTL.
-//   4. Find compatible co-present members at the same place and propose
-//      matches — prioritizing whoever has been there longest ("already
-//      there"). Skip if blocked, open match exists, age-incompatible (when
-//      both have a DOB), or below the affinity threshold.
-//
-// checkout:
-//   Mark the user's active presence(s) ended and end any accepted matches.
-
-import {
-  CORS_HEADERS,
-  getSupabaseAdmin,
-  jsonResponse,
-} from "../_shared/location.ts";
+import { getSupabaseAdmin, jsonResponse } from '../_shared/location.ts';
+import { requireMobileAccess, mobileUser } from '../_shared/mobile-access.ts';
 import {
   LINKUP_ENABLED,
-  PRESENCE_TTL_MINUTES,
-  MATCH_FUSE_MINUTES,
+  MAX_CANDIDATES_PER_CHECKIN,
   AFFINITY_THRESHOLD,
-  bearerToken,
-  isUuid,
-  isUserEligible,
   ageBandCompatible,
-  getOnboardingProfile,
+  ageFromDob,
   computeAffinity,
+  isUserEligible,
   checkRateLimit,
   recordAction,
-  activeBlockBetween,
-  recentlyMatched,
   disabledResponse,
-} from "../_shared/linkup.ts";
+  type OnboardingProfile,
+} from '../_shared/linkup.ts';
+import { fresh, nearby, resolveVenue } from './venue.ts';
 
-interface PresencePayload {
-  action?: unknown;
-  placeId?: unknown;
-  sessionToken?: unknown;
+async function introduce(
+  db: ReturnType<typeof getSupabaseAdmin>,
+  user: string,
+  session: string,
+  venue: string,
+  profile: OnboardingProfile,
+) {
+  const { data: others, error } = await db
+    .from('linkup_presence')
+    .select('id,user_id')
+    .eq('venue_key', venue)
+    .eq('status', 'active')
+    .neq('user_id', user)
+    .gt('expires_at', new Date().toISOString())
+    .order('arrived_at')
+    .limit(MAX_CANDIDATES_PER_CHECKIN);
+  if (error) throw error;
+  if (!others?.length) return 0;
+  const profiles = await db
+    .from('user_onboarding_profiles')
+    .select('user_id,date_of_birth,interests,event_styles,motivations,audiences,budget,energy,tone,home_city')
+    .in(
+      'user_id',
+      others.map((o) => o.user_id),
+    )
+    .eq('linkup_status', 'active');
+  if (profiles.error) throw profiles.error;
+  const candidates = new Map(profiles.data.map((p) => [p.user_id, p]));
+  let count = 0;
+  for (const other of others) {
+    const peer = candidates.get(other.user_id);
+    if (!peer || !ageBandCompatible(ageFromDob(profile.date_of_birth), ageFromDob(peer.date_of_birth))) continue;
+    const { affinity, reason_tags } = computeAffinity(profile, peer);
+    if (affinity < AFFINITY_THRESHOLD) continue;
+    const pair = await db.rpc('linkup_introduce', {
+      p_first: session,
+      p_second: other.id,
+      p_affinity: affinity,
+      p_tags: reason_tags,
+    });
+    if (pair.error) throw pair.error;
+    if (pair.data && ++count === 3) break;
+  }
+  return count;
 }
 
 Deno.serve(async (req) => {
-  const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
-  const blocked = await requireMobileAccess(req);
-  if (blocked) return blocked;
-  if (req.method === "OPTIONS")
-    return new Response(null, { status: 204, headers: CORS_HEADERS });
-  if (req.method !== "POST")
-    return jsonResponse({ error: "Method not allowed" }, 405);
-  if (!LINKUP_ENABLED) return disabledResponse();
-
   try {
-    const body = (await req.json().catch(() => ({}))) as PresencePayload;
-    const action = String(body.action || "").trim();
-    const placeId = String(body.placeId || "").trim();
-    const sessionToken = body.sessionToken
-      ? String(body.sessionToken).slice(0, 64)
-      : null;
-
-    // A cheap liveness/flag probe the client uses at boot to decide whether
-    // to render any Link Up UI. Returns ok:true only when the flag is on and
-    // the function is reachable.
-    if (action === "probe") return jsonResponse({ ok: true, probe: true });
-
-    if (!["checkin", "checkout"].includes(action))
-      return jsonResponse({ error: "Invalid action" }, 422);
-
-    const supabase = getSupabaseAdmin();
-    const { data: auth, error: authError } = await supabase.auth.getUser(
-      bearerToken(req),
-    );
-    if (authError || !auth.user)
-      return jsonResponse({ error: "Sign in to use Link Up" }, 401);
-    const userId = auth.user.id;
-
-    // Checkout ends every active presence for the caller — no placeId needed.
-    if (action === "checkout") {
-      await supabase
-        .from("linkup_presence")
-        .update({ status: "ended" })
-        .eq("user_id", userId)
-        .eq("status", "active");
-      await endAcceptedMatchesForUser(supabase, userId);
-      await recordAction(supabase, userId, "checkout");
+    const denied = await requireMobileAccess(req);
+    if (denied) return denied;
+    if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
+    const body = await req.json().catch(() => ({}));
+    const action = body?.action;
+    if (!LINKUP_ENABLED && action !== 'checkout') {
+      if (action === 'snapshot') return jsonResponse({ enabled: false, items: [] });
+      return disabledResponse();
+    }
+    if (action === 'probe') return jsonResponse({ ok: true, probe: true });
+    const user = await mobileUser(req);
+    if (!user) return jsonResponse({ error: 'Sign in to use Link Up.' }, 401);
+    const db = getSupabaseAdmin();
+    if (action === 'snapshot') {
+      const { data, error } = await db.rpc('linkup_inbox', { p_user: user.id });
+      if (error) throw error;
+      return jsonResponse({ ...data, enabled: true });
+    }
+    if (action === 'checkout') {
+      const { error } = await db.rpc('linkup_session', {
+        p_user: user.id,
+        p_venue: null,
+        p_place: null,
+        p_minutes: null,
+      });
+      if (error) throw error;
       return jsonResponse({ ok: true });
     }
-
-    if (!isUuid(placeId))
-      return jsonResponse({ error: "Invalid placeId" }, 422);
-
-    // ── checkin ────────────────────────────────────────────────────────
-    // Presence eligibility. Hard gates that block even presence: no
-    // onboarding, no photo/bio, under-18/no DOB (invariant 8). Non-active
-    // linkup_status maps to "paused" — ghost members keep presence with the
-    // scan skipped below; truly paused/opted-out members are fully out.
-    const eligibility = await isUserEligible(supabase, userId);
-    if (!eligibility.eligible && eligibility.reason !== "paused") {
-      const reason = eligibility.reason || "ineligible";
+    if (action !== 'checkin' || typeof body.placeId !== 'string' || ![30, 60, 120].includes(body.minutes))
+      return jsonResponse({ error: 'Choose a venue and duration in the latest app.' }, 422);
+    const eligibility = await isUserEligible(db, user.id);
+    if (!eligibility.eligible || !eligibility.profile)
       return jsonResponse(
         {
-          ok: false,
-          error: "Link Up isn't available for this account",
-          reason,
+          error:
+            eligibility.reason === 'paused'
+              ? 'Resume Link Up first.'
+              : 'Link Up requires a complete profile and an adult date of birth.',
         },
         403,
       );
-    }
-
-    // Ghost: presence without matching. isUserEligible returns "paused" for
-    // every non-active status, so re-read the raw status to tell ghost apart.
-    const myProfile =
-      eligibility.profile ?? (await getOnboardingProfile(supabase, userId));
-    const isGhost = myProfile?.linkup_status === "ghost";
-    const isPaused =
-      !eligibility.eligible && eligibility.reason === "paused" && !isGhost;
-    if (isPaused) {
-      return jsonResponse(
-        {
-          ok: false,
-          error: "Link Up is paused for this account",
-          reason: "paused",
-        },
-        403,
-      );
-    }
-
-    if (!(await checkRateLimit(supabase, userId, "checkin")))
-      return jsonResponse({ error: "Slow down — try again in a moment" }, 429);
-
-    // Validate the place exists.
-    const { data: place, error: placeError } = await supabase
-      .from("canonical_places")
-      .select("id, formatted_address, timezone")
-      .eq("id", placeId)
-      .maybeSingle();
-    if (placeError || !place)
-      return jsonResponse({ error: "Place not found" }, 404);
-
-    // Upsert active presence (one per user-per-place).
-    const now = new Date();
-    const expiresAt = new Date(
-      now.getTime() + PRESENCE_TTL_MINUTES * 60_000,
-    ).toISOString();
-
-    // End any prior active presence at this place first, then insert.
-    await supabase
-      .from("linkup_presence")
-      .update({ status: "ended" })
-      .eq("user_id", userId)
-      .eq("place_id", placeId)
-      .eq("status", "active");
-
-    const { data: presence, error: insertError } = await supabase
-      .from("linkup_presence")
-      .insert({
-        user_id: userId,
-        place_id: placeId,
-        arrived_at: now.toISOString(),
-        expires_at: expiresAt,
-        status: "active",
-        session_token: sessionToken,
-      })
-      .select("id, expires_at")
-      .single();
-    if (insertError) throw insertError;
-
-    await recordAction(supabase, userId, "checkin", placeId);
-
-    // ── Matching ───────────────────────────────────────────────────────
-    // Ghost members keep presence but never scan (invariant 10).
-    if (isGhost) {
-      return jsonResponse({
-        ok: true,
-        presence: { id: presence.id, expiresAt: presence.expires_at },
-        ghost: true,
-        proposedMatches: 0,
-      });
-    }
-
-    const myAge = eligibility.age ?? null;
-
-    // Active presences at the same place, not me. Order by arrived_at ASC so
-    // the person who has been "already there" the longest is considered first —
-    // they're the one waiting, and the newcomer's check-in is the trigger.
-    const { data: others, error: othersError } = await supabase
-      .from("linkup_presence")
-      .select("user_id, arrived_at")
-      .eq("place_id", placeId)
-      .eq("status", "active")
-      .neq("user_id", userId)
-      .gt("expires_at", now.toISOString())
-      .order("arrived_at", { ascending: true });
-    if (othersError) throw othersError;
-
-    const newMatches: { matchId: string; withUserId: string }[] = [];
-
-    for (const other of others ?? []) {
-      const otherId = other.user_id as string;
-
-      // Skip if blocked either direction.
-      if (await activeBlockBetween(supabase, userId, otherId)) continue;
-      // Skip if there's an open (pending/accepted) match with this person.
-      if (await recentlyMatched(supabase, userId, otherId)) continue;
-
-      // Eligibility on the other side — non-active statuses (paused, ghost,
-      // opted_out) are never proposed as peers.
-      const otherElig = await isUserEligible(supabase, otherId);
-      if (!otherElig.eligible) continue;
-
-      // Age band. DOB is a hard gate on both sides (invariant 8), so a
-      // missing age here means the peer was eligible pre-migration — treat
-      // conservatively and skip.
-      if (otherElig.age === undefined || otherElig.age === null) continue;
-      if (!ageBandCompatible(myAge, otherElig.age)) continue;
-
-      const otherProfile = await getOnboardingProfile(supabase, otherId);
-      const { affinity, reason_tags } = computeAffinity(
-        myProfile,
-        otherProfile,
-      );
-
-      // Only propose when there's real compatibility signal. This is the line
-      // between "magical" (the right person) and "spammy" (any person).
-      if (affinity < AFFINITY_THRESHOLD) continue;
-
-      const fuse = new Date(
-        now.getTime() + MATCH_FUSE_MINUTES * 60_000,
-      ).toISOString();
-
-      const { data: match, error: matchError } = await supabase
-        .from("linkup_matches")
-        .insert({
-          place_id: placeId,
-          status: "pending",
-          affinity,
-          reason_tags,
-          expires_at: fuse,
-        })
-        .select("id")
-        .single();
-      if (matchError || !match) {
-        console.error("linkup-presence match insert failed", matchError);
-        continue;
-      }
-
-      const { error: membersError } = await supabase
-        .from("linkup_match_members")
-        .insert([
-          { match_id: match.id, user_id: userId, response: "pending" },
-          { match_id: match.id, user_id: otherId, response: "pending" },
-        ]);
-      if (membersError) {
-        // Roll back the match if we couldn't create both members.
-        await supabase.from("linkup_matches").delete().eq("id", match.id);
-        console.error("linkup-presence members insert failed", membersError);
-        continue;
-      }
-
-      newMatches.push({ matchId: match.id, withUserId: otherId });
-    }
-
-    return jsonResponse({
-      ok: true,
-      presence: { id: presence.id, expiresAt: presence.expires_at },
-      proposedMatches: newMatches.length,
+    if (!fresh(body.fix, Date.now()))
+      return jsonResponse({ error: 'Try again with a fresh, precise location.' }, 422);
+    if (!(await checkRateLimit(db, user.id, 'checkin')))
+      return jsonResponse({ error: 'Check-in limit reached. Try again later.' }, 429);
+    // Count lookups too, including out-of-range attempts. Never persist the fix.
+    await recordAction(db, user.id, 'checkin');
+    const venue = await resolveVenue(db, body.placeId);
+    if (!venue) return jsonResponse({ error: 'Choose an eligible public venue in Canada or the UK.' }, 422);
+    if (!nearby(body.fix, venue.location))
+      return jsonResponse({ error: 'Move within 100 metres of the venue to check in.' }, 422);
+    const { data: presence, error } = await db.rpc('linkup_session', {
+      p_user: user.id,
+      p_venue: venue.key,
+      p_place: venue.canonical,
+      p_minutes: body.minutes,
     });
-  } catch (error) {
-    console.error("linkup-presence failed", error);
-    return jsonResponse({ error: "Could not update Link Up presence" }, 500);
+    if (error) {
+      if (error.message.includes('Leave your current venue'))
+        return jsonResponse({ error: 'Leave your current venue first.' }, 409);
+      throw error;
+    }
+    try {
+      const proposedMatches = await introduce(db, user.id, presence.id, venue.key, eligibility.profile);
+      return jsonResponse({ ok: true, presence, proposedMatches });
+    } catch {
+      return jsonResponse({ ok: true, presence, delayed: true });
+    }
+  } catch {
+    return jsonResponse({ error: 'Could not confirm Link Up status. Refresh and try again.' }, 503);
   }
 });
-
-async function endAcceptedMatchesForUser(
-  supabase: ReturnType<typeof getSupabaseAdmin>,
-  userId: string,
-) {
-  // Find accepted matches involving this user and end them.
-  const { data: mine, error } = await supabase
-    .from("linkup_match_members")
-    .select("match_id")
-    .eq("user_id", userId);
-  if (error || !mine || mine.length === 0) return;
-  const ids = mine.map((r: { match_id: string }) => r.match_id);
-  await supabase
-    .from("linkup_matches")
-    .update({ status: "ended", ended_at: new Date().toISOString() })
-    .eq("status", "accepted")
-    .in("id", ids);
-}

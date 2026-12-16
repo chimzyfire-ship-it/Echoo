@@ -27,7 +27,7 @@ import { getPlaceDetail, type QuickPlanProfileInput } from '@/src/services/api';
 import { OutingChoices } from '@/src/components/outing-choices';
 import { defaultOutingChoices, generateOuting } from '@/src/services/outing';
 import { cachePlace, getCachedPlace } from '@/src/services/place-cache';
-import { checkIn } from '@/src/services/linkup';
+import { eligibleListing, venueId } from '@/src/services/linkup';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import { Colors, Fonts } from '@/src/theme/tokens';
@@ -111,14 +111,6 @@ export default function PlaceDetailScreen() {
         pathname: '/planner',
         params: { quickPlan: JSON.stringify(plan) },
       });
-    },
-  });
-
-  const linkUp = useMutation({
-    mutationFn: () => checkIn(canonicalId),
-    onSuccess: () => {
-      void triggerHaptic.success();
-      router.push('/(tabs)/link-up');
     },
   });
 
@@ -346,20 +338,12 @@ export default function PlaceDetailScreen() {
               }
             />
           ) : null}
-          {canonicalId ? (
-            <PrimaryButton
-              label="Check in for Link Up"
-              variant="quiet"
-              loading={linkUp.isPending}
-              onPress={() =>
-                Alert.alert('Check in at ' + card.title + '?', 'Continue to Link Up at this venue.', [
-                  { text: 'Cancel', style: 'cancel' },
-                  { text: 'Check in', onPress: () => linkUp.mutate() },
-                ])
-              }
-            />
-          ) : null}
-          {linkUp.isError ? <Text style={s.error}>{linkUp.error.message}</Text> : null}
+          {eligibleListing(card) && (
+            <PrimaryButton label="Link Up here" variant="quiet" onPress={() => {
+              cachePlace(card);
+              router.push({ pathname: '/(tabs)/link-up', params: { venue: venueId(card), request: String(Date.now()) } });
+            }} />
+          )}
         </View>
         {events.length ? (
           <View>
