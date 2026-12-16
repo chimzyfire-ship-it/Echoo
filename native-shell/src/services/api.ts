@@ -72,7 +72,7 @@ export async function edgeRequest<T>(
   }, { signal: options.signal, timeoutMs: options.timeoutMs ?? (['quick-plan', 'plan-engine', 'companion-plan'].includes(name) ? 65000 : 30000) });
 }
 
-function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
+export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
   const id = text(value.id) || text(value.place_id) || text(value.google_place_id);
   const title = text(value.title) || text(value.name);
   if (!id || !title) return null;
@@ -87,6 +87,12 @@ function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
 
   return {
     id,
+    providerRating: numberOrNull(value.providerRating) ?? undefined,
+    priceLevel: text(value.priceLevel),
+    openNow: typeof value.openNow === 'boolean' ? value.openNow : undefined,
+    closesAt: text(value.closesAt),
+    checkedAt: numberOrNull(value.checkedAt) ?? undefined,
+    utcOffset: numberOrNull(value.utcOffset) ?? undefined,
     region: text(value.region) || undefined,
     country: value.country === 'GB' ? 'GB' : 'CA',
     canonicalId: text(value.canonicalId) || text(value.canonical_id) || null,

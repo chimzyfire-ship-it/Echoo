@@ -26,6 +26,7 @@ import {
 } from "../_shared/hybrid-discovery.ts";
 
 type ExplorePayload = {
+  libraryIds?: unknown;
   market?: unknown;
   mapArea?: unknown;
   version?: unknown;
@@ -509,6 +510,127 @@ function inArea(area: SearchArea, lat: unknown, lng: unknown) {
     lat >= area.south && lat <= area.north && lng >= area.west && lng <= area.east;
 }
 
+async function googleCard(place: any, country: string, input: {req: Request; city: string; lat?: number; lng?: number}) {
+      const latitude = optionalDiscoveryNumber(place.location?.latitude);
+      const longitude = optionalDiscoveryNumber(place.location?.longitude);
+      const photoName = cleanDiscoveryText(place.photos?.[0]?.name, 500);
+      const photoAuthors = Array.isArray(place.photos?.[0]?.authorAttributions)
+        ? place.photos[0].authorAttributions
+            .map((author: any) => ({
+              displayName: cleanDiscoveryText(author?.displayName, 160),
+              uri: cleanDiscoveryText(author?.uri, 500),
+            }))
+            .filter((author: { displayName: string }) =>
+              Boolean(author.displayName),
+            )
+        : [];
+      // The browser only receives a short-lived photo proxy URL, never a
+      // provider API key embedded in image markup.
+      const imageUrl = await signedPhotoUrl(input.req, photoName);
+      const ratingAverage = optionalDiscoveryNumber(place.rating);
+      const ratingCount = Math.max(0, Number(place.userRatingCount || 0));
+      // This is an observed popularity signal, not a claim about live capacity:
+      // rating quality and enough independent reviews make a place a strong
+      // candidate for Discover's “well loved” treatment.
+      const ratingQuality =
+        ratingAverage === undefined
+          ? 0
+          : Math.max(0, Math.min(1, (ratingAverage - 3.8) / 1.2));
+      const reviewVolume = Math.max(
+        0,
+        Math.min(1, Math.log10(ratingCount + 1) / 4),
+      );
+      const hotScore = Number(
+        (ratingQuality * 0.62 + reviewVolume * 0.38).toFixed(3),
+      );
+      return {
+        id: `google:${cleanDiscoveryText(place.id, 160)}`,
+        source: "google_places",
+        providerRating: ratingAverage,
+        priceLevel: place.priceLevel,
+        openNow: place.currentOpeningHours?.openNow,
+        closesAt: place.currentOpeningHours?.nextCloseTime,
+        utcOffset: place.utcOffsetMinutes,
+        checkedAt: Date.now(),
+        country,
+        region: place.addressComponents?.find((item: any) => item.types?.includes('administrative_area_level_1'))?.longText,
+        type: "place",
+        title: cleanDiscoveryText(place.displayName?.text, 160) || "Place",
+        category:
+          cleanDiscoveryText(place.types?.[0], 80).replace(/_/g, " ") ||
+          "place",
+        description: cleanDiscoveryText(place.formattedAddress, 300),
+        address: cleanDiscoveryText(place.formattedAddress, 300),
+        city: place.addressComponents?.find((item: any) => item.types?.includes('locality') || item.types?.includes('postal_town'))?.longText || input.city,
+        latitude,
+        longitude,
+        distanceMeters: metersBetween(
+          input.lat,
+          input.lng,
+          latitude,
+          longitude,
+        ),
+        image: imageUrl
+          ? {
+              url: imageUrl,
+              alt: cleanDiscoveryText(place.displayName?.text, 160),
+              source: "google_places",
+              authors: photoAuthors,
+            }
+          : null,
+        features: (place.types || []).map((type: string) => type.replaceAll("_", " ")),
+        community:
+          ratingAverage === undefined
+            ? null
+            : {
+                ratingAverage,
+                ratingCount,
+                hotScore,
+                isHot: ratingAverage >= 4.5 && ratingCount >= 100,
+              },
+        actionUrl: cleanDiscoveryText(place.googleMapsUri, 500) || null,
+        attribution: { provider: "Google Maps", requiredLabel: "Google Maps" },
+        isNewToEchoo: true,
+      };
+}
+
+const placeFields = 'id,displayName,formattedAddress,addressComponents,location,types,googleMapsUri,photos,rating,userRatingCount,priceLevel,currentOpeningHours,utcOffsetMinutes';
+
+async function libraryCards(req: Request, db: ReturnType<typeof getSupabaseAdmin>, ids: unknown) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 6 ||
+    !ids.every(id => typeof id === 'string' && /^(google:[a-zA-Z0-9_-]{1,160}|[a-f0-9-]{36})$/.test(id))) {
+    return jsonResponse({error: 'Invalid place selection'}, 422);
+  }
+  const { mobileUser } = await import('../_shared/mobile-access.ts');
+  const user = await mobileUser(req);
+  if (!user) return jsonResponse({error:'Sign in required'},401);
+  const { data, error } = await db.from('member_place_reactions').select('place_id').eq('user_id',user.id).in('place_id',ids);
+  if (error) throw error;
+  const owned = new Set(data.map(row => row.place_id));
+  const key = Deno.env.get('GOOGLE_PLACES_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
+  const cards = await Promise.all([...new Set<string>(ids)].filter(id => owned.has(id)).map(async id => {
+    if (id.startsWith('google:')) {
+      if (!key) return null;
+      try {
+        const response = await providerFetch('https://places.googleapis.com/v1/places/' + id.slice(7),
+          { headers: { 'X-Goog-Api-Key':key, 'X-Goog-FieldMask':placeFields } }, 4500);
+        if (!response.ok) return null;
+        const place = await response.json();
+        const country = place.addressComponents?.find((c:any) => c.types?.includes('country'))?.shortText;
+        if (!['CA','GB'].includes(country) || 'google:' + place.id !== id) return null;
+        return presentV2Card(await googleCard(place,country,{req,city:''}));
+      } catch { return null; }
+    }
+    const result = await db.from('location_entities').select('id,entity_id,entity_type,title,category,description,city,latitude,longitude,starts_at,country_code')
+      .eq('status','published').in('country_code',['CA','GB']).or('id.eq.'+id+',entity_id.eq.'+id).limit(1).maybeSingle();
+    if (!result.data) return null;
+    const card = ownedCard(result.data);
+    const [hydrated] = await hydrateOwnedCardPhotos(req,db,[card],false);
+    return {...hydrated,country:result.data.country_code};
+  }));
+  return jsonResponse({cards:cards.filter(Boolean)});
+}
+
 async function googleLiveSearch(input: {
   req: Request;
   query: string;
@@ -573,7 +695,7 @@ async function googleLiveSearch(input: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": key,
           "X-Goog-FieldMask":
-            "nextPageToken,places.id,places.displayName,places.formattedAddress,places.addressComponents,places.location,places.types,places.googleMapsUri,places.photos,places.rating,places.userRatingCount",
+            'nextPageToken,' + placeFields.split(',').map(f => 'places.' + f).join(','),
         },
         body: JSON.stringify(body),
       },
@@ -600,81 +722,7 @@ async function googleLiveSearch(input: {
       const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
       return centerLat === undefined || (distance !== undefined && distance <= 50000);
     }).map(async (place: any) => {
-      const latitude = optionalDiscoveryNumber(place.location?.latitude);
-      const longitude = optionalDiscoveryNumber(place.location?.longitude);
-      const photoName = cleanDiscoveryText(place.photos?.[0]?.name, 500);
-      const photoAuthors = Array.isArray(place.photos?.[0]?.authorAttributions)
-        ? place.photos[0].authorAttributions
-            .map((author: any) => ({
-              displayName: cleanDiscoveryText(author?.displayName, 160),
-              uri: cleanDiscoveryText(author?.uri, 500),
-            }))
-            .filter((author: { displayName: string }) =>
-              Boolean(author.displayName),
-            )
-        : [];
-      // The browser only receives a short-lived photo proxy URL, never a
-      // provider API key embedded in image markup.
-      const imageUrl = await signedPhotoUrl(input.req, photoName);
-      const ratingAverage = optionalDiscoveryNumber(place.rating);
-      const ratingCount = Math.max(0, Number(place.userRatingCount || 0));
-      // This is an observed popularity signal, not a claim about live capacity:
-      // rating quality and enough independent reviews make a place a strong
-      // candidate for Discover's “well loved” treatment.
-      const ratingQuality =
-        ratingAverage === undefined
-          ? 0
-          : Math.max(0, Math.min(1, (ratingAverage - 3.8) / 1.2));
-      const reviewVolume = Math.max(
-        0,
-        Math.min(1, Math.log10(ratingCount + 1) / 4),
-      );
-      const hotScore = Number(
-        (ratingQuality * 0.62 + reviewVolume * 0.38).toFixed(3),
-      );
-      return {
-        id: `google:${cleanDiscoveryText(place.id, 160)}`,
-        source: "google_places",
-        country,
-        region: place.addressComponents?.find((item: any) => item.types?.includes('administrative_area_level_1'))?.longText,
-        type: "place",
-        title: cleanDiscoveryText(place.displayName?.text, 160) || "Place",
-        category:
-          cleanDiscoveryText(place.types?.[0], 80).replace(/_/g, " ") ||
-          "place",
-        description: cleanDiscoveryText(place.formattedAddress, 300),
-        address: cleanDiscoveryText(place.formattedAddress, 300),
-        city: place.addressComponents?.find((item: any) => item.types?.includes('locality') || item.types?.includes('postal_town'))?.longText || input.city,
-        latitude,
-        longitude,
-        distanceMeters: metersBetween(
-          input.lat,
-          input.lng,
-          latitude,
-          longitude,
-        ),
-        image: imageUrl
-          ? {
-              url: imageUrl,
-              alt: cleanDiscoveryText(place.displayName?.text, 160),
-              source: "google_places",
-              authors: photoAuthors,
-            }
-          : null,
-        features: (place.types || []).map((type: string) => type.replaceAll("_", " ")),
-        community:
-          ratingAverage === undefined
-            ? null
-            : {
-                ratingAverage,
-                ratingCount,
-                hotScore,
-                isHot: ratingAverage >= 4.5 && ratingCount >= 100,
-              },
-        actionUrl: cleanDiscoveryText(place.googleMapsUri, 500) || null,
-        attribution: { provider: "Google Maps", requiredLabel: "Google Maps" },
-        isNewToEchoo: true,
-      };
+      return googleCard(place, country, input);
     }),
   );
   results.sort(
@@ -1108,6 +1156,17 @@ async function v2ExploreResponse(input: {
     allCards = await hydrateOwnedCardPhotos(req, supabase, allCards);
   }
 
+  if (cultureSlug) {
+    const cards = [...nearby,...recommended,...allCards].filter(c => c.source === 'echoo');
+    if (cards.length) {
+      const { data } = await supabase.from('culture_entity_tags')
+        .select('location_entity_id,culture_catalog!inner(slug,is_active)')
+        .eq('review_status','approved').eq('culture_catalog.slug',cultureSlug).eq('culture_catalog.is_active',true)
+        .in('location_entity_id', [...new Set(cards.map(c => c.id))]);
+      const approved = new Set(data?.map(tag => tag.location_entity_id));
+      for (const card of cards) if (approved.has(card.id)) card.features = [...(card.features || []),'culture:'+cultureSlug];
+    }
+  }
   const locationMode = hasCoordinates
     ? "gps"
     : city.coverageLevel === "municipality"
@@ -1165,6 +1224,7 @@ Deno.serve(async (req) => {
     const get = (key: keyof ExplorePayload) =>
       body[key] ?? url.searchParams.get(String(key)) ?? undefined;
     const supabase = getSupabaseAdmin();
+    if (body.libraryIds !== undefined) return await libraryCards(req, supabase, body.libraryIds);
     if (Array.isArray(body.photoCards)) {
       return jsonResponse({
         photos: await renewCardPhotos(req, supabase, body.photoCards),

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { Marker, type MapStyleElement } from 'react-native-maps';
 import { CalendarDays, Coffee, Landmark, MapPin, Martini, Music2, Trees, Utensils } from 'lucide-react-native';
 import { Colors, Fonts } from '../theme/tokens';
@@ -33,10 +33,12 @@ export function pinKind(item: MapItem) {
   return { Icon: MapPin, color: Colors.peach };
 }
 
-export function VenueMarker({ group, selected, onPress }: { group: Cluster; selected: boolean; onPress: () => void }) {
+export function VenueMarker({ group, selected, onPress, saved, number }: { saved: boolean; number?: number; group: Cluster; selected: boolean; onPress: () => void }) {
   const count = group.items.length;
   const { Icon, color } = pinKind(group.items[0]);
-  const tone = count > 1 ? Colors.ink : color;
+  const photo = selected && count===1 ? group.items[0].place?.image?.url : undefined;
+  const [loaded,setLoaded]=useState<string>();
+  const tone = saved ? Colors.gold : count > 1 ? Colors.ink : color;
   const [tracking, setTracking] = useState(true);
   useEffect(() => {
     // Android renders custom marker views to bitmaps. Stop repainting after
@@ -44,17 +46,18 @@ export function VenueMarker({ group, selected, onPress }: { group: Cluster; sele
     setTracking(true);
     const timer = setTimeout(() => setTracking(false), 250);
     return () => clearTimeout(timer);
-  }, [count, selected, tone, Icon]);
+  }, [count, selected, tone, Icon, loaded, number]);
   return (
     <Marker coordinate={{ latitude: group.latitude, longitude: group.longitude }}
       accessibilityLabel={count > 1 ? count + ' places, zoom in' : group.items[0].title}
       zIndex={selected ? 5 : count > 1 ? 3 : 2} anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking} onPress={onPress} stopPropagation>
       <View collapsable={false} style={styles.target}>
-        <View style={[styles.dot, { borderColor: tone }, selected && styles.selected, selected && { backgroundColor: tone }]}>
-          {count > 1
-            ? <Text style={[styles.count, selected && { color: Colors.inkDark }]}>{count}</Text>
-            : <Icon size={selected ? 22 : 17} strokeWidth={2.2} color={selected ? Colors.inkDark : tone} />}
+        <View style={[styles.dot, { borderColor: tone }, selected && styles.selected, selected && { backgroundColor: tone },saved && {borderColor:Colors.gold,borderWidth:3}]}>
+          {photo ? <Image source={{uri:photo}} onLoad={()=>setLoaded(photo)} style={{position:'absolute',height:35,width:35,borderRadius:18}}/>:null}
+          {count > 1 || number
+            ? <Text style={[styles.count, selected && { color: Colors.inkDark }]}>{count>1?count:number}</Text>
+            : photo && loaded===photo ? null : <Icon size={selected ? 22 : 17} strokeWidth={2.2} color={selected ? Colors.inkDark : tone} />}
         </View>
       </View>
     </Marker>

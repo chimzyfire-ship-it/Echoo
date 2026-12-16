@@ -1,4 +1,4 @@
-import { SavePlace } from '@/src/maps/saved';
+import { LikePlace, SavePlace } from '@/src/maps/saved';
 import { hasPoint } from '@/src/maps/model';
 import {AddToCalendar} from '@/src/calendar/shared';
 import { useDiscoveryImage, photoCredit } from '@/src/components/use-discovery-image';
@@ -291,7 +291,7 @@ export default function PlaceDetailScreen() {
                   focusId: routeId, request: String(Date.now()), category: 'discover', search: '',
                 } })} />
             </View>
-            <SavePlace place={cached} />
+            <LikePlace place={cached} /><SavePlace place={cached} />
           </View>
         ) : null}
         <Text style={styles.sectionLabel}>GET THERE & CONNECT</Text>

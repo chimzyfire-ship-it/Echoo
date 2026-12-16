@@ -23,11 +23,11 @@ export function discoveryQuery(
     queryFn: ({ signal, pageParam }: { signal: AbortSignal; pageParam?: string }) =>
       getDiscovery({
         intent: category.intent,
-        query: search || (category.query
+        query: search ? (culture ? cultureQueryFor(search, culture) : search) : (category.query
           ? cultureQueryFor(category.query, culture)
           : cultureQueryForIntent(category.intent, '', culture)),
         location, mapArea,
-        cultureSlug: search ? undefined : culture?.slug,
+        cultureSlug: culture?.slug,
         cursor: pageParam,
       }, signal),
   };

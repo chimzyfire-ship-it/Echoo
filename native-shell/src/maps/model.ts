@@ -147,3 +147,43 @@ export function directions(item: MapItem, apple: boolean) {
   return 'https://www.google.com/maps/dir/?api=1&destination=' + destination +
     (id?.startsWith('google:') ? '&destination_place_id=' + encodeURIComponent(id.slice(7)) : '');
 }
+
+export type Filters = { radius?: number; budget?: number; hours?: string; vibe?: string; rated?: boolean };
+export function priceBand(place: DiscoveryCard) {
+  return ['FREE','INEXPENSIVE','MODERATE','EXPENSIVE','VERY_EXPENSIVE'].indexOf(place.priceLevel?.replace(/^PRICE_LEVEL_/, '') || '');
+}
+export function opening(place: DiscoveryCard, now: number) {
+  if (!place.checkedAt || now-place.checkedAt > 300000 || typeof place.openNow !== 'boolean') return '';
+  if (!place.openNow) return 'Closed';
+  const close = Date.parse(place.closesAt || '');
+  if (close <= now) return '';
+  if (Number.isFinite(close) && place.utcOffset != null) {
+    const hour = new Date(close + place.utcOffset * 60000).getUTCHours();
+    if (hour >= 22 || hour < 5) return 'Open late';
+  }
+  return 'Open now';
+}
+
+export function passesFilters(item: MapItem, filters: Filters, origin: LatLng, now: number) {
+  const place = item.place;
+  if (!place) return true;
+  if (filters.radius) {
+    const rad = Math.PI / 180;
+    const a = Math.sin((origin.latitude-item.latitude)*rad/2)**2 + Math.cos(origin.latitude*rad) *
+      Math.cos(item.latitude*rad)*Math.sin((origin.longitude-item.longitude)*rad/2)**2;
+    if (12742000 * Math.asin(Math.min(1,Math.sqrt(a))) > filters.radius) return false;
+  }
+  if (filters.budget != null && Math.min(priceBand(place),3) !== filters.budget) return false;
+  if (filters.rated && (place.providerRating ?? place.community?.ratingAverage ?? 0) < 4) return false;
+  if (filters.hours && !(filters.hours === 'Open late' ? opening(place,now)==='Open late' : opening(place,now).startsWith('Open'))) return false;
+  if (filters.vibe) {
+    const patterns: Record<string, RegExp> = {
+      Family: /family|children|playground|aquarium|zoo|amusement park/,
+      Groups: /group|bowling|escape room|karaoke|board game/,
+      Solo: /solo|library|museum|cafe|coffee shop|art gallery/,
+      'Date night': /romantic|date night|wine bar|cocktail|fine dining|theatre/,
+    };
+    return !!patterns[filters.vibe]?.test([place.category,...place.features].join(' ').replace(/[_-]/g,' ').toLowerCase());
+  }
+  return true;
+}

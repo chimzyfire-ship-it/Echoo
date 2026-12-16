@@ -9,7 +9,11 @@ Maps uses the native app’s existing member access, country picker, Discover pa
 - Produce new native builds for SDK configuration changes. EAS preview builds allow device checks without compiling either app on the Mac. See [Expo MapView setup](https://docs.expo.dev/versions/latest/sdk/map-view/).
 - On Apple Maps, the screen plots Echoo listings and personal dropped pins. Google Places results and calendar stops remain in the separate list. Google-sourced photos stay out of the Apple map preview. See [Google Places display policies](https://developers.google.com/maps/documentation/places/web-service/policies). Android builds without a configured SDK key use a list with directions.
 
-**Saved here** stores place IDs on this device per member. Results come from currently loaded city pages and places opened or saved during the session. An ID alone cannot restore a venue card after restart until that place is loaded again. **My plans** uses upcoming calendar entries with coordinates near the selected city. There is no public location sharing.
+## Member library and filters
+
+Apply `202612150003_native_place_reactions.sql` and deploy the updated `explore-search` before enabling account sync. The member library syncs private likes, bookmarks and collection names. Offline edits stay on the device and retry on library refresh. Profile → Saved & liked places resolves missing cards on demand, up to six per page. Google Place Details lookups can incur usage charges. **Saved here** on Maps limits results to loaded or previously opened nearby places. **My plans** draws stop order for one day, without calculating navigation routes.
+
+Activity filters require matching venue information. Culture uses approved catalogue tags and explicit country names or aliases. These checks can omit relevant places when provider metadata is sparse. Price, hours and ratings come from the provider when available. Confirm Google field usage, costs and scope before release.
 
 ## Device smoke test
 

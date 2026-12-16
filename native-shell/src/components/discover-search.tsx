@@ -15,19 +15,28 @@ export function DiscoverSearch({ value, city, market, onSearch }: { value: strin
   const [focused, setFocused] = useState(false);
   useEffect(() => { setDraft(value); }, [value]);
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(draft.trim()), 300);
+    const timer = setTimeout(() => setDebounced(draft.trim()), 330);
     return () => clearTimeout(timer);
   }, [draft]);
   const ready = focused && debounced.length >= 2 && debounced === draft.trim();
   const query = useQuery({
-    queryKey: ['search-suggestions', city, market, debounced],
+    queryKey: ['search-suggestions', city, market, debounced.toLowerCase().replace(/\s+/g,' ')],
     enabled: ready,
     queryFn: ({ signal }) => edgeRequest<Suggestions>('search-suggestions', { body: { query: debounced, city, market, limit: 7 }, signal }),
     retry: false,
-    staleTime: 0,
-    gcTime: 0,
+    staleTime: 60000,
+    gcTime: 120000,
+    refetchOnWindowFocus: false,
   });
-  const suggestions = ready && (!market || query.data?.country === market.country) ? query.data?.suggestions ?? [] : [];
+  const raw = ready && (!market || query.data?.country === market.country) ? query.data?.suggestions ?? [] : [];
+  const seen = new Set<string>();
+  const suggestions = raw.filter(item => {
+    if (!item?.label || !item.value) return false;
+    const key = [item.label,item.subtitle].join('|').trim().toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   function submit(next: string) {
     setDraft(next);
     setFocused(false);
@@ -38,10 +47,10 @@ export function DiscoverSearch({ value, city, market, onSearch }: { value: strin
   return <View style={styles.root}>
     <View style={styles.inputRow}>
       <Search size={18} color={Colors.textSecondary} />
-      <TextInput value={draft} onChangeText={(next) => { setDraft(next); if (!next.trim()) onSearch(''); }}
+      <TextInput value={draft} onChangeText={(next) => { setDraft(next); if (!next.trim() && value) onSearch(''); }}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={() => submit(draft)}
         accessibilityLabel="Search places and activities" accessibilityHint="Type two or more letters for nearby place suggestions. Press Search for all results."
-        placeholder="A café, a trail, something fun…" placeholderTextColor={Colors.textMuted}
+        placeholder="Places, activities or neighbourhoods" placeholderTextColor={Colors.textMuted}
         maxLength={240} returnKeyType="search" autoCorrect={false} style={styles.input} />
       {draft ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => { setDraft(''); setDebounced(''); onSearch(''); }} style={styles.clear}><X size={18} color={Colors.textSecondary} /></Pressable> : null}
     </View>

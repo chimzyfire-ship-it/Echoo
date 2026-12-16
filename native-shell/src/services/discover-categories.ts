@@ -90,7 +90,7 @@ export const DISCOVER_CATEGORIES: DiscoverCategory[] = [
   },
   { key: "brunch", label: "Brunch", query: "brunch restaurants", headline: "Slow mornings, good brunch", subhead: "Breakfast tables & weekend brunch in", match: /\b(?:brunch|breakfast)/i },
   { key: "desserts", label: "Sweet treats", query: "dessert shops", headline: "A little something sweet", subhead: "Ice cream, pastries & dessert stops in", match: /\b(?:dessert|ice cream|gelato|bakery|pastr|patisserie|chocolat|donut|doughnut|sweet)/i },
-  { key: "hiking", label: "Hikes & trails", query: "hiking trails", headline: "Take the scenic route", subhead: "Trails & conservation areas around", match: /\b(?:hik|trail|conservation|nature reserve)/i },
+  { key: "hiking", label: "Hikes & trails", query: "hiking trails", headline: "Take the scenic route", subhead: "Trails & conservation areas around", match: /\b(?:hikes?|hiking|trails?|conservation|nature reserve)\b/i },
   { key: "parks", label: "Parks & gardens", query: "parks and botanical gardens", headline: "Room to breathe", subhead: "Green spaces & gardens around", match: /\b(?:parks?\b|garden|arboretum)/i },
   { key: "skating", label: "Skating", query: "ice skating rinks", headline: "Meet you at the rink", subhead: "Indoor & seasonal outdoor skating in", match: /\b(?:skat|ice rink|arena)/i },
   { key: "skiing", label: "Ski & snowboard", query: "ski resorts", headline: "Make a snow day of it", subhead: "Ski hills & snowboard destinations near", match: /\b(?:ski\b|skiing\b|snowboard)/i },
@@ -113,9 +113,98 @@ export function discoveryCategoryRequest(key: string, search = ''): { intent: Di
   return { intent: (category?.key ?? 'discover') as DiscoveryIntent, query: '' };
 }
 
+// Both catalogues remain searchable when travelling. Only the shortcut order
+// changes with the selected country.
+const localActivities: DiscoverCategory[] = [
+  { key: 'tea', label: 'Afternoon tea', query: 'afternoon tea rooms', match: /\b(tea rooms?|tearooms?|afternoon tea|high tea|tea house|tea shop)\b/i },
+  { key: 'pubs', label: 'Pub gardens', query: 'pubs with beer gardens', match: /\b(pub gardens?|beer gardens?|outdoor seating)\b/i },
+  { key: 'football', label: 'Football', query: 'football stadiums', match: /\b(football|soccer|fc)\b/i },
+  { key: 'walks', label: 'Country walks', query: 'country parks and walking paths', match: /\b(walks?|walking|country parks?|trails?|nature reserve|footpath|woods?)\b/i },
+  { key: 'theatre', label: 'Theatre', query: 'performing arts theatres', match: /\b(performing arts|theatres?|theaters?|playhouse)\b/i },
+  { key: 'hockey', label: 'Ice hockey', query: 'ice hockey arenas', match: /\b(hockey|ice rink)\b/i },
+  { key: 'poutine', label: 'Poutine', query: 'poutine restaurants', match: /\b(poutine|poutinerie|casse cro[uû]te)\b/i },
+  { key: 'patios', label: 'Patio dining', query: 'patio restaurants', match: /\b(patios?|terrasse|terrace|outdoor seating)\b/i },
+  { key: 'curling', label: 'Curling', query: 'curling clubs', match: /\bcurling\b/i },
+  { key: 'farmers', label: 'Farmers’ markets', query: 'farmers markets', match: /\b(farmers?[’']? markets?|farm shop|marché|farmstand)\b/i },
+];
+DISCOVER_CATEGORIES.push(...localActivities);
+
+export function cityActivities(country: 'CA' | 'GB') {
+  const keys = country === 'GB'
+    ? ['tea', 'theatre', 'pubs', 'walks', 'football', 'farmers']
+    : ['skating', 'poutine', 'hockey', 'patios', 'curling', 'water'];
+  return keys.map(key => DISCOVER_CATEGORIES.find(c => c.key === key)!);
+}
+
+const evidence: Record<string, RegExp> = {
+  food: /\b(restaurants?|food|dining|bistro|diner|eatery|caf[eé]|bakery|takeaway|pizza|sushi|steakhouse|burger|brunch|grill|meal|tacos?)\b/i,
+  cocktails: /\b(cocktails?|speakeasy|mixology|martini)\b/i,
+  music: /\b(live music|concerts?|music venue|jazz|live bands?|music hall|music festival|opera|symphony|orchestra)\b/i,
+  nightlife: /\b(nightlife|night ?clubs?|dance clubs?|bars?|pubs?|lounges?|disco|dj)\b/i,
+  comedy: /\b(comedy|stand up|improv)\b/i,
+  sports: /\b(sports?|stadiums?|arenas?|arcades?|football|hockey|soccer|tennis|cricket|badminton|pickleball|basketball|golf)\b/i,
+  art: /\b(art|arts|exhibitions?|exhibits?|museums?|galler(?:y|ies))\b/i,
+  'late-night': /\b(late night|open late|24 hours?|24h|after hours|midnight)\b/i,
+  cafes: /\b(caf[eé]s?|coffee|espresso|matcha|roasters?|tea house|boba)\b/i,
+  markets: /\b(pop ups?|markets?|bazaar|marché)\b/i,
+  tourism: /\b(tourist attraction|landmarks?|museums?|tourism|tours?|historic sites?|monuments?|castles?|observation deck|aquarium|zoo)\b/i,
+};
+
+function signals(card: DiscoveryCard) {
+  // Google descriptions in this feed are formatted addresses. A venue on
+  // Park Street or by a stadium does not qualify for parks or sports.
+  return [card.title, card.category, ...card.features,
+    card.source === 'echoo' && card.address !== card.description ? card.description : '']
+    .join(' ').replace(/[_-]+/g, ' ');
+}
+
 export function matchesDiscoveryCategory(card: DiscoveryCard, key: string): boolean {
-  const category = DISCOVER_CATEGORIES.find((item) => item.key === key);
-  if (!category?.match) return true;
-  const evidence = [card.title, card.category, card.description, ...card.features].join(' ').replace(/[_-]/g, ' ');
-  return category.match.test(evidence);
+  if (key === 'discover' || key === 'search') return true;
+  if (key === 'events') return card.type === 'event' || !!card.startsAt && Number.isFinite(Date.parse(card.startsAt));
+  if (key === 'parks' && /restaurant|bar\b|cafe|hotel|parking|garden center|garden centre/i.test(card.category)) return false;
+  if (key === 'nightlife' && /ice cream|juice bar|salad bar|snack bar|coffee bar/i.test(signals(card))) return false;
+  const pattern = DISCOVER_CATEGORIES.find(c => c.key === key)?.match ?? evidence[key];
+  return !!pattern?.test(signals(card));
+}
+
+type Lens = { slug: string; aliases: string[] };
+const normalize = (s: string) => ' ' + s.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+export function matchesCulture(card: DiscoveryCard, lens?: Lens | null) {
+  if (!lens) return true;
+  if (card.source === 'echoo' && card.features.includes('culture:' + lens.slug)) return true;
+  const text = normalize(signals(card));
+  return lens.aliases.some(alias => !/^(caribbean|desi)$/i.test(alias) && normalize(alias).length > 3 && text.includes(normalize(alias)));
+}
+
+export function filteredPlaces(cards: DiscoveryCard[], key: string, lens?: Lens | null) {
+  const seen = new Set<string>();
+  return cards.filter(card => {
+    const id = card.canonicalId || card.id;
+    if (seen.has(id) || !matchesDiscoveryCategory(card, key) || !matchesCulture(card, lens)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+// Preserve provider order among equal matches. Never merge same-name branches
+// without an identical street address.
+export function rankSearch(cards: DiscoveryCard[], term: string) {
+  const needle = normalize(term).trim();
+  if (!needle) return cards;
+  const tokens = needle.split(' ');
+  const seen = new Set<string>();
+  return cards.map(card => {
+    const title = normalize(card.title).trim();
+    const address = normalize(card.address ?? '').trim();
+    const identity = address && title ? [card.country,card.city,title,address].join('|') : card.id;
+    const fields = normalize([card.title,card.category,...card.features].join(' '));
+    const rank = title === needle ? 6 : title.startsWith(needle) ? 5 : title.includes(needle) ? 4 :
+      tokens.every(word => fields.includes(word)) ? 3 : address.includes(needle) ? 2 : 1;
+    return { card, rank, identity };
+  }).sort((a,b)=>b.rank-a.rank).filter(({identity})=>{
+    if (seen.has(identity)) return false;
+    seen.add(identity);
+    return true;
+  }).map(({card})=>card);
 }

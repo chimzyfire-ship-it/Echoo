@@ -6,9 +6,9 @@ import { dayKey } from '../calendar/model';
 import { photoCredit, useDiscoveryImage } from '../components/use-discovery-image';
 import { cachePlace } from '../services/place-cache';
 import { Colors, Fonts } from '../theme/tokens';
-import { directions, type MapItem } from './model';
+import { opening,priceBand,directions, type MapItem } from './model';
 import { pinKind } from './markers';
-import { SavePlace } from './saved';
+import { LikePlace, SavePlace } from './saved';
 
 export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: () => void; distance: boolean }) {
   const router = useRouter();
@@ -22,6 +22,8 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
     ? place?.country === 'GB' ? (meters / 1609.344).toFixed(1) + ' mi'
       : meters < 1000 ? Math.round(meters) + ' m' : (meters / 1000).toFixed(1) + ' km'
     : '';
+  const cost = place ? priceBand(place) : -1;
+  const facts = place ? [place.providerRating ? '★ '+place.providerRating.toFixed(1)+' Google' : '',cost===0?'Free':cost>0?(place.country==='GB'?'£':'$').repeat(cost):'',opening(place,Date.now())].filter(Boolean).join(' · ') : '';
   const label = plan ? new Date(plan.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) :
     [place?.placement?.sponsored ? 'Sponsored' : '', place?.category || 'Dropped pin', far].filter(Boolean).join(' · ');
 
@@ -51,8 +53,9 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
         </Pressable>
         {place ? <SavePlace place={place} /> : null}
       </View>
+      {facts ? <Text style={s.sub}>{facts}</Text>:null}
       {credit ? <Text style={s.credit}>{credit}</Text> : null}
-      <View style={s.row}>
+      <View style={[s.row,{flexWrap:'wrap'}]}>
         <Pressable style={[s.action, { backgroundColor: Colors.peach }]} accessibilityRole="button"
           onPress={() => void Linking.openURL(directions(item, Platform.OS === 'ios')).catch(() =>
             Alert.alert('Directions unavailable', 'Open your preferred maps app and search for ' + title + '.'))}>
@@ -63,6 +66,7 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
           <CalendarPlus size={16} color={Colors.ink} />
           <Text style={s.actionText}>{plan ? 'View plan' : 'Calendar'}</Text>
         </Pressable>
+        {place ? <LikePlace place={place} /> : null}
         {locate ? <Pressable accessibilityRole="button" accessibilityLabel={'Locate ' + title + ' on map'} style={[s.action, { flex: 0, width: 44 }]} onPress={locate}>
           <LocateFixed size={19} color={Colors.peach} />
         </Pressable> : null}

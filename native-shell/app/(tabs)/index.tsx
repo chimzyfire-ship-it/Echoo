@@ -1,15 +1,15 @@
 import {CalendarIcon,HomeCalendar} from '@/src/calendar/shared';
-import { CompanionEntry } from '@/src/components/companion-entry';
+import { ActivityStrip } from '@/src/components/activity-strip';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
-  ChevronRight,
+  ChevronRight, ChevronDown, Dice5, ArrowUpRight, Ticket, Film, Route, Map,
   MapPin,
 } from 'lucide-react-native';
 import type { ImageSourcePropType } from 'react-native';
-import { Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BrandMark } from '@/src/components/brand-mark';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,12 +22,13 @@ import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import { useSurprise } from '@/src/providers/surprise-provider';
 import { getDiscovery } from '@/src/services/api';
+import { matchesCulture } from '@/src/services/discover-categories';
 import { cachePlace } from '@/src/services/place-cache';
 import { surpriseScore, timeContext } from '@/src/services/surprise';
-import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
+import { Colors, Fonts } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
 
-type BrowseIntent = 'nightlife' | 'events' | 'food';
+
 
 const ENERGY_QUERIES: Record<EchooProfile['energy'], string> = {
   chill: 'cozy dinner cafes cinemas galleries',
@@ -70,14 +71,14 @@ function homeQuery(profile: EchooProfile | null, cultureLabel?: string) {
   return cultureLabel ? `${cultureLabel} culture ${context}` : context;
 }
 
-function pickRecommendation(feed: DiscoveryFeed | undefined, profile: EchooProfile | null) {
+function pickRecommendation(feed: DiscoveryFeed | undefined, profile: EchooProfile | null, lens: Parameters<typeof matchesCulture>[1]) {
   if (!feed) return null;
 
   const seen = new Set<string>();
   const recommended = new Set(feed.recommended.items.map((item) => item.canonicalId || item.id));
   const candidates = [...feed.recommended.items, ...feed.nearby.items, ...feed.all.items].filter((place) => {
     const key = place.canonicalId || place.id;
-    if (seen.has(key)) return false;
+    if (!matchesCulture(place, lens) || seen.has(key)) return false;
     seen.add(key);
     return true;
   });
@@ -95,7 +96,8 @@ function pickRecommendation(feed: DiscoveryFeed | undefined, profile: EchooProfi
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, profile } = useAuth();
+  const { width, fontScale } = useWindowDimensions();
+  const { profile } = useAuth();
   const { location } = useEchooLocation();
   const [locationOpen, setLocationOpen] = useState(false);
   const { active: culture } = useCulture();
@@ -111,7 +113,7 @@ export default function HomeScreen() {
   const recommendationQuery = homeQuery(profile, culture?.label);
 
   const discovery = useQuery({
-    staleTime: 0,
+    staleTime: 120000, retry: false,
     queryKey: [
       'home-recommendation',
       recommendationQuery,
@@ -133,11 +135,11 @@ export default function HomeScreen() {
       ),
   });
 
-  const recommendation = pickRecommendation(discovery.data, profile);
+  const recommendation = pickRecommendation(discovery.data, profile, culture);
   const displayName = profile?.displayName?.trim().split(/\s+/)[0] || '';
 
-  function openDiscover(intent: BrowseIntent) {
-    router.push({ pathname: '/(tabs)/discover', params: { intent } });
+  function openDiscover(intent: string) {
+    router.navigate({ pathname: '/(tabs)/discover', params: { intent, request: String(Date.now()) } });
   }
 
   function openRecommendation(place: DiscoveryCard) {
@@ -147,101 +149,54 @@ export default function HomeScreen() {
   }
 
   return (
-    <ImageBackground
-      source={require('@/assets/new-use1.jpg')}
-      resizeMode="cover"
-      style={styles.backgroundImage}
-      fadeDuration={0}
-    >
-      <LinearGradient
-        colors={[
-          'rgba(29, 30, 27, 0.55)',
-          'rgba(29, 30, 27, 0.82)',
-          'rgba(29, 30, 27, 0.97)',
-          '#1d1e1b',
-        ]}
-        locations={[0, 0.28, 0.62, 0.95]}
-        style={styles.gradientOverlay}
-      >
-        <ScrollView
-          contentInsetAdjustmentBehavior="never"
-          contentContainerStyle={[styles.content, { paddingTop: insets.top + 8 }]}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Top Brand & Greeting Area matching Inspi */}
-          <View style={styles.topSection}>
-            <View style={styles.brandRow}><BrandMark size="small" /><Pressable accessibilityRole="button" accessibilityLabel={`Change location, currently ${location.label}`} onPress={() => setLocationOpen(true)} style={({ pressed }) => [styles.homeLocation, { minHeight: 44, opacity: pressed ? 0.7 : 1 }]}><MapPin size={12} color={Colors.peach} /><Text style={styles.homeLocationText} numberOfLines={1}>{location.city}</Text></Pressable><CalendarIcon /></View>
-
-            <View style={styles.greetingWrap}>
-              <Text style={styles.greeting}>
-                {greetingForNow()}
-                {displayName ? `,\n${displayName}.` : '.'}
-              </Text>
-
-            </View>
+    <View style={styles.page}>
+      <LinearGradient colors={['#302823', '#151413', '#111110']} style={StyleSheet.absoluteFill} />
+      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <BrandMark size="small" />
+          <Pressable accessibilityRole="button" accessibilityLabel={'Change city, currently ' + location.label}
+            onPress={() => setLocationOpen(true)} style={styles.city}>
+            <MapPin size={15} color={Colors.peach} />
+            <Text numberOfLines={1} style={styles.cityText}>{location.city}</Text>
+            <ChevronDown size={15} color={Colors.peach} />
+          </Pressable>
+          <CalendarIcon />
+        </View>
+        <View style={{ gap: 4 }}>
+          <Text style={styles.eyebrow}>{greetingForNow()}{displayName ? ', ' + displayName : ''}</Text>
+          <Text accessibilityRole="header" style={styles.title}>What’s the mood?</Text>
+        </View>
+        <View style={{ gap: 10 }}>
+          <MoodAction label="Surprise me" imageSource={require('@/assets/moods/surprise.jpg')} accent onPress={surprise.start} />
+          <View style={{ flexDirection: width < 350 || fontScale > 1.25 ? 'column' : 'row', gap: 9 }}>
+            <MoodAction label="Go out" imageSource={require('@/assets/moods/go-out.jpg')} onPress={() => openDiscover('nightlife')} />
+            <MoodAction label="Eat" imageSource={require('@/assets/moods/eat.jpg')} onPress={() => openDiscover('food')} />
+            <MoodAction label="See a show" imageSource={require('@/assets/moods/watch.jpg')} onPress={() => openDiscover('events')} />
           </View>
-
-          <HomeCalendar />
-
-          {/* 4 Mood Action Buttons matching Inspi */}
-          <View style={styles.moods}>
-            <MoodAction
-              label="Go out"
-              imageSource={require('@/assets/moods/go-out.jpg')}
-              onPress={() => openDiscover('nightlife')}
-            />
-            <MoodAction
-              label="See a show"
-              imageSource={require('@/assets/moods/watch.jpg')}
-              onPress={() => openDiscover('events')}
-            />
-            <MoodAction
-              label="Eat"
-              imageSource={require('@/assets/moods/eat.jpg')}
-              onPress={() => openDiscover('food')}
-            />
-            <MoodAction
-              label="Surprise me"
-              imageSource={require('@/assets/moods/surprise.jpg')}
-              accent
-              onPress={surprise.start}
-            />
-          </View>
-
-          {/* Quick Hub Row for Tickets & Cinema */}
-          <View style={styles.quickAccessRow}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void triggerHaptic.light();
-                router.push('/tickets');
-              }}
-              style={({ pressed }) => [styles.quickAccessCard, pressed && styles.pressed]}
-            >
-              <Text style={styles.quickAccessCardText}>Tickets & Passes</Text>
+        </View>
+        <View style={styles.hub}>
+          {([
+            ['Tickets', Ticket, '/tickets'], ['Cinema', Film, '/cinema'],
+            ['Plan', Route, '/planner'], ['Map', Map, '/(tabs)/maps'],
+          ] as const).map(([label, Icon, url]) => (
+            <Pressable key={label} accessibilityRole="button" onPress={() => { void triggerHaptic.selection(); router.navigate(url); }}
+              style={({pressed}) => [styles.shortcut, pressed && styles.pressed]}>
+              <Icon size={21} color={Colors.peach} strokeWidth={1.8} />
+              <Text style={styles.link}>{label}</Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void triggerHaptic.light();
-                router.push('/cinema');
-              }}
-              style={({ pressed }) => [styles.quickAccessCard, pressed && styles.pressed]}
-            >
-              <Text style={styles.quickAccessCardText}>Cinema Room</Text>
-            </Pressable>
-          </View>
-
-          <CompanionEntry />
-
-          {/* Featured Place Section matching Inspi */}
-          <View style={styles.recommendationSection}>
-            <View style={styles.sectionHead}>
-              <Text style={styles.sectionTitle}>
-                {timeContext().label === 'tonight' ? 'Tonight, made personal.' : 'One place to start.'}
-              </Text>
-            </View>
-
+          ))}
+        </View>
+        <HomeCalendar />
+        <View style={{ gap: 12 }}>
+          <Text style={styles.sectionTitle}>Around {location.city}</Text>
+          <ActivityStrip home country={location.market?.country ?? 'CA'} onSelect={openDiscover} />
+        </View>
+        <View style={{ gap: 14 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="See all recommendations" style={styles.header} onPress={() => openDiscover('discover')}>
+            <Text style={styles.sectionTitle}>A pick for {timeContext().label}</Text>
+            <ArrowUpRight size={20} color={Colors.peach} />
+          </Pressable>
             {discovery.isLoading ? (
               <View style={styles.loadingCard}>
                 <Text style={styles.loadingTitle}>Finding a good move nearby.</Text>
@@ -279,8 +234,7 @@ export default function HomeScreen() {
           </View>
         </ScrollView>
         <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
-      </LinearGradient>
-    </ImageBackground>
+    </View>
   );
 }
 
@@ -310,137 +264,45 @@ function MoodAction({
       ]}
     >
       <Image source={imageSource} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" fadeDuration={0} />
-      <LinearGradient colors={['rgba(15,14,12,0.04)', 'rgba(15,14,12,0.9)']} locations={[0.12, 1]} style={StyleSheet.absoluteFill} />
-      <View style={styles.moodCopy}>
-        <Text style={[styles.moodLabel, accent && styles.moodLabelAccent]}>{label}</Text>
-      </View>
+      <LinearGradient colors={accent ? ['#19120DDB', '#19120D30'] : ['#18151205', '#120D09EE']}
+        start={{ x: 0, y: 0 }} end={accent ? { x: 1, y: 0.4 } : { x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+      {accent ? (
+        <View style={styles.hero}>
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={styles.heroLabel}>{label}</Text>
+            <Text style={styles.subtitle}>Roll for a place to try</Text>
+          </View>
+          <View style={styles.dice}><Dice5 size={28} color={Colors.inkDark} /></View>
+        </View>
+      ) : <Text style={styles.moodLabel}>{label}</Text>}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  backgroundImage: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  gradientOverlay: {
-    flex: 1,
-  },
-  content: {
-    padding: 22,
-    paddingTop: 16,
-    paddingBottom: 48,
-    gap: 22,
-  },
-  topSection: {
-    gap: 22,
-    marginTop: 0,
-  },
-  greetingWrap: {
-    gap: 8,
-  },
-  greeting: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 31,
-    fontWeight: '600',
-    letterSpacing: -0.8,
-    lineHeight: 37,
-  },
-  brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 20 },
-  homeLocation: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 },
-  homeLocationText: { fontFamily: Fonts.uiMedium, color: Colors.peachLight, fontSize: 12, flexShrink: 1 },
-  moods: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  moodAction: { width: '47%', flexGrow: 1, minHeight: 140, overflow: 'hidden', borderRadius: 22, borderCurve: 'continuous', justifyContent: 'flex-end', backgroundColor: '#34302b' },
-  moodActionAccent: { borderWidth: 1, borderColor: '#c5a77d' },
-  moodActionPressed: { opacity: 0.82, transform: [{ scale: 0.985 }] },
-  moodCopy: { padding: 16 },
-  moodLabel: { fontFamily: Fonts.display, color: Colors.ink, fontSize: 23, lineHeight: 27, letterSpacing: -0.5 },
-  moodLabelAccent: { color: Colors.peachLight },
-  recommendationSection: {
-    gap: 14,
-  },
-  sectionHead: {
-    gap: 4,
-  },
-  sectionEyebrow: {
-    color: 'rgba(248, 245, 239, 0.55)',
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-  },
-  sectionTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 25,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    lineHeight: 30,
-  },
-  loadingCard: {
-    minHeight: 158,
-    justifyContent: 'center',
-    gap: 7,
-    borderRadius: 22,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: 'rgba(24, 22, 21, 0.85)',
-    padding: Spacing.lg,
-  },
-  loadingTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 18,
-    letterSpacing: -0.3,
-  },
-  loadingBody: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  browseButton: {
-    minHeight: 40,
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderRadius: 999,
-    backgroundColor: Colors.cardAccent,
-    marginTop: 8,
-    paddingHorizontal: 16,
-  },
-  browseButtonText: {
-    color: Colors.inkDark,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  quickAccessRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: -4,
-  },
-  quickAccessCard: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 46,
-    borderRadius: 16,
-    backgroundColor: 'rgba(248, 245, 239, 0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.09)',
-    paddingHorizontal: 14,
-  },
-  quickAccessCardText: {
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    color: Colors.ink,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
+  page: { flex: 1, backgroundColor: '#141311' },
+  content: { gap: 19, paddingHorizontal: 20, paddingBottom: 36, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  city: { flexDirection: 'row', gap: 6, flexShrink: 1, alignItems: 'center', minHeight: 44, paddingHorizontal: 14, borderRadius: 24, backgroundColor: Colors.glassPill },
+  cityText: { flexShrink: 1, fontSize: 15, fontFamily: Fonts.uiSemiBold, color: Colors.ink },
+  eyebrow: { fontFamily: Fonts.uiMedium, fontSize: 16, color: Colors.peach },
+  title: { fontFamily: Fonts.display, color: Colors.ink, fontSize: 34, letterSpacing: -1 },
+  moodAction: { flexGrow: 1, flexBasis: 0, minHeight: 114, padding: 11, borderRadius: 19, borderCurve: 'continuous', justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#332C25' },
+  moodActionAccent: { flexBasis: 'auto', minHeight: 146, padding: 20, borderRadius: 26 },
+  moodActionPressed: { opacity: 0.82, transform: [{ scale: 0.982 }] },
+  hero: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  dice: { backgroundColor: Colors.peach, width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '10deg' }] },
+  heroLabel: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 29, letterSpacing: -0.8 },
+  subtitle: { fontFamily: Fonts.uiMedium, color: Colors.ink, fontSize: 15 },
+  moodLabel: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 17, letterSpacing: -0.3 },
+  hub: { flexDirection: 'row', gap: 6 },
+  shortcut: { flex: 1, minHeight: 56, gap: 7, alignItems: 'center', justifyContent: 'center' },
+  link: { color: Colors.ink, fontFamily: Fonts.uiMedium, fontSize: 14 },
+  sectionTitle: { fontFamily: Fonts.display, fontSize: 24, color: Colors.ink, flexShrink: 1, letterSpacing: -0.5 },
+  pressed: { opacity: 0.6 },
+  loadingCard: { backgroundColor: Colors.glassPill, padding: 18, gap: 10, borderRadius: 20 },
+  loadingTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 17, color: Colors.ink },
+  loadingBody: { fontFamily: Fonts.ui, fontSize: 15, color: Colors.textSecondary },
+  browseButton: { backgroundColor: Colors.peach, flexDirection: 'row', alignItems: 'center', borderRadius: 23, minHeight: 46, justifyContent: 'center' },
+  browseButtonText: { fontFamily: Fonts.uiSemiBold, fontSize: 15, color: Colors.inkDark },
 });

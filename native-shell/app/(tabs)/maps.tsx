@@ -2,18 +2,22 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import {
-  Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
+  SlidersHorizontal, Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
   LocateFixed, Map as MapIcon, MapPin, Martini, Moon, Music2, Search, Sun, Trees, Utensils, X,
 } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, FlatList, Keyboard, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
-import MapView, { Marker, PROVIDER_GOOGLE, type LatLng, type Region } from 'react-native-maps';
+import MapView, { Polyline, Marker, PROVIDER_GOOGLE, type LatLng, type Region } from 'react-native-maps';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FilterSheet } from '@/src/maps/filter-sheet';
+import { SwipeCard } from '@/src/maps/swipe-card';
+import { passesFilters, type Filters } from '@/src/maps/model';
+import { dayKey } from '@/src/calendar/model';
 import { readEntries } from '@/src/calendar/storage';
 import { LocationPicker } from '@/src/components/location-picker';
 import { mapStyle, VenueMarker } from '@/src/maps/markers';
@@ -28,7 +32,7 @@ import type { DiscoveryCard, EchooLocation, SearchArea } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
-import { DISCOVER_CATEGORIES, matchesDiscoveryCategory } from '@/src/services/discover-categories';
+import { DISCOVER_CATEGORIES, filteredPlaces } from '@/src/services/discover-categories';
 import { discoveryQuery } from '@/src/services/discovery-query';
 import { getCachedPlace } from '@/src/services/place-cache';
 import { Colors, Fonts } from '@/src/theme/tokens';
@@ -106,8 +110,18 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     ...discoveryQuery(browsing ? layer : 'discover', browsing ? term : '', location, culture, area),
     enabled: active && browsing && !target, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
-  const items = useMemo(() => {
-    if (plans) return planStops(agenda.data ?? [], home, Date.now());
+  const [filters, setFilters] = useState<Filters>({});
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [day,setDay] = useState('');
+  const [now,tick] = useState(Date.now);
+  useEffect(()=>{
+    if(!active) return;
+    tick(Date.now());
+    const timer = setInterval(()=>tick(Date.now()),60000);
+    return ()=>clearInterval(timer);
+  },[active]);
+  const allItems = useMemo(() => {
+    if (plans) return planStops(agenda.data ?? [], home, now);
     const cards = (feed.data?.pages ?? []).flatMap(page =>
       [...page.all.items, ...page.nearby.items, ...page.recommended.items]);
     if (bookmarks) {
@@ -117,9 +131,14 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
       return uniquePlaces([...cards, ...known]).filter(item =>
         ids.has(item.id) && item.place?.country === country && inside(item, local));
     }
-    const filtered = term ? cards : cards.filter(card => matchesDiscoveryCategory(card, layer));
+    const filtered = filteredPlaces(cards, term ? 'search' : layer, culture);
     return uniquePlaces(target?.place ? [target.place, ...filtered] : filtered, area);
-  }, [agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, target, term]);
+  }, [now, culture, agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, target, term]);
+  const days = plans ? [...new Set(allItems.map(i=>dayKey(i.plan!.start)))] : [];
+  const currentDay = days.includes(day) ? day : days[0];
+  const origin = area ? {latitude:(area.north+area.south)/2,longitude:(area.east+area.west)/2} : home;
+  const items = plans ? allItems.filter(i=>dayKey(i.plan!.start)===currentDay)
+    : allItems.filter(i=>passesFilters(i,filters,origin,now));
   const pins = useMemo(() => plotItems(items, google), [items]);
   const groups = useMemo(() => clusters(pins, region, size.width, size.height), [pins, region, size]);
   const current = bounds(region);
@@ -136,7 +155,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const caption = layer === 'discover' ? 'Places' : DISCOVER_CATEGORIES.find(c => c.key === layer)?.label;
   const heading = group ? 'At this spot' : plans ? 'Upcoming stops' : bookmarks ? 'Saved here' : term || caption;
   const count = expanded ? rows.length : visible.length;
-  const title = (heading || 'Places') + ' · ' + count + (expanded ? ' results' : ' on map') +
+  const title = (plans && pins.length>1 ? 'Stop order' : heading || 'Places') + ' · ' + count + (expanded ? ' results' : ' on map') +
     (!expanded && partial ? ' · ' + items.length + ' in list' : '');
 
   function animate(destination: Region) {
@@ -153,6 +172,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     Keyboard.dismiss();
     clearSelection();
     setLayer(key);
+    setFilters({});
     setDraft(query);
     setTerm(query);
     if (key === 'plans' || key === 'saved') {
@@ -212,6 +232,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const message = result.isLoading ? 'Finding places…' : error
     ? area ? 'Area search unavailable. Return to city results or retry.' : 'Could not load results. Try again.'
     : providerDown && !items.length ? 'Live search is temporarily unavailable.'
+    : allItems.length && !items.length ? 'No matches. Adjust your filters or load more from the list.'
     : bookmarks ? 'Save a place to find it here when it’s loaded in this city.'
     : plans ? 'Add a nearby place to your calendar to see it here.'
     : 'No matches here. Try a different category or area.';
@@ -253,6 +274,9 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
         {draft || term ? <Pressable style={s.button} accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => changeLayer('discover')}>
           <X size={18} color={Colors.ink} />
         </Pressable> : null}
+        {!plans ? <Pressable accessibilityLabel="Filter map results" accessibilityRole="button" style={s.button} onPress={()=>setFilterOpen(true)}>
+          <SlidersHorizontal size={20} color={Object.values(filters).some(v=>v!=null)?Colors.gold:Colors.ink}/>
+        </Pressable> : null}
         {result.isFetching ? <ActivityIndicator color={Colors.peach} /> : null}
       </View>
       <View>
@@ -267,6 +291,13 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
           })}
         </ScrollView>
       </View>
+      {plans && days.length ? <View><ScrollView horizontal contentContainerStyle={s.layers}>
+        {days.map(d=><Pressable key={d} accessibilityRole="button" style={[s.chip,d===currentDay && s.active]} onPress={()=>{
+          setDay(d);clearSelection();const fit=fitRegion(allItems.filter(i=>dayKey(i.plan!.start)===d)); if(fit)animate(fit);
+        }}><Text style={[s.text,d===currentDay && {color:Colors.inkDark}]}>{new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</Text></Pressable>)}
+      </ScrollView></View>:null}
+      {filterOpen ? <FilterSheet value={filters} change={f=>{setFilters(f);setGroup(undefined);setPin(undefined)}} close={()=>setFilterOpen(false)}
+        uk={country==='GB'} count={items.length} origin={area?'area centre':location.mode==='gps'?'your location':'city centre'}/> : null}
       <ResultsSheet expanded={expanded} fixed={!hasMap} setExpanded={showList} title={title}
         map={hasMap ? (
           <View style={{ flex: 1 }} onLayout={e => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
@@ -278,7 +309,10 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
               onPress={() => setPin(undefined)} onRegionChangeComplete={setRegion}>
               {location.mode === 'gps' && hasPoint(location) ?
                 <Marker coordinate={{ latitude: location.latitude, longitude: location.longitude }} title="Your last location" pinColor="#478DEF" /> : null}
-              {groups.map(cluster => <VenueMarker key={cluster.items[0].id} group={cluster}
+              {plans && pins.length>1 ? <Polyline coordinates={pins.map(({latitude,longitude})=>({latitude,longitude}))}
+                strokeColor={Colors.gold} strokeWidth={3} lineDashPattern={[6,6]}/> : null}
+              {groups.map(cluster => <VenueMarker saved={cluster.items.some(i=>saved.data?.includes(i.id))}
+                number={plans?pins.indexOf(cluster.items[0])+1:undefined} key={cluster.items[0].id} group={cluster}
                 selected={cluster.items.some(i => i.id === choice?.id)} onPress={() => selectCluster(cluster)} />)}
               {pin ? <Marker coordinate={{ latitude: pin.latitude, longitude: pin.longitude }} title={pin.title} pinColor="#F77F6A" /> : null}
             </MapView>
@@ -305,7 +339,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
             </View>
           </View>
         ) : null}
-        preview={choice ? <PlaceRow item={choice} distance={distance} /> : empty}>
+        preview={choice ? <SwipeCard item={choice} items={pins} select={i=>choose(i,true)} distance={distance} /> : empty}>
         <FlatList data={rows} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
           key={[layer, term, group?.[0], area?.north, area?.west].join('-')} initialNumToRender={4} windowSize={5}
           ListHeaderComponent={<>

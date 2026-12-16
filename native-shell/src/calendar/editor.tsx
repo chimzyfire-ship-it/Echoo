@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Linking,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -42,12 +43,13 @@ function Picker({ entry, update }: { entry: Entry; update: (changes: Partial<Ent
   const [mode, set] = useState<'date' | 'time'>();
   return (
     <>
-      <View style={s.row}>
+      <View style={s.wrap}>
         {(['date', 'time'] as const).map((m) => (
           <Pressable
             accessibilityRole="button"
             key={m}
-            onPress={() => set(mode === m ? undefined : m)}
+            accessibilityState={{ expanded: mode === m }}
+            onPress={() => { Keyboard.dismiss(); set(mode === m ? undefined : m); }}
             style={[s.chip, s.row, { flexGrow: 1 }, mode === m && { backgroundColor: C.goldSubtle }]}
           >
             {m === 'date' ? <CalendarDays size={16} color={C.gold} /> : <Clock3 size={16} color={C.gold} />}
@@ -103,12 +105,17 @@ export function EntryEditor({
   const [busy, setBusy] = useState(false),
     client = useQueryClient(),
     insets = useSafeAreaInsets();
+  const saving = useRef(false);
+  const locationField = useRef<React.ElementRef<typeof TextInput>>(null);
+  const [extras, setExtras] = useState(Boolean(initial.notes));
   const update = (patch: Partial<Entry>) => set((e) => ({ ...e, ...patch }));
   const fixed = entry.id.startsWith('pass-');
   const points = destinations([entry]);
   const valid = !!entry.title.trim() && !!owner && !busy && !busyLoading;
   async function save(remove = false) {
-    if (busy || !owner || (!remove && !valid)) return;
+    if (saving.current || busy || !owner || (!remove && !valid)) return;
+    saving.current = true;
+    Keyboard.dismiss();
     setBusy(true);
     try {
       if (!remove && entry.reminder != null) {
@@ -145,33 +152,20 @@ export function EntryEditor({
         'Check your connection and try again. Your edits are still here.',
       );
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
   return (
     <>
-      <View style={[s.row, { paddingHorizontal: 16, marginBottom: 10 }]}>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={cancel} style={s.chip}>
-          <Text style={s.body}>Cancel</Text>
-        </Pressable>
-        <Text style={[s.title, { flex: 1, textAlign: 'center' }]}>{existing ? 'My plan' : 'Add a plan'}</Text>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!valid}
-          onPress={() => void save()}
-          style={[s.chip, s.active, !valid && { opacity: 0.45 }]}
-        >
-          {busy ? (
-            <ActivityIndicator color={C.inkDark} />
-          ) : (
-            <Text style={[s.action, s.dark]}>{existing ? 'Save' : 'Add'}</Text>
-          )}
-        </Pressable>
+      <View style={{ paddingHorizontal: 20, paddingBottom: 12 }}>
+        <Text accessibilityRole="header" style={[s.title, { fontSize: 25 }]}>{existing ? 'Edit plan' : 'Add a plan'}</Text>
       </View>
       <ScrollView
+        style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ gap: 14, padding: 16, paddingBottom: 24, paddingTop: 0 }}
       >
         <View style={s.panel}>
           {['Personal', 'Booking', 'Birthday', 'Link Up'].includes(entry.kind) ? (
@@ -192,6 +186,8 @@ export function EntryEditor({
           <TextInput
             editable={!fixed}
             maxLength={300}
+            returnKeyType="next"
+            onSubmitEditing={() => locationField.current?.focus()}
             accessibilityLabel="Title"
             placeholder="What are you planning?"
             placeholderTextColor={C.textMuted}
@@ -202,6 +198,8 @@ export function EntryEditor({
           <TextInput
             editable={!fixed}
             maxLength={1000}
+            ref={locationField}
+            returnKeyType="done"
             accessibilityLabel="Location"
             placeholder="Venue or address"
             placeholderTextColor={C.textMuted}
@@ -209,7 +207,10 @@ export function EntryEditor({
             value={entry.location}
             onChangeText={(location) => update({ location, stops: undefined })}
           />
-          <TextInput
+          {!extras ? <Pressable accessibilityRole="button" onPress={() => setExtras(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={s.action}>+ Add a private note</Text>
+          </Pressable> : <TextInput
+            autoFocus={!initial.notes}
             multiline
             maxLength={2000}
             accessibilityLabel="Private notes"
@@ -218,7 +219,7 @@ export function EntryEditor({
             style={s.input}
             value={entry.notes || ''}
             onChangeText={(notes) => update({ notes })}
-          />
+          />}
           {entry.kind === 'Link Up' && (
             <Text style={s.body}>Private reminder only. Confirm arrangements in chat.</Text>
           )}
@@ -251,7 +252,7 @@ export function EntryEditor({
                   style={[s.chip, entry.minutes === n && s.active]}
                   onPress={() => update({ minutes: n })}
                 >
-                  <Text style={[s.action, entry.minutes === n && s.dark]}>{n}m</Text>
+                  <Text style={[s.action, entry.minutes === n && s.dark]}>{n % 60 ? n + ' min' : n / 60 + ' hr'}</Text>
                 </Pressable>
               ))}
             </View>
@@ -328,6 +329,18 @@ export function EntryEditor({
           </Pressable>
         )}
       </ScrollView>
+      <View style={[s.row, { flexShrink: 0, paddingHorizontal: 16, paddingTop: 12,
+        paddingBottom: Math.max(16, insets.bottom), backgroundColor: '#191816', borderTopWidth: 1, borderColor: C.border }]}>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={cancel} style={[s.chip, { minHeight: 50, flex: 1 }]}>
+          <Text style={{ color: C.ink, fontSize: 16 }}>Cancel</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityState={{ disabled: !valid, busy }}
+          accessibilityLabel={existing ? 'Save changes' : 'Add to calendar'} disabled={!valid}
+          onPress={() => void save()} style={({ pressed }) => [s.button, { minHeight: 50, flex: 1.65, opacity: !valid ? 0.48 : pressed ? 0.75 : 1 }]}>
+          {busy ? <ActivityIndicator color={C.inkDark} /> :
+            <Text style={[s.action, s.dark, { fontSize: 16, textAlign: 'center' }]}>{existing ? 'Save changes' : 'Add to calendar'}</Text>}
+        </Pressable>
+      </View>
     </>
   );
 }

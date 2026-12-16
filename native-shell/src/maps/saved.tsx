@@ -1,56 +1,75 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark } from 'lucide-react-native';
+import { Bookmark, Heart } from 'lucide-react-native';
 import { Alert, Pressable } from 'react-native';
 import type { DiscoveryCard } from '../models';
 import { useAuth } from '../providers/auth-provider';
 import { cachePlace } from '../services/place-cache';
+import { applyEdit, reconcile, readLibrary, type Library, type Reaction } from '../services/place-reactions';
 import { Colors } from '../theme/tokens';
 import { triggerHaptic } from '../utils/haptics';
 
-// Persist only stable references per member. Photos, addresses, coordinates
-// and the member's search history stay out of the bookmark store.
-let writes = Promise.resolve();
-
-export function useSavedPlaces() {
+const pending = new Map<string, number>();
+export function useLibrary() {
   const { user } = useAuth();
+  const owner = user?.id ?? '';
   const client = useQueryClient();
-  const storage = 'echoo:saved:v1:' + user?.id;
-  const queryKey = ['map-saves', user?.id];
-  const saved = useQuery({
-    queryKey, enabled: !!user, staleTime: Infinity, retry: false,
-    queryFn: async () => {
-      const value: unknown = JSON.parse(await AsyncStorage.getItem(storage) ?? '[]');
-      if (!Array.isArray(value) || value.some(id => typeof id !== 'string')) throw Error('Invalid saved places');
-      return value as string[];
+  const queryKey = ['place-library', owner];
+  const result = useQuery({
+    queryKey, enabled: !!owner, staleTime: 120000, retry: false, networkMode: 'always',
+    queryFn: async ({ signal }) => {
+      const local = await readLibrary(owner);
+      if (!signal.aborted && !client.getQueryData(queryKey)) client.setQueryData(queryKey, local);
+      return reconcile(owner);
     },
   });
-  function toggle(place: DiscoveryCard) {
-    if (!user || !saved.data) return;
-    const id = place.canonicalId || place.id;
-    const previous = client.getQueryData<string[]>(queryKey) ?? [];
-    const ids = previous.includes(id) ? previous.filter(key => key !== id) : [id, ...previous];
-    cachePlace(place);
-    void triggerHaptic.light();
-    client.setQueryData(queryKey, ids);
-    writes = writes.then(() => AsyncStorage.setItem(storage, JSON.stringify(ids))).catch(() => {
-      // Reconcile with storage after pending writes finish, including rapid taps.
-      void writes.then(() => client.invalidateQueries({ queryKey }));
-      Alert.alert('Could not update saved places', 'Please try again.');
+  function edit(row: Reaction, remove: boolean) {
+    if (!owner) return;
+    void client.cancelQueries({ queryKey });
+    const library = client.getQueryData<Library>(queryKey);
+    if (!library) return;
+    const update = { ...row, remove };
+    client.setQueryData(queryKey, applyEdit(library, update));
+    void triggerHaptic.selection();
+    const next = (pending.get(owner) || 0) + 1;
+    pending.set(owner, next);
+    void reconcile(owner, update).then(data => {
+      if (pending.get(owner) === next) client.setQueryData(queryKey, data);
+    }).catch(() => {
+      if (pending.get(owner) === next) void client.invalidateQueries({queryKey});
+      Alert.alert('Could not save on this device', 'Please try again.');
     });
   }
-  return { ...saved, toggle };
+  return { ...result, edit };
 }
 
-export function SavePlace({ place }: { place: DiscoveryCard }) {
-  const saved = useSavedPlaces();
-  const active = saved.data?.includes(place.canonicalId || place.id) ?? false;
+export function useSavedPlaces() {
+  const library = useLibrary();
+  return { ...library, data: library.data?.rows.filter(r => r.kind === 'saved').map(r => r.place_id) };
+}
+
+function ReactionButton({ place, kind }: { place: DiscoveryCard; kind: Reaction['kind'] }) {
+  const library = useLibrary();
+  const place_id = place.canonicalId || place.id;
+  const active = library.data?.rows.some(r => r.kind === kind && r.place_id === place_id) ?? false;
+  const heart = kind === 'liked';
+  const Icon = heart ? Heart : Bookmark;
+  const color = heart && active ? '#FF918B' : Colors.ink;
+  const label = heart ? active ? 'Unlike' : 'Like' : active ? 'Unsave' : 'Save';
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
-      accessibilityLabel={saved.isError ? 'Retry loading bookmarks' : active ? 'Remove from saved places' : 'Save place on this device'}
-      disabled={saved.isPending} onPress={() => saved.isError ? void saved.refetch() : saved.toggle(place)}
-      style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: Colors.peachSubtle }}>
-      <Bookmark size={19} color={Colors.peach} fill={active ? Colors.peach : 'transparent'} />
+      accessibilityLabel={library.isError ? 'Retry loading places' : label + ' ' + place.title}
+      disabled={!library.data && !library.isError}
+      onPress={() => {
+        if (library.isError) return void library.refetch();
+        cachePlace(place);
+        library.edit({ place_id, kind, collection: '' }, active);
+      }}
+      style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
+        transform: [{ scale: pressed ? 0.87 : 1 }], borderRadius: 22, backgroundColor: '#201B19D9' })}>
+      <Icon size={19} color={color} fill={active ? color : 'transparent'} />
     </Pressable>
   );
 }
+
+export const SavePlace = ({ place }: { place: DiscoveryCard }) => <ReactionButton place={place} kind="saved" />;
+export const LikePlace = ({ place }: { place: DiscoveryCard }) => <ReactionButton place={place} kind="liked" />;

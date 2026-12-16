@@ -36,6 +36,12 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  providerRating?: number;
+  priceLevel?: string;
+  openNow?: boolean;
+  closesAt?: string;
+  checkedAt?: number;
+  utcOffset?: number;
   region?: string;
   country?: 'CA' | 'GB';
   id: string;

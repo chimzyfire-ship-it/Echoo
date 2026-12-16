@@ -1,25 +1,25 @@
 import {AddToCalendar} from '@/src/calendar/shared';
 import {cityEntry} from '@/src/calendar/model';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import {
-  ChevronRight,
+  Globe2,
   ChevronDown,
   Check,
-  Film,
+
   Map as MapIcon,
   MapPin,
   Play,
   SlidersHorizontal,
-  Sparkles,
+
   Star,
-  Ticket as TicketIcon,
+
   X,
 } from 'lucide-react-native';
 import {
-  Image,
+  FlatList, Modal, Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -33,17 +33,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppleScrollRail } from '@/src/components/apple-scroll-rail';
 import { DiscoverSearch } from '@/src/components/discover-search';
-import { CultureFab } from '@/src/components/culture-fab';
+import { ActivityStrip } from '@/src/components/activity-strip';
 import { CulturePicker } from '@/src/components/culture-picker';
 import { LocationPicker } from '@/src/components/location-picker';
 import { EditorialPlaceCard } from '@/src/components/editorial-place-card';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
-import type { DiscoveryCard, DiscoveryIntent, MovieItem } from '@/src/models';
+import type { DiscoveryCard, MovieItem } from '@/src/models';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import { getMoviesFeed, getTicketsForSale } from '@/src/services/api';
-import { DISCOVER_CATEGORIES as CATEGORIES, matchesDiscoveryCategory } from '@/src/services/discover-categories';
+import { DISCOVER_CATEGORIES as CATEGORIES, filteredPlaces, rankSearch } from '@/src/services/discover-categories';
 import { discoveryQuery } from '@/src/services/discovery-query';
 import { cachePlace } from '@/src/services/place-cache';
 import { unsupportedLocationMessage } from '@/src/services/location';
@@ -77,43 +77,40 @@ function formatEventSchedule(startsAt: string | null, fallback: string) {
 
 export default function DiscoverScreen() {
   const router = useRouter();
-  const { intent: requestedIntent } = useLocalSearchParams<{ intent?: string | string[] }>();
+  const { intent: requestedIntent, request } = useLocalSearchParams<{ request?: string; intent?: string | string[] }>();
   const { location } = useEchooLocation();
-  const { active: culture } = useCulture();
+  const { active: culture, clear } = useCulture();
   const [search, setSearch] = useState('');
-  const [intent, setIntent] = useState('discover');
+  const incoming = Array.isArray(requestedIntent) ? requestedIntent[0] : requestedIntent;
+  const initial = CATEGORIES.find(c => c.key === incoming)?.key;
+  const [intent, setIntent] = useState(initial ?? 'discover');
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [cultureOpen, setCultureOpen] = useState(false);
-  const [deferredSearch, setDeferredSearch] = useState('');
-  useEffect(() => {
-    const timer=setTimeout(() => setDeferredSearch(search.trim()), search.trim() ? 300 : 0);
-    return () => clearTimeout(timer);
-  }, [search]);
-  const incomingIntent = Array.isArray(requestedIntent) ? requestedIntent[0] : requestedIntent;
-
-  useEffect(() => {
-    if (!CATEGORIES.some((category) => category.key === incomingIntent)) return;
+  const list = useRef<FlatList<DiscoveryCard>>(null);
+  const deferredSearch = search.trim().replace(/\s+/g,' ');
+  const overview = !culture && !deferredSearch && intent === 'discover';
+  const showEvents = overview || (!culture && !search && intent === 'events');
+  function select(key: string) {
+    list.current?.scrollToOffset({offset: 0, animated: false});
     setSearch('');
-    setDeferredSearch('');
-    if (incomingIntent === 'tickets') {
-      router.push('/tickets');
-    } else if (incomingIntent === 'cinema') {
-      router.push('/cinema');
-    } else {
-      setIntent(incomingIntent as DiscoveryIntent);
-    }
-  }, [incomingIntent, router]);
+    setIntent(key);
+    setCategoriesExpanded(false);
+  }
+  useEffect(() => { if (initial) select(initial); }, [initial, request]);
 
+  useEffect(() => { list.current?.scrollToOffset({offset:0,animated:false}); }, [location.label, culture?.slug]);
   const discovery = useInfiniteQuery(discoveryQuery(intent, deferredSearch, location, culture));
 
   const ticketsQuery = useQuery({
+    enabled: showEvents,
     queryKey: ['discover-tickets-for-sale', location.market, location.city],
     queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
     staleTime: 120_000,
   });
 
   const cinemaQuery = useQuery({
+    enabled: overview,
     queryKey: ['discover-cinema-feed'],
     queryFn: ({ signal }) => getMoviesFeed(signal),
     staleTime: 120_000,
@@ -131,149 +128,110 @@ export default function DiscoverScreen() {
   }
 
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const featureWidth = Math.min(width - 66, 440);
+  const { width, fontScale } = useWindowDimensions();
+  const featureWidth = Math.min(width - 58, 450);
   const isSearch = Boolean(deferredSearch);
   const feed = discovery.data?.pages[0];
-  const seen = new Set<string>();
-  const allCards = (discovery.data?.pages.flatMap((page) => page.all.items) ?? []).filter((place) => {
-    const key = `${place.type}:${place.canonicalId || place.id}`;
-    if (seen.has(key) || (!isSearch && !matchesDiscoveryCategory(place, intent))) return false;
-    seen.add(key);
-    return true;
-  });
-  const nearbyCards = feed?.nearby.items.filter((place) => isSearch || matchesDiscoveryCategory(place, intent)) ?? [];
-  const featuredIds = new Set(isSearch ? [] : nearbyCards.map(place => place.id));
-  const recommendedCards = isSearch ? [] : (feed?.recommended.items ?? [])
-    .filter(place => !featuredIds.has(place.id) && matchesDiscoveryCategory(place, intent))
-    .slice(0, 4);
-  for (const place of recommendedCards) featuredIds.add(place.id);
-  const mainCards = allCards.filter(place => !featuredIds.has(place.id));
+  const nearbyCards = overview ? filteredPlaces(feed?.nearby.items ?? [], 'discover') : [];
+  const idOf = (card: DiscoveryCard) => card.canonicalId || card.id;
+  const featuredIds = new Set(nearbyCards.map(idOf));
+  const recommendedCards = overview ? filteredPlaces(feed?.recommended.items ?? [], 'discover')
+    .filter(place => !featuredIds.has(idOf(place))).slice(0, 4) : [];
+  recommendedCards.forEach(place => featuredIds.add(idOf(place)));
+  const mainCards = useMemo(() => rankSearch(filteredPlaces((discovery.data?.pages ?? []).flatMap(page =>
+    [...page.all.items, ...page.nearby.items, ...page.recommended.items]),
+    isSearch ? 'search' : intent, culture).filter(place => !featuredIds.has(idOf(place))),deferredSearch), [discovery.data, intent, culture, deferredSearch]);
   const currentCategory = CATEGORIES.find((c) => c.key === intent);
-  const featureTitle = currentCategory?.headline || 'Worth going out for';
-  const featureSub = currentCategory?.subhead
-    ? `${currentCategory.subhead} ${feed?.location.label || location.label}`
-    : `Around ${feed?.location.label || location.label}`;
-
-  const mainTitle = isSearch
-    ? `Results for “${deferredSearch}”`
-    : intent === 'discover'
-    ? 'Keep wandering'
-    : `More in ${currentCategory?.label || 'this vibe'}`;
-  const mainSub = isSearch
-    ? location.label
-    : intent === 'discover'
-    ? 'More places. More possibilities.'
-    : `Curated picks across ${location.label}`;
+  const featureTitle = overview ? 'Nearby picks' : currentCategory?.label;
+  const mainTitle = isSearch ? 'Results for “' + deferredSearch + '”' : overview ? 'More to explore' : culture ? culture.label + ' · ' + mainCards.length + ' matches' : undefined;
+  const columns = fontScale > 1.25 || width < 350 ? 1 : width >= 1000 ? 4 : width >= 760 ? 3 : 2;
+  const country = location.market?.country ?? 'CA';
+  function choose(key: string) {
+    void triggerHaptic.selection();
+    select(key);
+  }
 
   return (
     <View style={styles.screen}>
-      <LinearGradient pointerEvents="none" colors={['#302c25', '#1d1e1b', '#1d1e1b']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6 }]}
-        keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={discovery.isRefetching} onRefresh={() => void discovery.refetch()} tintColor={Colors.peach} />}
+      <LinearGradient pointerEvents="none" colors={['#241F1B', '#141312', '#111110']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
+      <FlatList
+        ref={list} key={columns} numColumns={columns} data={mainCards}
+        keyExtractor={place => place.canonicalId || place.id}
+        style={{ marginTop: insets.top }}
+        contentContainerStyle={styles.content}
+        columnWrapperStyle={columns > 1 ? { gap: 14 } : undefined}
+        initialNumToRender={4} windowSize={5} maxToRenderPerBatch={6}
+        keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={discovery.isRefetching && !discovery.isFetchingNextPage}
+          onRefresh={() => { void discovery.refetch(); if (showEvents) void ticketsQuery.refetch(); }} tintColor={Colors.peach} />}
         showsVerticalScrollIndicator={false}
-      >
+        renderItem={({ item }) => <View style={{ width: (width - 40 - (columns - 1) * 14) / columns }}>
+          <EditorialPlaceCard place={item} featured={mainCards.length===1 || columns===1} onPress={() => openPlace(item)} />
+        </View>}
+        ListHeaderComponent={<View style={{ gap: 16 }}>
         <View style={styles.filterRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Change location, currently ${location.label}`} onPress={() => setLocationOpen(true)} style={styles.locationButton}>
-            <MapPin size={15} color={Colors.peach} />
+          <Pressable accessibilityRole="button" accessibilityLabel={'Change city, currently ' + location.label}
+            onPress={() => setLocationOpen(true)} style={styles.locationButton}>
+            <MapPin size={16} color={Colors.peach} />
             <Text style={styles.locationText} numberOfLines={1}>{location.label}</Text>
-            <SlidersHorizontal size={14} color={Colors.textSecondary} />
+            <ChevronDown size={15} color={Colors.peach} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Show these results on Maps"
             onPress={() => router.navigate({ pathname: '/(tabs)/maps', params: { category: intent, search: deferredSearch, focusId: '', request: String(Date.now()) } })}
-            style={{ padding: 10 }}>
-            <MapIcon size={22} color={Colors.peach} />
+            style={[styles.chip,{ backgroundColor: Colors.peach }]}>
+            <MapIcon size={17} color={Colors.inkDark} /><Text style={[styles.categoryLabel,styles.categoryLabelActive]}>Map</Text>
           </Pressable>
-          {culture ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Culture lens: ${culture.label}. Tap to change.`} onPress={() => setCultureOpen(true)} style={styles.cultureButton}>
-              <Text style={styles.cultureText} numberOfLines={1}>{culture.label}</Text>
-              <X size={13} color={Colors.peach} />
-            </Pressable>
-          ) : null}
         </View>
-
-        <View style={styles.topCopy}>
-          <Text style={styles.kicker}>DISCOVER</Text>
-          <Text style={styles.title}>{culture ? `Discover ${culture.label} culture.` : 'Your next good find.'}</Text>
+        <View style={styles.filterRow}>
+          <Text accessibilityRole="header" style={styles.title}>Discover</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Choose a culture" onPress={() => setCultureOpen(true)} style={styles.chip}>
+            <Globe2 size={17} color={Colors.peach} /><Text numberOfLines={1} style={styles.cultureText}>{culture?.label || 'Culture'}</Text>
+          </Pressable>
+          {culture ? <Pressable accessibilityRole="button" accessibilityLabel="Clear culture" onPress={clear} style={styles.chip}><X size={16} color={Colors.ink}/></Pressable> : null}
         </View>
-
-        <DiscoverSearch value={search} city={location.city} market={location.market} onSearch={setSearch} />
-
+        <DiscoverSearch key={intent + location.label} value={search} city={location.city} market={location.market} onSearch={value => {setSearch(value); if (value) setIntent('discover');}} />
         {isSearch ? <View style={{ gap: 8 }}>
-          {culture ? <Text style={{ fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 13 }}>Your search takes priority over the {culture.label} lens.</Text> : null}
-          {discovery.data?.pages[0]?.understanding?.notices.map((notice) => <Text key={notice} style={{ fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 13, lineHeight: 19 }}>{notice}</Text>)}
+
+          {feed?.understanding?.notices?.map(notice => <Text key={notice} style={styles.sectionSub}>{notice}</Text>)}
         </View> : null}
-        <View style={styles.activityPicker}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Activities: ${isSearch || intent === 'discover' ? 'All activities' : currentCategory?.label}. ${categoriesExpanded ? 'Collapse' : 'Show all'} filters`}
-            accessibilityState={{ expanded: categoriesExpanded }}
-            onPress={() => { void triggerHaptic.light(); setCategoriesExpanded((value) => !value); }}
-            style={({ pressed }) => [styles.activityToggle, pressed && styles.pressed]}
-          >
-            <SlidersHorizontal size={16} color={Colors.peach} />
-            <Text style={styles.activityLabel}>{isSearch || intent === 'discover' ? 'All activities' : currentCategory?.label}</Text>
-            <ChevronDown size={17} color={Colors.peach} style={{ transform: [{ rotate: categoriesExpanded ? '180deg' : '0deg' }] }} />
-          </Pressable>
-        {categoriesExpanded ? <View style={styles.filters}>
-          {CATEGORIES.map((category) => {
-            const isSelected = !isSearch && intent === category.key;
-            return (
-              <Pressable
-                key={category.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                onPress={() => {
-                  void triggerHaptic.light();
-                  setSearch('');
-                  setDeferredSearch('');
-                  setIntent(isSelected ? 'discover' : category.key);
-                }}
-                style={({ pressed }) => [styles.categoryTab, isSelected && styles.categoryTabActive, pressed && styles.pressed]}
-              >
-                <Text style={[styles.categoryLabel, isSelected && styles.categoryLabelActive]}>
-                  {category.key === 'discover' ? 'All' : category.label}
-                </Text>
-                {isSelected ? <Check size={14} color={Colors.inkDark} /> : null}
-              </Pressable>
-            );
-          })}
-        </View> : null}
+        <View style={{ gap: 4 }}>
+          <View style={styles.filterRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Change activity" onPress={() => setCategoriesExpanded(true)}
+              style={[styles.filterRow, { minHeight:44, flex:1 }]}>
+              <Text style={[styles.sectionTitle,{flexShrink:1}]}>{overview || isSearch || intent === 'discover' ? 'Activities' : currentCategory?.label}</Text>
+              <View style={{flexDirection:'row', alignItems:'center',gap:7}}>
+                <SlidersHorizontal size={16} color={Colors.peach}/><Text style={styles.cultureText}>{overview ? 'See all' : 'Change'}</Text>
+              </View>
+            </Pressable>
+            {!overview && (isSearch || intent !== 'discover') ? <Pressable accessibilityRole="button" accessibilityLabel="Clear activity and search" style={styles.chip} onPress={() => choose('discover')}><X color={Colors.ink} size={16}/></Pressable> : null}
+          </View>
+          {overview ? <ActivityStrip country={country} active="discover" onSelect={choose} /> : null}
         </View>
 
         {discovery.isLoading ? (
-          <ScreenLoading label="Finding what is good nearby." />
+          <ScreenLoading label="Finding places…" />
         ) : discovery.isError && !feed ? (
-          <ScreenMessage
-            title="Discover could not load"
-            body={discovery.error instanceof Error ? discovery.error.message : 'Try again in a moment.'}
-            action={<PrimaryButton label="Try again" onPress={() => discovery.refetch()} />}
-          />
+          <ScreenMessage title="Discover could not load" body="Check your connection and try again."
+            action={<PrimaryButton label="Try again" onPress={() => discovery.refetch()} />} />
         ) : feed?.supported === false ? (
-          <ScreenMessage
-            title={`Discovery unavailable for ${location.city}`}
-            body={unsupportedLocationMessage(location, feed.reason)}
-          />
+          <ScreenMessage title={'Discovery unavailable for ' + location.city} body={unsupportedLocationMessage(location, feed.reason)} />
         ) : (
           <>
             {!isSearch && nearbyCards.length ? (
               <View style={styles.section}>
-                <View style={styles.featureHead}><View style={{ flex: 1, gap: 4 }}><Text style={styles.sectionTitle}>{featureTitle}</Text><Text style={styles.sectionSub}>{featureSub}</Text></View></View>
-                <AppleScrollRail snapToInterval={featureWidth + 14} decelerationRate="fast" contentContainerStyle={styles.featureRail}>
+                <View style={styles.featureHead}><View style={{ flex: 1, gap: 4 }}><Text style={styles.sectionTitle}>{featureTitle}</Text></View></View>
+                <AppleScrollRail bleedMargin={20} snapToInterval={featureWidth + 14} decelerationRate="fast" contentContainerStyle={styles.featureRail}>
                   {nearbyCards.map((place) => <View key={place.id} style={{ width: featureWidth }}><EditorialPlaceCard place={place} featured onPress={() => openPlace(place)} /></View>)}
                 </AppleScrollRail>
               </View>
             ) : null}
 
             {/* Live Show Drops & Tickets Rail - shown on main discover */}
-            {!isSearch && intent === 'discover' && ticketsQuery.data?.length ? (
+            {showEvents && ticketsQuery.data?.length ? (
               <View style={styles.section}>
                 <View style={styles.featureHead}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={styles.sectionTitle}>Live show drops</Text>
+                    <Text style={styles.sectionTitle}>Coming up</Text>
                     <Text style={styles.sectionSub}>Upcoming events around {location.label}</Text>
                   </View>
                 </View>
@@ -305,13 +263,14 @@ export default function DiscoverScreen() {
                             <Text style={styles.ticketDropPriceText}>{ticket.priceLabel}</Text>
                           ) : null}
                         </View>
-                        <AddToCalendar entry={cityEntry(ticket)} />
+
                         <Text style={styles.ticketDropTitle} numberOfLines={1}>
                           {ticket.title}
                         </Text>
                         <Text style={styles.ticketDropMeta} numberOfLines={1}>
                           {ticket.subtitle || ticket.city}
                         </Text>
+                        <AddToCalendar entry={cityEntry(ticket)} />
                       </View>
                     </Pressable>
                   ))}
@@ -320,7 +279,7 @@ export default function DiscoverScreen() {
             ) : null}
 
             {/* Cinema Room & Movie Trailers Rail - shown on main discover */}
-            {!isSearch && intent === 'discover' && cinemaMovies.length ? (
+            {overview && cinemaMovies.length ? (
               <View style={styles.section}>
                 <View style={styles.featureHead}>
                   <View style={{ flex: 1, gap: 2 }}>
@@ -368,17 +327,23 @@ export default function DiscoverScreen() {
             ) : null}
 
             {!isSearch && recommendedCards.length ? (
-              <DiscoverySection title="Picked for you" subtitle="Your next good find" cards={recommendedCards} onOpen={openPlace} />
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>Picked for you</Text>
+                <AppleScrollRail bleedMargin={20} contentContainerStyle={styles.featureRail}>
+                  {recommendedCards.map(place => <View key={place.id} style={{width: 172}}>
+                    <EditorialPlaceCard place={place} onPress={() => openPlace(place)} />
+                  </View>)}
+                </AppleScrollRail>
+              </View>
             ) : null}
-            {mainCards.length || !featuredIds.size ? <DiscoverySection
-              title={mainTitle}
-              subtitle={mainSub}
-              cards={mainCards}
-              onOpen={openPlace}
-              emptyBody={feed?.liveSearch?.status === "unavailable"
-                ? `Live place search is unavailable right now, and Echoo’s saved listings have no matching results in ${location.label}. Pull down to try again.`
-                : `No matching places found in ${location.label}${isSearch ? ` for "${deferredSearch}"` : ""}. Try another search or change your city.`}
-            /> : null}
+            {mainCards.length ? (mainTitle ? <Text style={styles.sectionTitle}>{mainTitle}</Text> : null) : !featuredIds.size && !(showEvents && ticketsQuery.data?.length) ?
+              <Text style={styles.empty}>{feed?.liveSearch?.status === 'unavailable' ?
+                'Live search is unavailable. Pull down to retry.' :
+                'No confirmed matches in ' + location.label + (discovery.hasNextPage ? ' on this page. Try loading more.' : culture ? '. Change the activity or clear the culture lens.' : '. Try another activity or search.')}</Text> : null}
+          </>
+        )}
+        </View>}
+        ListFooterComponent={<View style={{ gap: 12 }}>
             {discovery.isError ? <Text style={styles.empty}>{discovery.isFetchNextPageError ? 'More places could not load. Your current results are still here.' : 'Could not refresh places. Your current results are still here.'}</Text> : null}
             {discovery.hasNextPage ? <PrimaryButton
               label={discovery.isFetchNextPageError ? 'Try loading more again' : 'Load more places'}
@@ -387,183 +352,65 @@ export default function DiscoverScreen() {
               disabled={discovery.isFetching}
               onPress={() => { if (!discovery.isFetching) void discovery.fetchNextPage(); }}
             /> : null}
-          </>
-        )}
-      </ScrollView>
+        </View>}
+      />
+      <Modal visible={categoriesExpanded} transparent animationType="slide" onRequestClose={() => setCategoriesExpanded(false)}>
+        <View style={{ flex:1, justifyContent:'flex-end', backgroundColor:'#0008' }}>
+          <Pressable accessibilityLabel="Dismiss activities" style={StyleSheet.absoluteFill} onPress={() => setCategoriesExpanded(false)} />
+          <View style={{ maxHeight:'85%', backgroundColor:'#1c1a18', borderTopLeftRadius:30, borderTopRightRadius:30, padding:20 }}>
+            <View style={[styles.filterRow,{ marginBottom:16 }]}>
+              <Text style={styles.sectionTitle}>All activities</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close activities" style={styles.chip} onPress={() => setCategoriesExpanded(false)}><X size={18} color={Colors.ink}/></Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{flexDirection:'row', flexWrap:'wrap', gap:9, paddingBottom:insets.bottom+18}}>
+              {CATEGORIES.map(({ key, label }) => {
+                const selected = !isSearch && intent === key;
+                return <Pressable key={key} accessibilityRole="button" accessibilityState={{selected}} onPress={() => choose(key)}
+                  style={[styles.chip,selected && {backgroundColor:Colors.peach}]}>
+                  {selected ? <Check size={14} color={Colors.inkDark}/> : null}
+                  <Text style={[styles.categoryLabel, selected && styles.categoryLabelActive]}>{key === 'discover' ? 'All places' : label}</Text>
+                </Pressable>;
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
       <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
-      <CultureFab onOpenPicker={() => setCultureOpen(true)} />
       <CulturePicker visible={cultureOpen} onClose={() => setCultureOpen(false)} />
     </View>
   );
 }
 
-function DiscoverySection({
-  title,
-  subtitle,
-  cards,
-  onOpen,
-  emptyBody,
-  featured = false,
-}: {
-  title: string;
-  subtitle: string;
-  cards: DiscoveryCard[];
-  onOpen: (place: DiscoveryCard) => void;
-  emptyBody?: string;
-  featured?: boolean;
-}) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        <Text style={styles.sectionSub}>{subtitle}</Text>
-      </View>
-      {cards.length ? (
-        <View style={styles.grid}>
-          {featured && cards[0] ? <View style={styles.heroCell}><EditorialPlaceCard place={cards[0]} featured onPress={() => onOpen(cards[0])} /></View> : null}
-          {(featured ? cards.slice(1) : cards).map((place) => (
-            <View key={place.id} style={styles.gridCell}>
-              <EditorialPlaceCard place={place} onPress={() => onOpen(place)} />
-            </View>
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.empty}>{emptyBody || 'No verified cards are available for this lane yet.'}</Text>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#1d1e1b',
-  },
+  screen: { flex:1, backgroundColor:'#151413' },
   featureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   featureRail: { gap: 14, paddingRight: 2 },
-  swipeHint: { fontFamily: Fonts.uiMedium, fontSize: 9, letterSpacing: 1.2, color: Colors.peach },
-  content: {
-    padding: 22,
-    paddingBottom: 110,
-    gap: 16,
-  },
-  topCopy: {
-    gap: 10,
-    marginTop: 0,
-  },
-  kicker: {
-    color: 'rgba(248, 245, 239, 0.55)',
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1.4,
-    textTransform: 'uppercase',
-  },
-  title: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 31,
-    fontWeight: '600',
-    letterSpacing: -0.7,
-    lineHeight: 37,
-  },
-  locationButton: {
-    flexShrink: 1,
-    alignSelf: 'flex-start',
-    maxWidth: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 0,
-  },
-  filterRow: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-  },
-  cultureButton: {
-    flexShrink: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minHeight: 44,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.14)',
-    backgroundColor: 'rgba(248, 245, 239, 0.035)',
-    paddingHorizontal: 11,
-  },
-  cultureText: {
-    color: Colors.peachLight,
-    fontFamily: Fonts.uiMedium,
-    fontSize: 12,
-    maxWidth: 110,
-  },
-  locationText: {
-    color: Colors.peachLight,
-    fontFamily: Fonts.uiMedium,
-    fontSize: 13,
-    maxWidth: 220,
-  },
-  searchBox: {
-    minHeight: 54,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(248, 245, 239, 0.06)',
-    paddingHorizontal: 14,
-  },
-  searchInput: {
-    flex: 1,
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 15,
-    paddingVertical: 0,
-  },
-  clearSearch: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  heroCell: { width: '100%', marginBottom: 2 },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 2 },
-  activityPicker: { gap: 12 },
-  activityToggle: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 24, borderWidth: 1, borderColor: Colors.peachBorder, backgroundColor: Colors.glassPill, maxWidth: '100%' },
-  activityLabel: { fontFamily: Fonts.uiMedium, fontSize: 14, color: Colors.peach, flexShrink: 1 },
-  categoryTab: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: Colors.borderLight, backgroundColor: Colors.glassPill },
-  categoryTabActive: { borderColor: Colors.peach, backgroundColor: Colors.peach },
+  content: { paddingHorizontal: 20, paddingBottom: 40, paddingTop: 8, gap: 20 },
+  title: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 35, letterSpacing: -1, flexShrink:1 },
+  locationButton: { flex:1, flexDirection:'row', alignItems:'center', minHeight:44, gap:6 },
+  locationText: { color: Colors.peach, fontFamily: Fonts.uiSemiBold, fontSize: 16, flexShrink:1 },
+  filterRow: { flexDirection:'row', alignItems:'center', justifyContent:'space-between', gap:8 },
+  chip: { paddingHorizontal:14, minHeight:44, backgroundColor:Colors.glassPill, borderRadius:24, flexDirection:'row', alignItems:'center', gap:7, flexShrink:1 },
+  cultureText: { color: Colors.peach, fontSize:14, fontFamily:Fonts.uiMedium, flexShrink:1 },
   categoryLabel: { fontFamily: Fonts.uiMedium, fontSize: 14, color: Colors.textPrimary },
   categoryLabelActive: { color: Colors.inkDark, fontFamily: Fonts.uiSemiBold },
   section: {
     marginTop: 6,
-    gap: 18,
+    gap: 12,
   },
-  sectionHead: {
-    gap: 2,
-  },
+
   sectionTitle: {
+    flexShrink:1,
     color: Colors.ink,
     fontFamily: Fonts.display,
-    fontSize: 25,
+    fontSize: 23,
     fontWeight: '600',
     letterSpacing: -0.4,
   },
   sectionSub: {
-    color: 'rgba(248, 245, 239, 0.52)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 12,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 14,
-    rowGap: 24,
-  },
-  gridCell: {
-    width: '47%',
-    flexGrow: 1,
-    maxWidth: '49%',
   },
   empty: {
     color: Colors.textSecondary,
@@ -575,22 +422,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(248, 245, 239, 0.08)',
     backgroundColor: 'rgba(248, 245, 239, 0.035)',
     padding: Spacing.md,
-  },
-  seeAllLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    borderRadius: 17,
-    backgroundColor: 'rgba(247, 213, 178, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(247, 213, 178, 0.2)',
-  },
-  seeAllText: {
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    color: Colors.peach,
   },
   ticketDropCard: {
     width: 220,
