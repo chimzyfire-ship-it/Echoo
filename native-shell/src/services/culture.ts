@@ -266,15 +266,29 @@ const COUNTRY_NAMES: Record<string, string> = {
 
 const SEARCH_ALIASES: Record<string, string[]> = {
   CA: ['Canadian', 'Canada'],
-  US: ['America', 'American', 'USA', 'United States of America'],
-  GB: ['Britain', 'British', 'UK', 'Great Britain', 'England', 'Scotland', 'Wales'],
-  NG: ['Nigerian', 'Naija'],
+  US: ['American', 'America', 'USA', 'United States of America'],
+  GB: ['British', 'Britain', 'UK', 'Great Britain', 'England', 'English', 'Scotland', 'Scottish', 'Wales', 'Welsh', 'Northern Irish'],
+  NG: ['Nigerian', 'Naija', 'Nollywood', 'Nigérian', 'Nigériane'],
+  TH: ['Thai', 'Thaïlandais', 'Thaïlandaise'],
+  MY: ['Malaysian'], ID: ['Indonesian'], LK: ['Sri Lankan', 'Ceylon'],
+  NP: ['Nepalese', 'Nepali'], AF: ['Afghan'], TW: ['Taiwanese'],
+  SG: ['Singaporean'], KH: ['Cambodian', 'Khmer'], LA: ['Laotian', 'Lao'],
+  SY: ['Syrian'], IQ: ['Iraqi'], IL: ['Israeli'], JO: ['Jordanian'],
+  DZ: ['Algerian'], TN: ['Tunisian'], SD: ['Sudanese'],
+  UG: ['Ugandan'], ZW: ['Zimbabwean'], SN: ['Senegalese'], CM: ['Cameroonian'],
+  CU: ['Cuban'], AR: ['Argentinian', 'Argentine'], PE: ['Peruvian'],
+  VE: ['Venezuelan'], CL: ['Chilean'], DO: ['Dominican'], PR: ['Puerto Rican'],
+  BE: ['Belgian'], CH: ['Swiss'], AT: ['Austrian'], SE: ['Swedish'],
+  DK: ['Danish'], FI: ['Finnish'], NO: ['Norwegian'], RO: ['Romanian'],
+  HU: ['Hungarian'], BG: ['Bulgarian'], LT: ['Lithuanian'], RS: ['Serbian'],
+  AU: ['Australian'], NZ: ['New Zealand', 'Kiwi'],
+
   GH: ['Ghanaian'],
   JM: ['Jamaican', 'Caribbean'],
   TT: ['Trinidadian', 'Tobagonian', 'Trini', 'Caribbean'],
   HT: ['Haitian', 'Caribbean'],
   BB: ['Barbadian', 'Bajan', 'Caribbean'],
-  CI: ['Ivory Coast', 'Ivorian'],
+  CI: ['Ivorian', 'Ivory Coast'],
   CD: ['Congo DR', 'DR Congo', 'Kinshasa'],
   CG: ['Congo Brazzaville'],
   CZ: ['Czechia'],
@@ -351,38 +365,59 @@ export function countryFor(value: string): CultureCountry | null {
   );
 }
 
-// Mirrors EchooCultureContext.queryFor: with a lens active the provider query
-// becomes "<Country> culture <topics>" and preference slugs are dropped so the
-// culture signal stays unambiguous.
-export function cultureQueryFor(
-  base: string,
-  country: CultureCountry | null,
-): string {
-  const query = base.trim().toLowerCase() || 'discover';
-  const topics: Record<string, string> = {
-    discover: 'restaurants food music events markets community spots',
-    trending: 'restaurants food music events markets community spots',
-    events: 'events festivals performances community gatherings',
-    'upcoming drop': 'upcoming events pop-ups festivals performances',
-    food: 'restaurants dining bistros supper clubs food',
-    cocktails: 'craft cocktail bars speakeasies cocktail lounges rooftop bars mixology',
-    music: 'live music concerts jazz clubs DJs listening bars performances',
-    nightlife: 'nightlife clubs bars lounges late dancing DJ venues',
-    comedy: 'comedy clubs stand up comedy improv comedy shows',
-    sports: 'sports bars sports lounges game day watch parties arcade bars social gaming',
-    art: 'art galleries immersive art exhibitions museum late nights creative exhibits',
-    'late-night': 'late night restaurants after hours dining 24 hour food late bites',
-    cafes: 'specialty coffee cafes matcha studios artisan bakeries espresso bars',
-    markets: 'night markets artisan markets flea markets pop-ups food truck festivals',
-    tourism: 'museums galleries landmarks tours cultural attractions',
-    nature: 'parks walks outdoor community activities',
-  };
-  const topic = topics[query] ?? query;
-  if (!country) {
-    return query === 'trending' || query === 'discover' ? 'popular places things to do' : topic;
-  }
-  const descriptor = country.aliases.find(alias => alias !== country.label && !/^(caribbean|desi)$/i.test(alias)) ?? country.label;
-  return descriptor + ' ' + (query === 'discover' ? 'restaurants cultural centres and shops' : topic);
+// One search concept per request. Combining a dozen topics causes a
+// provider to favour whichever broad venue type it recognises first.
+const topics: Record<string,string> = {
+  discover:'things to do', trending:'popular places', events:'local festivals and events',
+  food:'restaurants', cocktails:'cocktail bars', music:'live music venues',
+  nightlife:'nightclubs', comedy:'stand up comedy clubs', sports:'sports bars',
+  art:'art galleries', 'late-night':'late night restaurants', cafes:'coffee shops',
+  markets:'local markets', tourism:'tourist attractions', nature:'nature trails',
+};
+
+function descriptor(country:CultureCountry){
+  return country.aliases.find(a=>a!==country.label&&!/^(caribbean|desi)$/i.test(a))||country.label;
+}
+export function cultureQueryFor(base:string,country:CultureCountry|null):string{
+  const key=base.trim().toLowerCase()||'discover';
+  const topic=topics[key]??key;
+  if(!country)return topic;
+  const term=descriptor(country);
+  if(key==='discover'||key==='trending')return term+' restaurants';
+  if((' '+topic+' ').includes(' '+term.toLowerCase()+' '))return topic;
+  return term+' '+topic;
+}
+
+// A single complementary lookup for sparse activity pages. The caller
+// applies the same category and culture checks to both sets of candidates.
+const alternatives:Record<string,string>={
+  cocktails:'mixology speakeasy',music:'concert halls',nightlife:'bars and pubs',
+  comedy:'improv comedy',sports:'sports centres',art:'museums','late-night':'24 hour restaurants',
+  cafes:'cafes',markets:'street food markets',tourism:'historic landmarks',
+  brunch:'breakfast restaurants',desserts:'ice cream and gelato',hiking:'nature reserves',
+  parks:'public parks',skating:'ice rinks',skiing:'ski hills','escape-rooms':'escape games',
+  'board-games':'tabletop gaming',bowling:'tenpin bowling',climbing:'bouldering gyms',
+  pottery:'ceramics workshops',wellness:'thermal spa',breweries:'brewpubs',water:'paddleboard hire',
+  tea:'tea rooms',pubs:'beer gardens',football:'football clubs',walks:'nature trails',
+  theatre:'playhouses',hockey:'ice rinks',poutine:'poutinerie',patios:'outdoor dining patios',
+  curling:'curling rink',farmers:'farm shops'
+};
+const french:Record<string,string>={
+  food:'restaurants locaux',cocktails:'bars à cocktails',music:'salles de spectacle',
+  nightlife:'boîtes de nuit',comedy:'spectacles humour',sports:'centres sportifs',
+  art:'musées',cafes:'cafés',markets:'marchés publics',tourism:'attraits touristiques',
+  brunch:'restaurants déjeuner',desserts:'pâtisseries',hiking:'sentiers de randonnée',
+  parks:'parcs et jardins',skating:'patinoires',skiing:'stations de ski',
+  'escape-rooms':"jeux d’évasion",'board-games':'jeux de société',bowling:'salons de quilles',
+  climbing:'escalade intérieure',pottery:'ateliers de céramique',wellness:'bains nordiques',
+  breweries:'microbrasseries',water:'location de canots',walks:'sentiers pédestres',
+  theatre:'théâtres',hockey:'arénas de hockey',patios:'restaurants avec terrasse',farmers:'marchés fermiers'
+};
+export function alternateQuery(key:string,country:CultureCountry|null,region?:string){
+  if(country&&key==='discover')return descriptor(country)+' cultural centre';
+  if(country&&key==='food')return descriptor(country)+' takeaway';
+  const topic=(/^(?:qc|qu[eé]bec)$/i.test(region||'')&&french[key])||alternatives[key];
+  return topic?cultureQueryFor(topic,country):'';
 }
 
 export function cultureQueryForIntent(

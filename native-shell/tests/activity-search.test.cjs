@@ -65,3 +65,33 @@ test('provider outage is different from a successful search with no matches', as
   assert.equal(empty.result.all.items.length,0);
   assert.equal(empty.result.meta.liveSearch.status,'available');
 });
+
+test('UK Culture Lens joins approved country tags with nearby provider results and rejects cross-border cards',async()=>{
+  let query;
+  const {v2ExploreResponse}=backend(async(_url,options)=>{
+    query=JSON.parse(options.body);
+    const place={id:'local',displayName:{text:'Suya House'},types:['restaurant'],location:{latitude:53.48,longitude:-2.24}};
+    return new Response(JSON.stringify({places:['GB','CA'].map(country=>({...place,id:country,addressComponents:[{types:['country'],shortText:country}]}))}));
+  });
+  const filters={};
+  const db={from(table){
+    assert.equal(table,'location_entities');
+    return {select(){return this},eq(k,v){filters[k]=v;return this},order(){return this},limit:async()=>({data:[{
+      id:'local-venue',city:'Manchester',title:'Community kitchen',latitude:53.48,longitude:-2.24,country_code:'GB',category:'restaurant'
+    }]})};
+  }};
+  const result=await v2ExploreResponse({
+    req:new Request('https://echoo.test/functions/v1/explore-search'),supabase:db,
+    query:'Nigerian restaurants',inventoryQuery:'nigerian',intent:{id:'discover',label:'Discover'},
+    city:{country:'GB',name:'Manchester',lat:53.48,lng:-2.24,liveOnly:true,provinceName:'England',coverageLevel:'municipality'},
+    cityFilter:'Manchester',limit:20,radiusMeters:25000,category:null,cultureSlug:'ng',featureSlugs:[],preferenceFeatureSlugs:[],cursor:null,includeLiveFallback:true,
+  });
+  assert.equal(filters['culture_entity_tags.culture_catalog.slug'],'nigerian');
+  assert.equal(filters['culture_entity_tags.review_status'],'approved');
+  assert.equal(filters.country_code,'GB');
+  assert.equal(query.regionCode,'GB');
+  assert.ok(query.textQuery.includes('Manchester, England, United Kingdom'));
+  assert.equal(query.strictTypeFiltering,undefined);
+  assert.deepEqual(Array.from(result.all.items,c=>c.id),['local-venue','google:GB']);
+  assert.ok(result.all.items[0].features.includes('culture:ng'));
+});

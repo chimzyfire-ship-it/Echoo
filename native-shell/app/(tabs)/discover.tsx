@@ -2,7 +2,7 @@ import { AddToCalendar } from '@/src/calendar/shared';
 import { cityEntry } from '@/src/calendar/model';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { Globe2, ChevronDown, Check, MapPin, Play, SlidersHorizontal, Star, X } from 'lucide-react-native';
 import {
@@ -35,8 +35,9 @@ import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
 import type { DiscoveryCard, MovieItem } from '@/src/models';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
-import { getMoviesFeed, getTicketsForSale } from '@/src/services/api';
-import { DISCOVER_CATEGORIES as CATEGORIES, filteredPlaces, rankSearch } from '@/src/services/discover-categories';
+import { alternateQuery } from '@/src/services/culture';
+import { getDiscovery, getMoviesFeed, getTicketsForSale } from '@/src/services/api';
+import { DISCOVER_CATEGORIES as CATEGORIES, filteredPlaces, rankSearch, showsTicketRail, ticketFitsLens } from '@/src/services/discover-categories';
 import { discoveryQuery } from '@/src/services/discovery-query';
 import { hasPhoto, localFirst } from '@/src/services/place-presentation';
 import { cachePlace } from '@/src/services/place-cache';
@@ -91,7 +92,7 @@ export default function DiscoverScreen() {
   const deferredSearch = search.trim().replace(/\s+/g, ' ');
   const overview = !culture && !deferredSearch && intent === 'discover';
   const spec = deferredSearch ? readSearch(deferredSearch) : null;
-  const showEvents = !culture && (overview || intent === 'events' || !!spec?.when || !!spec?.eventsOnly);
+  const showEvents = overview || (!spec && showsTicketRail(intent)) || !!spec?.when || !!spec?.eventsOnly;
   const [includeUnknown, setIncludeUnknown] = useState(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -125,7 +126,9 @@ export default function DiscoverScreen() {
 
   const { profile } = useAuth();
   const zone = areaZone(location);
-  const tickets = (ticketsQuery.data ?? []).filter((ticket) => !spec || matchesTicket(ticket, spec, now, zone));
+  const tickets = (ticketsQuery.data ?? []).filter((ticket) =>
+    ticketFitsLens(ticket, spec ? 'search' : intent, culture) && (!spec || matchesTicket(ticket, spec, now, zone)),
+  );
   const cinemaQuery = useQuery({
     enabled: overview,
     queryKey: ['movies-feed'],
@@ -156,16 +159,29 @@ export default function DiscoverScreen() {
   const onUnavailable = useCallback((url: string) => {
     setBroken((old) => (old.has(url) ? old : new Set([...old, url])));
   }, []);
+  const focused = useIsFocused();
+  const primary = useMemo(() => filteredPlaces(
+    (discovery.data?.pages ?? []).flatMap(page => [
+      ...page.all.items, ...page.nearby.items, ...page.recommended.items,
+    ]), isSearch ? 'search' : intent, culture,
+  ), [discovery.data, isSearch, intent, culture]);
+  const alternate = isSearch ? '' : alternateQuery(intent, culture, location.market?.region);
+  const sparse = !!alternate && !!feed?.supported && feed.liveSearch?.status === 'available'
+    && primary.length < 4 && !discovery.isError;
+  const extra = useQuery({
+    queryKey: ['activity-alternative', intent, alternate, culture?.slug, location.market, location.city,
+      location.latitude, location.longitude],
+    enabled: focused && sparse && !discovery.isFetching,
+    staleTime: 300_000, retry: false, refetchOnWindowFocus: false,
+    queryFn: ({signal}) => getDiscovery({
+      intent: 'search', query: alternate, location, cultureSlug: culture?.slug,
+    }, signal),
+  });
   const mainCards = useMemo(() => {
-    const cards = filteredPlaces(
-      (discovery.data?.pages ?? []).flatMap((page) => [
-        ...page.all.items,
-        ...page.nearby.items,
-        ...page.recommended.items,
-      ]),
-      isSearch ? 'search' : intent,
-      culture,
-    );
+    const more = extra.data;
+    const cards = more && alternate ? filteredPlaces([
+      ...primary, ...more.all.items, ...more.nearby.items, ...more.recommended.items,
+    ], intent, culture) : primary;
     if (!spec) return localFirst(cards, location.city, broken);
     const matches = rankSearch(
       cards.filter(
@@ -180,7 +196,7 @@ export default function DiscoverScreen() {
     );
     if (spec.nearby) matches.sort((a, b) => (a.distanceMeters ?? Infinity) - (b.distanceMeters ?? Infinity));
     return matches;
-  }, [discovery.data, intent, culture, deferredSearch, location.city, broken, now, zone, includeUnknown]);
+  }, [primary, extra.data, alternate, intent, culture, deferredSearch, location.city, broken, now, zone, includeUnknown]);
   const currentCategory = CATEGORIES.find((c) => c.key === intent);
   const shelves = useMemo(() => {
     if (!overview) return { picks: [], rated: [], remaining: mainCards };
@@ -249,6 +265,7 @@ export default function DiscoverScreen() {
             onRefresh={() => {
               setBroken(new Set());
               void discovery.refetch();
+              if (sparse) void extra.refetch();
               if (showEvents) void ticketsQuery.refetch();
             }}
             tintColor={Colors.peach}
@@ -398,7 +415,7 @@ export default function DiscoverScreen() {
                   </View>
                 </View>
                 <AppleScrollRail contentContainerStyle={styles.featureRail}>
-                  {tickets.slice(0, spec ? 12 : 6).map((ticket) => (
+                  {tickets.slice(0, overview ? 6 : 12).map((ticket) => (
                     <Pressable
                       key={ticket.id}
                       accessibilityRole="button"
@@ -445,7 +462,7 @@ export default function DiscoverScreen() {
               </View>
             ) : null}
 
-            {discovery.isLoading || (showEvents && !mainCards.length && ticketsQuery.isLoading) ? (
+            {discovery.isLoading || (sparse && !mainCards.length && extra.isPending) || (showEvents && !mainCards.length && ticketsQuery.isLoading) ? (
               <ScreenLoading label="Finding places…" />
             ) : discovery.isError && !feed ? (
               <ScreenMessage
@@ -501,7 +518,7 @@ export default function DiscoverScreen() {
                   ) : null
                 ) : !(showEvents && tickets.length) ? (
                   <Text style={styles.empty}>
-                    {feed?.liveSearch?.status === 'unavailable'
+                    {feed?.liveSearch?.status === 'unavailable' || (sparse && (extra.isError || extra.data?.liveSearch?.status === 'unavailable'))
                       ? 'Live search is unavailable. Pull down to retry.'
                       : 'No confirmed matches in ' +
                         location.label +
