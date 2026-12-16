@@ -116,3 +116,78 @@ test('suggestions stay nearby, skip duplicate and foreign stops and follow calen
   );
   assert.equal(draft.supportsCompanion({ market: { country: 'GB', region: 'England' }, city: 'London' }), false);
 });
+
+const browse = load('../src/services/browse.ts', {
+  './discover-categories': load('../src/services/discover-categories.ts', {}),
+  './place-presentation': ui,
+});
+const now = Date.parse('2026-12-16T20:00:00Z');
+const zone = 'America/Toronto';
+test('free things this week uses price evidence and local dates, including end-of-week boundaries', () => {
+  const spec = browse.readSearch('Free things to do this week');
+  assert.equal(spec.provider, 'free things to do');
+  assert.equal(spec.when, 'this week');
+  const ticket = { title: 'Skating', priceLabel: 'Free admission', startsAt: '2026-12-21T01:00:00Z' };
+  assert.equal(browse.matchesTicket(ticket, spec, now, zone), true);
+  assert.equal(browse.matchesTicket(ticket, spec, now, 'Europe/London'), false);
+  for (const priceLabel of ['Selling now', 'CAD 0-90', 'Free with purchase', '']) {
+    assert.equal(browse.matchesTicket({ ...ticket, priceLabel }, spec, now, zone), false);
+  }
+  assert.equal(browse.matchesPlace({ priceLevel: 'PRICE_LEVEL_FREE' }, spec, now, zone), true);
+  assert.equal(browse.matchesPlace({ priceLevel: 'PRICE_LEVEL_UNSPECIFIED' }, spec, now, zone), false);
+  assert.equal(browse.matchesPlace({ priceLevel: 'PRICE_LEVEL_FREE', type: 'event' }, spec, now, zone), false);
+});
+
+test('natural search keeps neighbourhoods and names, checks recent opening evidence and rating', () => {
+  const spec = browse.readSearch('Show me top-rated coffee shops in Soho open now');
+  assert.equal(spec.provider, 'coffee shops in Soho');
+  const place = { providerRating: 4.7, openNow: true, checkedAt: now - 10000 };
+  assert.equal(browse.matchesPlace(place, spec, now, zone), true);
+  assert.equal(browse.matchesPlace({ ...place, checkedAt: now - 300000 }, spec, now, zone), false);
+  assert.equal(browse.matchesPlace({ ...place, providerRating: 4 }, spec, now, zone), false);
+  assert.equal(browse.readSearch('Free People').provider, 'Free People');
+  assert.equal(browse.readSearch("Friday's Coffee").provider, "Friday's Coffee");
+  assert.equal(browse.readSearch('gluten-free restaurants').free, false);
+  assert.equal(browse.readSearch('Find me inexpensive sushi nearby').term, 'sushi');
+});
+
+test('events honour weekend, evening and timezone boundaries', () => {
+  const spec = browse.readSearch('Live music this weekend');
+  const music = { category: 'Music', title: 'Quartet', startsAt: '2026-12-19T22:30:00Z' };
+  assert.equal(browse.matchesTicket(music, spec, now, zone), true);
+  assert.equal(browse.matchesTicket({ ...music, category: 'Sport' }, spec, now, zone), false);
+  assert.equal(browse.dateMatch('2026-12-16T22:30:00Z', 'tonight', now, zone), true);
+  assert.equal(browse.dateMatch('2026-12-16T22:30:00Z', 'tonight', now, 'America/Vancouver'), false);
+  assert.equal(browse.dateMatch('2026-12-16', 'tonight', now, zone), false);
+  assert.equal(browse.dateMatch('2026-12-17', 'thursday', now, zone), true);
+  assert.equal(browse.dateMatch('2026-12-17', 'tomorrow', now, zone), true);
+  assert.equal(browse.areaZone({ market: { country: 'GB' } }), 'Europe/London');
+  assert.equal(browse.areaZone({ market: { country: 'CA', region: 'Alberta' } }), 'America/Edmonton');
+});
+
+test('Home uses distinct photos, rotates eligible venues and never promotes a sponsor as an organic pick', () => {
+  const pool = ['concert hall', 'restaurant', 'pub', 'park', 'restaurant', 'concert hall', 'pub', 'park'].map(
+    (category, i) => ({
+      ...card('place' + i),
+      features: [],
+      category,
+    }),
+  );
+  const first = browse.moodPhotos(pool, 0);
+  const second = browse.moodPhotos(pool, 1);
+  assert.equal(first.show.category, 'concert hall');
+  assert.equal(first.out.category, 'pub');
+  assert.equal(first.eat.category, 'restaurant');
+  assert.equal(new Set(Object.values(first).map((c) => c.id)).size, 4);
+  for (const key of Object.keys(first)) assert.notEqual(first[key].id, second[key].id);
+  assert.equal(
+    browse.moodPhotos(
+      [
+        { ...pool[0], placement: { sponsored: true } },
+        { ...pool[1], image: null },
+      ],
+      0,
+    ).surprise,
+    undefined,
+  );
+});

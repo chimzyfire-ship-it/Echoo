@@ -284,7 +284,7 @@ export const s = StyleSheet.create({
   number: { fontFamily: F.uiSemiBold, fontSize: 17, color: C.ink },
   weekday: { fontFamily: F.uiMedium, fontSize: 12, color: C.textSecondary },
   action: { fontFamily: F.uiSemiBold, color: C.gold, fontSize: 14 },
-  title: { fontFamily: F.display, fontSize: 18, color: C.ink },
+  title: { fontWeight:'600', flexShrink:1, fontSize: 17, color: C.ink },
   body: { fontFamily: F.ui, color: C.textSecondary, fontSize: 15 },
   dark: { color: C.inkDark },
   panel: {

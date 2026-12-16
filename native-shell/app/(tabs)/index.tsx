@@ -1,17 +1,29 @@
-import {CalendarIcon,HomeCalendar} from '@/src/calendar/shared';
+import { HomeCalendar } from '@/src/calendar/shared';
 import { ActivityStrip } from '@/src/components/activity-strip';
-import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import {
-  ChevronRight, ChevronDown, Dice5, ArrowUpRight, Ticket, Film, Route, Map,
-  MapPin,
+  ChevronRight,
+  ChevronDown,
+  Dice5,
+  ArrowUpRight,
+  Ticket,
+  Film,
+  Route,
+  Shuffle,
+  Utensils,
+  Music,
+  Moon,
+  type LucideIcon,
 } from 'lucide-react-native';
-import type { ImageSourcePropType } from 'react-native';
+
 import { Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { BrandMark } from '@/src/components/brand-mark';
+import { useDiscoveryImage, photoCredit } from '@/src/components/use-discovery-image';
+import { moodPhotos } from '@/src/services/browse';
+import { discoveryQuery } from '@/src/services/discovery-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationPicker } from '@/src/components/location-picker';
 import { unsupportedLocationMessage } from '@/src/services/location';
@@ -21,26 +33,12 @@ import { useAuth } from '@/src/providers/auth-provider';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import { useSurprise } from '@/src/providers/surprise-provider';
-import { getDiscovery } from '@/src/services/api';
-import { matchesCulture } from '@/src/services/discover-categories';
+
+import { matchesCulture, filteredPlaces } from '@/src/services/discover-categories';
 import { cachePlace } from '@/src/services/place-cache';
 import { surpriseScore, timeContext } from '@/src/services/surprise';
 import { Colors, Fonts } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
-
-
-
-const ENERGY_QUERIES: Record<EchooProfile['energy'], string> = {
-  chill: 'cozy dinner cafes cinemas galleries',
-  hype: 'live music nightlife social events',
-  curious: 'galleries food events neighbourhood discoveries',
-};
-
-const BUDGET_QUERIES: Record<EchooProfile['budget'], string> = {
-  $: 'good value casual',
-  $$: 'well reviewed dinner',
-  $$$: 'special occasion',
-};
 
 function greetingForNow() {
   const hour = new Date().getHours();
@@ -50,28 +48,15 @@ function greetingForNow() {
   return 'Good evening';
 }
 
-function homeQuery(profile: EchooProfile | null, cultureLabel?: string) {
-  const taste = [
-    ...(profile?.interests ?? []),
-    ...(profile?.eventStyles ?? []),
-    ...(profile?.motivations ?? []),
-  ]
-    .map((value) => value.trim())
-    .filter(Boolean)
-    .slice(0, 3)
-    .join(' ');
-  const context = [
-    timeContext().query,
-    profile ? ENERGY_QUERIES[profile.energy] : '',
-    profile ? BUDGET_QUERIES[profile.budget] : '',
-    taste,
-  ]
-    .filter(Boolean)
-    .join(' ');
-  return cultureLabel ? `${cultureLabel} culture ${context}` : context;
+function feedCards(feed?: DiscoveryFeed) {
+  return feed ? [...feed.recommended.items, ...feed.nearby.items, ...feed.all.items] : [];
 }
 
-function pickRecommendation(feed: DiscoveryFeed | undefined, profile: EchooProfile | null, lens: Parameters<typeof matchesCulture>[1]) {
+function pickRecommendation(
+  feed: DiscoveryFeed | undefined,
+  profile: EchooProfile | null,
+  lens: Parameters<typeof matchesCulture>[1],
+) {
   if (!feed) return null;
 
   const seen = new Set<string>();
@@ -102,40 +87,39 @@ export default function HomeScreen() {
   const [locationOpen, setLocationOpen] = useState(false);
   const { active: culture } = useCulture();
   const surprise = useSurprise();
-  const profileKey = [
-    profile?.energy,
-    profile?.budget,
-    profile?.tone,
-    ...(profile?.interests ?? []),
-    ...(profile?.eventStyles ?? []),
-    ...(profile?.motivations ?? []),
-  ].join('|');
-  const recommendationQuery = homeQuery(profile, culture?.label);
+  const focused = useIsFocused();
+  const [turn, rotate] = useState(() => Math.floor(Math.random() * 10000));
+  useFocusEffect(
+    useCallback(() => {
+      rotate((i) => i + 1);
+    }, []),
+  );
 
-  const discovery = useQuery({
-    staleTime: 120000, retry: false,
-    queryKey: [
-      'home-recommendation',
-      recommendationQuery,
-      profileKey,
-      location.market, location.city,
-      location.latitude,
-      location.longitude,
-      culture?.slug ?? '',
-    ],
-    queryFn: ({ signal }) =>
-      getDiscovery(
-        {
-          intent: 'discover',
-          query: recommendationQuery,
-          location,
-          cultureSlug: culture?.slug,
-        },
-        signal,
-      ),
+  // All three queries share their pages with Discover and Maps. Only top up
+  // missing cover categories once the city feed has returned.
+  const options = { enabled: focused, retry: false, staleTime: 5 * 60000, refetchOnWindowFocus: false };
+  const discovery = useInfiniteQuery({ ...discoveryQuery('discover', '', location, culture), ...options });
+  const feed = discovery.data?.pages[0];
+  const base = filteredPlaces(feedCards(feed), 'discover', culture);
+  const initial = moodPhotos(base, 0);
+  const food = useInfiniteQuery({
+    ...discoveryQuery('food', '', location, culture),
+    ...options,
+    enabled: focused && !!feed?.supported && !initial.eat,
   });
-
-  const recommendation = pickRecommendation(discovery.data, profile, culture);
+  const music = useInfiniteQuery({
+    ...discoveryQuery('music', '', location, culture),
+    ...options,
+    enabled: focused && !!feed?.supported && !initial.show,
+  });
+  const pool = filteredPlaces(
+    [...base, ...feedCards(food.data?.pages[0]), ...feedCards(music.data?.pages[0])],
+    'discover',
+    culture,
+  );
+  const photos = moodPhotos(pool, turn);
+  const recommendation = pickRecommendation(feed, profile, culture);
+  const stacked = width < 340 || fontScale > 1.3;
   const displayName = profile?.displayName?.trim().split(/\s+/)[0] || '';
 
   function openDiscover(intent: string) {
@@ -151,37 +135,95 @@ export default function HomeScreen() {
   return (
     <View style={styles.page}>
       <LinearGradient colors={['#302823', '#151413', '#111110']} style={StyleSheet.absoluteFill} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
-        showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
-          <BrandMark size="small" />
-          <Pressable accessibilityRole="button" accessibilityLabel={'Change city, currently ' + location.label}
-            onPress={() => setLocationOpen(true)} style={styles.city}>
-            <MapPin size={15} color={Colors.peach} />
-            <Text numberOfLines={1} style={styles.cityText}>{location.city}</Text>
-            <ChevronDown size={15} color={Colors.peach} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.eyebrow} numberOfLines={1}>
+              {greetingForNow()}
+              {displayName ? ', ' + displayName : ''}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={'Change city, currently ' + location.label}
+              onPress={() => setLocationOpen(true)}
+              style={styles.city}
+            >
+              <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
+                {location.city}
+              </Text>
+              <ChevronDown size={21} color={Colors.peach} />
+            </Pressable>
+          </View>
+          <Pressable
+            accessibilityLabel="Shuffle featured places"
+            accessibilityRole="button"
+            style={styles.shuffle}
+            onPress={() => {
+              void triggerHaptic.selection();
+              rotate((i) => i + 1);
+            }}
+          >
+            <Shuffle size={19} color={Colors.peach} />
           </Pressable>
-          <CalendarIcon />
-        </View>
-        <View style={{ gap: 4 }}>
-          <Text style={styles.eyebrow}>{greetingForNow()}{displayName ? ', ' + displayName : ''}</Text>
-          <Text accessibilityRole="header" style={styles.title}>What’s the mood?</Text>
         </View>
         <View style={{ gap: 10 }}>
-          <MoodAction label="Surprise me" imageSource={require('@/assets/moods/surprise.jpg')} accent onPress={surprise.start} />
-          <View style={{ flexDirection: width < 350 || fontScale > 1.25 ? 'column' : 'row', gap: 9 }}>
-            <MoodAction label="Go out" imageSource={require('@/assets/moods/go-out.jpg')} onPress={() => openDiscover('nightlife')} />
-            <MoodAction label="Eat" imageSource={require('@/assets/moods/eat.jpg')} onPress={() => openDiscover('food')} />
-            <MoodAction label="See a show" imageSource={require('@/assets/moods/watch.jpg')} onPress={() => openDiscover('events')} />
+          <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 10 }}>
+            <MoodAction
+              stacked={stacked}
+              label="Surprise me"
+              icon={Dice5}
+              place={photos.surprise}
+              onOpen={openRecommendation}
+              onPress={surprise.start}
+            />
+            <MoodAction
+              stacked={stacked}
+              label="Go out"
+              icon={Moon}
+              place={photos.out}
+              onOpen={openRecommendation}
+              onPress={() => openDiscover('nightlife')}
+            />
+          </View>
+          <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 10 }}>
+            <MoodAction
+              stacked={stacked}
+              label="Eat"
+              icon={Utensils}
+              place={photos.eat}
+              onOpen={openRecommendation}
+              onPress={() => openDiscover('food')}
+            />
+            <MoodAction
+              stacked={stacked}
+              label="See a show"
+              icon={Music}
+              place={photos.show}
+              onOpen={openRecommendation}
+              onPress={() => openDiscover('events')}
+            />
           </View>
         </View>
         <View style={styles.hub}>
-          {([
-            ['Tickets', Ticket, '/tickets'], ['Cinema', Film, '/cinema'],
-            ['Plan', Route, '/planner'], ['Map', Map, '/(tabs)/maps'],
-          ] as const).map(([label, Icon, url]) => (
-            <Pressable key={label} accessibilityRole="button" onPress={() => { void triggerHaptic.selection(); router.navigate(url); }}
-              style={({pressed}) => [styles.shortcut, pressed && styles.pressed]}>
+          {(
+            [
+              ['Tickets', Ticket, '/tickets'],
+              ['Cinema', Film, '/cinema'],
+              ['Plan', Route, '/planner'],
+            ] as const
+          ).map(([label, Icon, url]) => (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              onPress={() => {
+                void triggerHaptic.selection();
+                router.navigate(url);
+              }}
+              style={({ pressed }) => [styles.shortcut, pressed && styles.pressed]}
+            >
               <Icon size={21} color={Colors.peach} strokeWidth={1.8} />
               <Text style={styles.link}>{label}</Text>
             </Pressable>
@@ -193,116 +235,210 @@ export default function HomeScreen() {
           <ActivityStrip home country={location.market?.country ?? 'CA'} onSelect={openDiscover} />
         </View>
         <View style={{ gap: 14 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="See all recommendations" style={styles.header} onPress={() => openDiscover('discover')}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="See all recommendations"
+            style={styles.header}
+            onPress={() => openDiscover('discover')}
+          >
             <Text style={styles.sectionTitle}>A pick for {timeContext().label}</Text>
             <ArrowUpRight size={20} color={Colors.peach} />
           </Pressable>
-            {discovery.isLoading ? (
-              <View style={styles.loadingCard}>
-                <Text style={styles.loadingTitle}>Finding a good move nearby.</Text>
-                <Text style={styles.loadingBody}>Using your location and the taste you set during onboarding.</Text>
-              </View>
-            ) : recommendation ? (
-              <EditorialPlaceCard
-                place={recommendation}
-                featured
-                onPress={() => openRecommendation(recommendation)}
-              />
-            ) : (
-              <View style={styles.loadingCard}>
-                <Text style={styles.loadingTitle}>
-                  {discovery.isError ? 'Discovery could not load'
-                    : discovery.data?.supported === false
+          {discovery.isLoading ? (
+            <View style={styles.loadingCard}>
+              <Text style={styles.loadingTitle}>Finding a good move nearby.</Text>
+              <Text style={styles.loadingBody}>Using your location and the taste you set during onboarding.</Text>
+            </View>
+          ) : recommendation ? (
+            <EditorialPlaceCard
+              place={recommendation}
+              featured
+              onPress={() => openRecommendation(recommendation)}
+            />
+          ) : (
+            <View style={styles.loadingCard}>
+              <Text style={styles.loadingTitle}>
+                {discovery.isError
+                  ? 'Discovery could not load'
+                  : feed?.supported === false
                     ? `Could not load places in ${location.city}`
                     : `No matching places in ${location.city} yet`}
-                </Text>
-                <Text style={styles.loadingBody}>
-                  {discovery.isError ? discovery.error.message
-                    : discovery.data?.supported === false ? unsupportedLocationMessage(location, discovery.data.reason)
+              </Text>
+              <Text style={styles.loadingBody}>
+                {discovery.isError
+                  ? discovery.error.message
+                  : feed?.supported === false
+                    ? unsupportedLocationMessage(location, feed.reason)
                     : 'No recommendation was returned for your current filters. Try another search in Discover.'}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  feed?.supported === false ? setLocationOpen(true) : router.push('/(tabs)/discover')
+                }
+                style={styles.browseButton}
+              >
+                <Text style={styles.browseButtonText}>
+                  {feed?.supported === false ? 'Change city' : 'Open Discover'}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => discovery.data?.supported === false ? setLocationOpen(true) : router.push('/(tabs)/discover')}
-                  style={styles.browseButton}
-                >
-                  <Text style={styles.browseButtonText}>{discovery.data?.supported === false ? 'Change city' : 'Open Discover'}</Text>
-                  <ChevronRight size={16} color={Colors.background} />
-                </Pressable>
-              </View>
-            )}
-          </View>
-        </ScrollView>
-        <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
+                <ChevronRight size={16} color={Colors.background} />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+      <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
     </View>
   );
 }
 
 function MoodAction({
+  stacked,
   label,
-  imageSource,
-  accent = false,
+  icon: Icon,
+  place,
+  onOpen,
   onPress,
 }: {
+  stacked: boolean;
   label: string;
-  imageSource: ImageSourcePropType;
-  accent?: boolean;
+  icon: LucideIcon;
+  place?: DiscoveryCard;
+  onOpen: (p: DiscoveryCard) => void;
   onPress: () => void;
 }) {
+  const { image, fail } = useDiscoveryImage(place);
+  const credit = photoCredit(image) || (place?.source === 'google_places' ? 'Google Maps' : '');
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => {
-        void triggerHaptic.light();
-        onPress();
-      }}
-      style={({ pressed }) => [
-        styles.moodAction,
-        accent && styles.moodActionAccent,
-        pressed && styles.moodActionPressed,
-      ]}
-    >
-      <Image source={imageSource} style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} resizeMode="cover" fadeDuration={0} />
-      <LinearGradient colors={accent ? ['#19120DDB', '#19120D30'] : ['#18151205', '#120D09EE']}
-        start={{ x: 0, y: 0 }} end={accent ? { x: 1, y: 0.4 } : { x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      {accent ? (
-        <View style={styles.hero}>
-          <View style={{ flex: 1, gap: 6 }}>
-            <Text style={styles.heroLabel}>{label}</Text>
-            <Text style={styles.subtitle}>Roll for a place to try</Text>
-          </View>
-          <View style={styles.dice}><Dice5 size={28} color={Colors.inkDark} /></View>
+    <View style={[styles.tile, stacked && { flexBasis: 'auto', flexShrink: 0 }]}>
+      {image?.url ? (
+        <Image
+          key={image.url}
+          source={{ uri: image.url }}
+          resizeMode="cover"
+          onError={() => fail(image.url)}
+          style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
+        />
+      ) : null}
+      <LinearGradient
+        pointerEvents="none"
+        colors={image ? ['#100f0c88', '#100f0c11', '#0c0b09ed'] : ['#41382e', '#2b2521', '#211e1b']}
+        locations={[0, 0.36, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={() => {
+          void triggerHaptic.light();
+          onPress();
+        }}
+        style={({ pressed }) => [styles.moodButton, pressed && styles.pressed]}
+      >
+        <View style={styles.symbol}>
+          <Icon size={18} color={Colors.ink} />
         </View>
-      ) : <Text style={styles.moodLabel}>{label}</Text>}
-    </Pressable>
+        <Text style={styles.moodLabel}>{label}</Text>
+      </Pressable>
+      {place ? (
+        <Pressable
+          accessibilityLabel={'Open ' + place.title}
+          accessibilityRole="button"
+          onPress={() => onOpen(place)}
+          style={({ pressed }) => [styles.caption, pressed && styles.pressed]}
+        >
+          <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+            <Text numberOfLines={1} style={styles.venue}>
+              {place.title}
+            </Text>
+            <ArrowUpRight color={Colors.peach} size={14} />
+          </View>
+          {credit ? <Text style={styles.credit}>{credit}</Text> : null}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: '#141311' },
-  content: { gap: 19, paddingHorizontal: 20, paddingBottom: 36, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  content: { gap: 15, paddingHorizontal: 18, paddingBottom: 38, width: '100%', maxWidth: 720, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  city: { flexDirection: 'row', gap: 6, flexShrink: 1, alignItems: 'center', minHeight: 44, paddingHorizontal: 14, borderRadius: 24, backgroundColor: Colors.glassPill },
-  cityText: { flexShrink: 1, fontSize: 15, fontFamily: Fonts.uiSemiBold, color: Colors.ink },
-  eyebrow: { fontFamily: Fonts.uiMedium, fontSize: 16, color: Colors.peach },
-  title: { fontFamily: Fonts.display, color: Colors.ink, fontSize: 34, letterSpacing: -1 },
-  moodAction: { flexGrow: 1, flexBasis: 0, minHeight: 114, padding: 11, borderRadius: 19, borderCurve: 'continuous', justifyContent: 'flex-end', overflow: 'hidden', backgroundColor: '#332C25' },
-  moodActionAccent: { flexBasis: 'auto', minHeight: 146, padding: 20, borderRadius: 26 },
-  moodActionPressed: { opacity: 0.82, transform: [{ scale: 0.982 }] },
-  hero: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  dice: { backgroundColor: Colors.peach, width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '10deg' }] },
-  heroLabel: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 29, letterSpacing: -0.8 },
-  subtitle: { fontFamily: Fonts.uiMedium, color: Colors.ink, fontSize: 15 },
-  moodLabel: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 17, letterSpacing: -0.3 },
-  hub: { flexDirection: 'row', gap: 6 },
-  shortcut: { flex: 1, minHeight: 56, gap: 7, alignItems: 'center', justifyContent: 'center' },
-  link: { color: Colors.ink, fontFamily: Fonts.uiMedium, fontSize: 14 },
-  sectionTitle: { fontFamily: Fonts.display, fontSize: 24, color: Colors.ink, flexShrink: 1, letterSpacing: -0.5 },
+  city: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44, alignSelf: 'flex-start' },
+  shuffle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.glassPill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  eyebrow: { fontWeight: '500', fontSize: 15, color: Colors.peach },
+  title: { fontWeight: '700', flexShrink: 1, color: Colors.ink, fontSize: 32, letterSpacing: -1 },
+  tile: {
+    flexGrow: 1,
+    flexBasis: 0,
+    flexShrink: 1,
+    minWidth: 0,
+    minHeight: 164,
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: '#2d2622',
+  },
+  moodButton: {
+    flexGrow: 1,
+    minHeight: 106,
+    padding: 12,
+    paddingBottom: 3,
+    justifyContent: 'space-between',
+    gap: 20,
+  },
+  symbol: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#11100eb3',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moodLabel: {
+    color: 'white',
+    fontSize: 21,
+    fontWeight: '700',
+    letterSpacing: -0.7,
+    textShadowColor: '#000a',
+    textShadowRadius: 6,
+    textShadowOffset: { width: 0, height: 1 },
+  },
+  caption: { minHeight: 49, paddingHorizontal: 12, paddingBottom: 11, gap: 3 },
+  venue: { flexShrink: 1, color: Colors.ink, fontSize: 13, fontWeight: '500' },
+  credit: { color: '#eee8de', fontSize: 11 },
+  hub: { flexDirection: 'row', gap: 8 },
+  shortcut: {
+    flex: 1,
+    minHeight: 45,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 5,
+    borderRadius: 16,
+    backgroundColor: Colors.glassPill,
+  },
+  link: { flexShrink: 1, color: Colors.ink, fontWeight: '500', fontSize: 14 },
+  sectionTitle: { fontWeight: '700', fontSize: 20, color: Colors.ink, flexShrink: 1, letterSpacing: -0.5 },
   pressed: { opacity: 0.6 },
   loadingCard: { backgroundColor: Colors.glassPill, padding: 18, gap: 10, borderRadius: 20 },
   loadingTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 17, color: Colors.ink },
   loadingBody: { fontFamily: Fonts.ui, fontSize: 15, color: Colors.textSecondary },
-  browseButton: { backgroundColor: Colors.peach, flexDirection: 'row', alignItems: 'center', borderRadius: 23, minHeight: 46, justifyContent: 'center' },
+  browseButton: {
+    backgroundColor: Colors.peach,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 23,
+    minHeight: 46,
+    justifyContent: 'center',
+  },
   browseButtonText: { fontFamily: Fonts.uiSemiBold, fontSize: 15, color: Colors.inkDark },
 });
