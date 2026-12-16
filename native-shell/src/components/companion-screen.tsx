@@ -7,14 +7,14 @@ import {
   ArrowUpRight,
   Clock3,
   MapPin,
-  MessageCircle,
+
 } from "lucide-react-native";
 import { SlidersHorizontalIcon } from 'phosphor-react-native/src/icons/SlidersHorizontal';
 import { CoffeeIcon } from 'phosphor-react-native/src/icons/Coffee';
 import { HeartIcon } from 'phosphor-react-native/src/icons/Heart';
 import { CompassIcon } from 'phosphor-react-native/src/icons/Compass';
-import { BrandMark } from '@/src/components/brand-mark';
-import { nextEditorial, PLANNING_WELCOMES } from '@/src/content/editorial';
+
+
 import { usePlanningReminder } from '@/src/providers/notification-provider';
 import {
   ActivityIndicator,
@@ -47,20 +47,20 @@ import { Colors, Fonts } from "@/src/theme/tokens";
 type Turn = CompanionTurn;
 const STARTERS = [
   {
-    title: "A little date night",
-    detail: "Dinner, then somewhere to wander",
+    title: "Date night",
+    detail: "Sushi and a walk",
     query: "A relaxed date night for two. Sushi, then somewhere to wander.",
     icon: HeartIcon,
   },
   {
-    title: "Take it slow",
-    detail: "Coffee. Fresh air. No big agenda.",
+    title: "Coffee break",
+    detail: "Coffee and fresh air",
     query: "It’s been a long week. A warm drink and a little fresh air would be nice.",
     icon: CoffeeIcon,
   },
   {
-    title: "A change of scene",
-    detail: "Something to get me out of my routine",
+    title: "Gallery visit",
+    detail: "Art and a café",
     query: "I want to get out of my routine. An art gallery and somewhere for coffee?",
     icon: CompassIcon,
   },
@@ -73,9 +73,9 @@ export function CompanionScreen({
 }) {
   const router = useRouter(),
     insets = useSafeAreaInsets();
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { location } = useEchooLocation();
-  const [welcome] = useState(() => nextEditorial('planning-welcome', PLANNING_WELCOMES));
+  const [history,showHistory] = useState(false);
   const setPlanningReminder = usePlanningReminder();
   const [input, setInput] = useState(""),
     [turns, setTurns] = useState<Turn[]>([]),
@@ -85,7 +85,7 @@ export function CompanionScreen({
     [visibility, setVisibility] = useState(0),
     [restoring, setRestoring] = useState(true),
     [waitSeconds, setWaitSeconds] = useState(0),
-    [resumed, setResumed] = useState(false);
+    [, setResumed] = useState(false);
   const previous = useRef<CompanionResponse | null>(null),
     controller = useRef<AbortController | null>(null),
     locked = useRef(false),
@@ -111,6 +111,7 @@ export function CompanionScreen({
       previous.current = null;
       retry.current = null;
       setTurns([]);
+      showHistory(false);
       setError("");
       setInput("");
       setResumed(false);
@@ -184,6 +185,7 @@ export function CompanionScreen({
     if (!value || locked.current) return;
     locked.current = true;
     setBusy(true);
+    showHistory(false);
     setError("");
     setInput("");
     // Sending an unchanged failed draft is the same operation as Try again.
@@ -250,7 +252,7 @@ export function CompanionScreen({
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <View style={[styles.nav, { paddingTop: Math.max(insets.top, 44) + 6 }]}>
+      <View style={[styles.nav, { paddingTop: Math.max(insets.top, 12) }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close planner"
@@ -262,8 +264,7 @@ export function CompanionScreen({
           <ArrowLeft size={22} color={Colors.ink} />
         </Pressable>
         <View style={styles.navTitle}>
-          <BrandMark size="small" />
-          <Text style={styles.navSuffix}>with you</Text>
+          <Text style={styles.navName}>Plan an outing</Text>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -276,7 +277,7 @@ export function CompanionScreen({
       </View>
       <ScrollView
         ref={scroll}
-        contentInsetAdjustmentBehavior="automatic"
+        contentInsetAdjustmentBehavior="never"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         contentContainerStyle={styles.content}
@@ -297,24 +298,16 @@ export function CompanionScreen({
           <Text style={styles.locationText}>{location.label}</Text>
           <ArrowUpRight size={14} color={Colors.peach} />
         </Pressable>
-        {resumed && turns.length ? <View style={styles.resumeNote}><MessageCircle size={14} color={Colors.peach} /><Text style={styles.note}>Right where we left off.</Text></View> : null}
-        {last?.context?.length ? <View style={styles.contextSection}>
-          <Text style={styles.contextLabel}>KEEPING IN MIND</Text>
-          <View style={styles.contextChips}>{last.context.map((item) => <View key={item} style={styles.contextChip}><Text style={styles.contextText}>{item}</Text></View>)}</View>
+        {turns.length ? <View style={[styles.contextChips,{justifyContent:'space-between'}]}>
+          {turns.length > 1 ? <Pressable accessibilityRole="button" accessibilityState={{expanded:history}}
+            onPress={()=>showHistory(!history)} style={styles.retry}>
+            <Text style={styles.retryLabel}>{history?'Hide history':'Earlier requests'}</Text>
+          </Pressable> : null}
+          <Pressable accessibilityRole="button" disabled={busy || restoring} onPress={reset} style={styles.retry}><Text style={styles.retryLabel}>Start fresh</Text></Pressable>
         </View> : null}
         {!turns.length ? (
           <>
-            <View style={styles.hero}>
-              <BrandMark size="large" />
-              <Text style={styles.eyebrow}>GOOD COMPANY. BETTER PLANS.</Text>
-              <Text style={styles.title}>
-                {welcome.title}{"\n"}
-                <Text style={styles.italic}>{welcome.accent}</Text>
-              </Text>
-              <Text style={styles.body}>
-                {welcome.body}
-              </Text>
-            </View>
+            <Text style={styles.title}>Pick a starting point</Text>
             <View style={styles.starters}>
               {STARTERS.map((starter) => (
                 <Pressable
@@ -336,20 +329,9 @@ export function CompanionScreen({
                 </Pressable>
               ))}
             </View>
-            <View style={styles.taste}>
-              <Text style={styles.eyebrow}>A STARTING POINT, NOT A BOX</Text>
-              <Text style={styles.tasteText}>
-                {profile
-                  ? `${profile.energy === "hype" ? "Lively" : profile.energy === "curious" ? "Curious" : "Chill"} energy · ${profile.budget} budget`
-                  : "Your preferences, your pace"}
-              </Text>
-              <Text style={styles.note}>
-                No need to get the request just right. We can change our minds as we go.
-              </Text>
-            </View>
           </>
         ) : null}
-        {turns.map((turn) => (
+        {(history ? turns : turns.slice(-1)).map((turn) => (
           <View key={turn.id} style={styles.turn}>
             <View style={styles.userBubble}>
               <Text selectable style={styles.userText}>
@@ -358,11 +340,11 @@ export function CompanionScreen({
             </View>
             {turn.response ? (
               <View style={styles.answer}>
-                <View style={styles.answerByline}><BrandMark size="small" /></View>
+
                 <Text selectable style={styles.answerText}>
                   {turn.response.message}
                 </Text>
-                {turn.response.callback ? (
+                {history && turn.response.callback ? (
                   <Text style={styles.callback}>{turn.response.callback}</Text>
                 ) : null}
                 {turn.response.plan ? (
@@ -395,7 +377,7 @@ export function CompanionScreen({
                 ) : null}
                 {!turn.response.plan && turn.response.places?.length ? <View style={styles.possibilities}>
                   <Text style={styles.eyebrow}>PLACES TO CONSIDER</Text>
-                  <Text style={styles.note}>These are possibilities, not a checked route yet.</Text>
+
                   {turn.response.places.map((place) => <CompanionPlace key={place.id} place={place} />)}
                 </View> : null}
                 {turn.response.notices.map((notice) => (
@@ -411,7 +393,7 @@ export function CompanionScreen({
           <View accessibilityLiveRegion="polite" style={styles.thinking}>
             <ActivityIndicator size="small" color={Colors.peach} />
             <Text style={styles.note}>
-              {restoring ? "Picking up our conversation…" : waitSeconds < 5 ? "Let me think of something you’ll like…" : waitSeconds < 14 ? "Putting the details together…" : "Taking a little longer. I’m still with you…"}
+              {restoring ? "Opening planner…" : waitSeconds < 12 ? "Finding places…" : "Still searching…"}
             </Text>
           </View>
         ) : null}
@@ -433,7 +415,7 @@ export function CompanionScreen({
                 <Text style={styles.retryLabel}>Try again</Text>
               </Pressable>
             ) : null}
-            {!busy ? <Pressable accessibilityRole="button" onPress={reset} style={styles.retry}><Text style={styles.note}>Start fresh</Text></Pressable> : null}
+            {!busy && !turns.length ? <Pressable accessibilityRole="button" onPress={reset} style={styles.retry}><Text style={styles.note}>Start fresh</Text></Pressable> : null}
           </View>
         ) : null}
         {last && !busy ? (
@@ -467,7 +449,7 @@ export function CompanionScreen({
             onChangeText={setInput}
             maxLength={1200}
             multiline
-            placeholder={turns.length ? "What are you thinking?" : "A mood, a craving, a what-if…"}
+            placeholder={turns.length ? "Change this plan…" : "Or describe your outing…"}
             placeholderTextColor={Colors.textSecondary}
             style={styles.input}
           />
@@ -530,7 +512,7 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: 22,
     paddingBottom: 28,
-    gap: 24,
+    gap: 14,
     width: "100%",
     maxWidth: 720,
     alignSelf: "center",
@@ -580,8 +562,8 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: Fonts.display,
     color: Colors.ink,
-    fontSize: 40,
-    lineHeight: 46,
+    fontSize: 30,
+    lineHeight: 37,
     letterSpacing: -1.4,
   },
   italic: { fontFamily: Fonts.displayItalic, color: Colors.peach },
@@ -598,7 +580,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 14,
     padding: 16,
-    minHeight: 84,
+    minHeight: 72,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: Colors.borderLight,

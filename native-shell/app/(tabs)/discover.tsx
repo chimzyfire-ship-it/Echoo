@@ -1,7 +1,7 @@
 import {AddToCalendar} from '@/src/calendar/shared';
 import {cityEntry} from '@/src/calendar/model';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useEffect, useState, useRef, useMemo } from 'react';
+import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import {
@@ -32,6 +32,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppleScrollRail } from '@/src/components/apple-scroll-rail';
+import { TrailerPlayer } from '@/src/components/trailer-player';
 import { DiscoverSearch } from '@/src/components/discover-search';
 import { ActivityStrip } from '@/src/components/activity-strip';
 import { CulturePicker } from '@/src/components/culture-picker';
@@ -45,6 +46,7 @@ import { useEchooLocation } from '@/src/providers/location-provider';
 import { getMoviesFeed, getTicketsForSale } from '@/src/services/api';
 import { DISCOVER_CATEGORIES as CATEGORIES, filteredPlaces, rankSearch } from '@/src/services/discover-categories';
 import { discoveryQuery } from '@/src/services/discovery-query';
+import { discoveryRows, hasPhoto, localFirst, gridColumns } from '@/src/services/place-presentation';
 import { cachePlace } from '@/src/services/place-cache';
 import { unsupportedLocationMessage } from '@/src/services/location';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -85,9 +87,10 @@ export default function DiscoverScreen() {
   const initial = CATEGORIES.find(c => c.key === incoming)?.key;
   const [intent, setIntent] = useState(initial ?? 'discover');
   const [categoriesExpanded, setCategoriesExpanded] = useState(false);
+  const [playing, play] = useState<MovieItem | null>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [cultureOpen, setCultureOpen] = useState(false);
-  const list = useRef<FlatList<DiscoveryCard>>(null);
+  const list = useRef<FlatList<DiscoveryCard[]>>(null);
   const deferredSearch = search.trim().replace(/\s+/g,' ');
   const overview = !culture && !deferredSearch && intent === 'discover';
   const showEvents = overview || (!culture && !search && intent === 'events');
@@ -111,7 +114,7 @@ export default function DiscoverScreen() {
 
   const cinemaQuery = useQuery({
     enabled: overview,
-    queryKey: ['discover-cinema-feed'],
+    queryKey: ['movies-feed'],
     queryFn: ({ signal }) => getMoviesFeed(signal),
     staleTime: 120_000,
   });
@@ -129,22 +132,23 @@ export default function DiscoverScreen() {
 
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
-  const featureWidth = Math.min(width - 58, 450);
+
   const isSearch = Boolean(deferredSearch);
   const feed = discovery.data?.pages[0];
-  const nearbyCards = overview ? filteredPlaces(feed?.nearby.items ?? [], 'discover') : [];
-  const idOf = (card: DiscoveryCard) => card.canonicalId || card.id;
-  const featuredIds = new Set(nearbyCards.map(idOf));
-  const recommendedCards = overview ? filteredPlaces(feed?.recommended.items ?? [], 'discover')
-    .filter(place => !featuredIds.has(idOf(place))).slice(0, 4) : [];
-  recommendedCards.forEach(place => featuredIds.add(idOf(place)));
-  const mainCards = useMemo(() => rankSearch(filteredPlaces((discovery.data?.pages ?? []).flatMap(page =>
-    [...page.all.items, ...page.nearby.items, ...page.recommended.items]),
-    isSearch ? 'search' : intent, culture).filter(place => !featuredIds.has(idOf(place))),deferredSearch), [discovery.data, intent, culture, deferredSearch]);
-  const currentCategory = CATEGORIES.find((c) => c.key === intent);
-  const featureTitle = overview ? 'Nearby picks' : currentCategory?.label;
-  const mainTitle = isSearch ? 'Results for “' + deferredSearch + '”' : overview ? 'More to explore' : culture ? culture.label + ' · ' + mainCards.length + ' matches' : undefined;
-  const columns = fontScale > 1.25 || width < 350 ? 1 : width >= 1000 ? 4 : width >= 760 ? 3 : 2;
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set());
+  const onUnavailable = useCallback((url: string) => {
+    setBroken(old => old.has(url) ? old : new Set([...old, url]));
+  }, []);
+  const mainCards = useMemo(() => {
+    const cards = filteredPlaces((discovery.data?.pages ?? []).flatMap(page =>
+      [...page.all.items, ...page.nearby.items, ...page.recommended.items]),
+      isSearch ? 'search' : intent, culture);
+    return isSearch ? rankSearch(cards, deferredSearch) : localFirst(cards, location.city, broken);
+  }, [discovery.data, intent, culture, deferredSearch, location.city, broken]);
+  const currentCategory = CATEGORIES.find(c => c.key === intent);
+  const mainTitle = isSearch ? 'Results for “' + deferredSearch + '”' : culture ? culture.label + ' · ' + mainCards.length + ' matches' : undefined;
+  const columns = gridColumns(width, fontScale);
+  const rows = useMemo(() => discoveryRows(mainCards, columns, broken), [mainCards, columns, broken]);
   const country = location.market?.country ?? 'CA';
   function choose(key: string) {
     void triggerHaptic.selection();
@@ -155,20 +159,24 @@ export default function DiscoverScreen() {
     <View style={styles.screen}>
       <LinearGradient pointerEvents="none" colors={['#241F1B', '#141312', '#111110']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
       <FlatList
-        ref={list} key={columns} numColumns={columns} data={mainCards}
-        keyExtractor={place => place.canonicalId || place.id}
+        ref={list} data={rows}
+        keyExtractor={row => row[0].canonicalId || row[0].id}
         style={{ marginTop: insets.top }}
         contentContainerStyle={styles.content}
-        columnWrapperStyle={columns > 1 ? { gap: 14 } : undefined}
         initialNumToRender={4} windowSize={5} maxToRenderPerBatch={6}
         keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={discovery.isRefetching && !discovery.isFetchingNextPage}
-          onRefresh={() => { void discovery.refetch(); if (showEvents) void ticketsQuery.refetch(); }} tintColor={Colors.peach} />}
+          onRefresh={() => { setBroken(new Set()); void discovery.refetch(); if (showEvents) void ticketsQuery.refetch(); }} tintColor={Colors.peach} />}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => <View style={{ width: (width - 40 - (columns - 1) * 14) / columns }}>
-          <EditorialPlaceCard place={item} featured={mainCards.length===1 || columns===1} onPress={() => openPlace(item)} />
+        renderItem={({item: row}) => <View style={{flexDirection:'row', gap:10}}>
+          {row.map(place => <View key={place.canonicalId || place.id} style={{flex:1, minWidth:0}}>
+            <EditorialPlaceCard place={place} compact textOnly={!hasPhoto(place,broken)}
+              onUnavailable={onUnavailable} onPress={() => openPlace(place)} />
+          </View>)}
+          {hasPhoto(row[0], broken) && Array.from({length: columns - row.length}, (_,i) =>
+            <View key={'space-' + i} style={{flex:1}} />)}
         </View>}
-        ListHeaderComponent={<View style={{ gap: 16 }}>
+        ListHeaderComponent={<View style={{ gap: 10 }}>
         <View style={styles.filterRow}>
           <Pressable accessibilityRole="button" accessibilityLabel={'Change city, currently ' + location.label}
             onPress={() => setLocationOpen(true)} style={styles.locationButton}>
@@ -211,21 +219,29 @@ export default function DiscoverScreen() {
         {discovery.isLoading ? (
           <ScreenLoading label="Finding places…" />
         ) : discovery.isError && !feed ? (
-          <ScreenMessage title="Discover could not load" body="Check your connection and try again."
+          <ScreenMessage title="Discover could not load" body="Pull down to refresh or check your connection."
             action={<PrimaryButton label="Try again" onPress={() => discovery.refetch()} />} />
         ) : feed?.supported === false ? (
-          <ScreenMessage title={'Discovery unavailable for ' + location.city} body={unsupportedLocationMessage(location, feed.reason)} />
+          <ScreenMessage title={'Could not load ' + location.city} body={unsupportedLocationMessage(location, feed.reason)}
+            action={<PrimaryButton label="Change location" onPress={() => setLocationOpen(true)} />} />
         ) : (
           <>
-            {!isSearch && nearbyCards.length ? (
-              <View style={styles.section}>
-                <View style={styles.featureHead}><View style={{ flex: 1, gap: 4 }}><Text style={styles.sectionTitle}>{featureTitle}</Text></View></View>
-                <AppleScrollRail bleedMargin={20} snapToInterval={featureWidth + 14} decelerationRate="fast" contentContainerStyle={styles.featureRail}>
-                  {nearbyCards.map((place) => <View key={place.id} style={{ width: featureWidth }}><EditorialPlaceCard place={place} featured onPress={() => openPlace(place)} /></View>)}
-                </AppleScrollRail>
-              </View>
-            ) : null}
-
+            {mainCards.length ? (mainTitle ? <Text style={styles.sectionTitle}>{mainTitle}</Text> : null) : !(showEvents && ticketsQuery.data?.length) ?
+              <Text style={styles.empty}>{feed?.liveSearch?.status === 'unavailable' ?
+                'Live search is unavailable. Pull down to retry.' :
+                'No confirmed matches in ' + location.label + (discovery.hasNextPage ? ' on this page. Try loading more.' : culture ? '. Change the activity or clear the culture lens.' : '. Try another activity or search.')}</Text> : null}
+          </>
+        )}
+        </View>}
+        ListFooterComponent={<View style={{ gap: 12 }}>
+            {discovery.isError && feed ? <Text style={styles.empty}>{discovery.isFetchNextPageError ? 'More places could not load. Your current results are still here.' : 'Could not refresh places. Your current results are still here.'}</Text> : null}
+            {discovery.hasNextPage ? <PrimaryButton
+              label={discovery.isFetchNextPageError ? 'Try loading more again' : 'Load more places'}
+              variant="secondary"
+              loading={discovery.isFetchingNextPage}
+              disabled={discovery.isFetching}
+              onPress={() => { if (!discovery.isFetching) void discovery.fetchNextPage(); }}
+            /> : null}
             {/* Live Show Drops & Tickets Rail - shown on main discover */}
             {showEvents && ticketsQuery.data?.length ? (
               <View style={styles.section}>
@@ -284,8 +300,10 @@ export default function DiscoverScreen() {
                 <View style={styles.featureHead}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.sectionTitle}>Cinema room</Text>
-                    <Text style={styles.sectionSub}>Trailers worth planning a night around</Text>
                   </View>
+                  <Pressable style={styles.chip} accessibilityRole="button" onPress={() => router.push('/cinema')}>
+                    <Text style={styles.cultureText}>All films</Text>
+                  </Pressable>
                 </View>
                 <AppleScrollRail contentContainerStyle={styles.featureRail}>
                   {cinemaMovies.slice(0, 6).map((movie) => (
@@ -294,7 +312,7 @@ export default function DiscoverScreen() {
                       accessibilityRole="button"
                       onPress={() => {
                         void triggerHaptic.light();
-                        router.push('/cinema');
+                        play(movie);
                       }}
                       style={({ pressed }) => [styles.cinemaCard, pressed && styles.pressed]}
                     >
@@ -326,32 +344,6 @@ export default function DiscoverScreen() {
               </View>
             ) : null}
 
-            {!isSearch && recommendedCards.length ? (
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Picked for you</Text>
-                <AppleScrollRail bleedMargin={20} contentContainerStyle={styles.featureRail}>
-                  {recommendedCards.map(place => <View key={place.id} style={{width: 172}}>
-                    <EditorialPlaceCard place={place} onPress={() => openPlace(place)} />
-                  </View>)}
-                </AppleScrollRail>
-              </View>
-            ) : null}
-            {mainCards.length ? (mainTitle ? <Text style={styles.sectionTitle}>{mainTitle}</Text> : null) : !featuredIds.size && !(showEvents && ticketsQuery.data?.length) ?
-              <Text style={styles.empty}>{feed?.liveSearch?.status === 'unavailable' ?
-                'Live search is unavailable. Pull down to retry.' :
-                'No confirmed matches in ' + location.label + (discovery.hasNextPage ? ' on this page. Try loading more.' : culture ? '. Change the activity or clear the culture lens.' : '. Try another activity or search.')}</Text> : null}
-          </>
-        )}
-        </View>}
-        ListFooterComponent={<View style={{ gap: 12 }}>
-            {discovery.isError ? <Text style={styles.empty}>{discovery.isFetchNextPageError ? 'More places could not load. Your current results are still here.' : 'Could not refresh places. Your current results are still here.'}</Text> : null}
-            {discovery.hasNextPage ? <PrimaryButton
-              label={discovery.isFetchNextPageError ? 'Try loading more again' : 'Load more places'}
-              variant="secondary"
-              loading={discovery.isFetchingNextPage}
-              disabled={discovery.isFetching}
-              onPress={() => { if (!discovery.isFetching) void discovery.fetchNextPage(); }}
-            /> : null}
         </View>}
       />
       <Modal visible={categoriesExpanded} transparent animationType="slide" onRequestClose={() => setCategoriesExpanded(false)}>
@@ -375,6 +367,7 @@ export default function DiscoverScreen() {
           </View>
         </View>
       </Modal>
+      {playing ? <TrailerPlayer movie={playing} onClose={() => play(null)}/> : null}
       <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
       <CulturePicker visible={cultureOpen} onClose={() => setCultureOpen(false)} />
     </View>
@@ -385,7 +378,7 @@ const styles = StyleSheet.create({
   screen: { flex:1, backgroundColor:'#151413' },
   featureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   featureRail: { gap: 14, paddingRight: 2 },
-  content: { paddingHorizontal: 20, paddingBottom: 40, paddingTop: 8, gap: 20 },
+  content: { paddingHorizontal: 20, paddingBottom: 60, paddingTop: 4, gap: 16 },
   title: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 35, letterSpacing: -1, flexShrink:1 },
   locationButton: { flex:1, flexDirection:'row', alignItems:'center', minHeight:44, gap:6 },
   locationText: { color: Colors.peach, fontFamily: Fonts.uiSemiBold, fontSize: 16, flexShrink:1 },

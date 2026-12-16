@@ -1,3 +1,4 @@
+import { cachePlace, getCachedPlace } from '@/src/services/place-cache';
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { ArrowUpRight, Coffee, MapPin, Trees, Utensils } from "lucide-react-native";
@@ -17,7 +18,15 @@ export function CompanionPlace({ place, index, detail, footer }: {
   return (
     <View style={[styles.root, !hasPhoto && styles.capsule]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Explore ${place.name}${detail ? `, ${detail}` : ""}`}
-        onPress={() => router.push({ pathname: "/place/[id]", params: { id: place.id } })}
+        onPress={() => {
+          if (place.source === 'google_places' && !getCachedPlace(place.id)) {
+            cachePlace({id:place.id, canonicalId:null, source:place.source, title:place.name, type:'place',
+              address:place.address, city:'', category:place.category, description:'', latitude:null, longitude:null,
+              distanceMeters:null, startsAt:null, community:null, placement:null, features:[],
+              image:place.imageUrl ? {url:place.imageUrl, alt:place.name, authors:place.photoAuthors, source:place.source}:null});
+          }
+          router.push({ pathname: "/place/[id]", params: { id: place.id } });
+        }}
         style={({ pressed }) => [pressed && styles.pressed]}>
         {hasPhoto ? (
           <View style={styles.imageWrap}>

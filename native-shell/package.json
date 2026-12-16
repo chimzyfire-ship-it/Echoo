@@ -30,6 +30,7 @@
     "expo-network": "~58.0.6",
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.1.0",
+    "expo-screen-orientation": "58.0.4",
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "expo-three": "^8.0.0",
@@ -48,6 +49,7 @@
     "react-native-svg": "15.16.0",
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.4",
+    "react-native-webview": "14.0.1",
     "react-native-worklets": "0.13.0",
     "three": "^0.185.1"
   },

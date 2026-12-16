@@ -87,6 +87,10 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
 
   return {
     id,
+    gallery: Array.isArray(value.gallery) ? value.gallery.filter(photo => typeof photo?.url === 'string' &&
+      photo.url.startsWith('https://') && photo.source === 'google_places').slice(0, 3) : [],
+    providerRatingCount: numberOrNull(value.providerRatingCount) ?? undefined,
+    weekdayHours: Array.isArray(value.weekdayHours) ? value.weekdayHours.filter(h => typeof h === 'string').slice(0, 7) : [],
     providerRating: numberOrNull(value.providerRating) ?? undefined,
     priceLevel: text(value.priceLevel),
     openNow: typeof value.openNow === 'boolean' ? value.openNow : undefined,
@@ -101,7 +105,7 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
     title,
     category: text(value.category) || 'place',
     description: text(value.description),
-    city: text(value.city) || 'Greater Toronto Area',
+    city: text(value.city),
     address: text(value.address) || null,
     latitude: numberOrNull(value.latitude ?? value.lat),
     longitude: numberOrNull(value.longitude ?? value.lng),
@@ -142,7 +146,7 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
   };
 }
 
-function mapLane(value: unknown): DiscoveryLane {
+function mapLane(value: unknown, city:string): DiscoveryLane {
   const lane = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
   const pagination =
     lane.pagination && typeof lane.pagination === 'object'
@@ -152,7 +156,7 @@ function mapLane(value: unknown): DiscoveryLane {
     items: Array.isArray(lane.items)
       ? lane.items
           .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
-          .map(mapCard)
+          .map(item => mapCard({...item, city: text(item.city) || city}))
           .filter((item): item is DiscoveryCard => item !== null)
       : [],
     nextCursor: text(pagination.nextCursor) || null,
@@ -175,6 +179,7 @@ export async function getDiscovery(
   const isGps = input.location.mode === 'gps';
   const manual = isGps ? null : input.location.market ? input.location : manualMunicipalityLocation(input.location.city);
   if (!isGps && !manual) throw new EchooApiError('Select a listed city, not a region heading.', 422, 'invalid_city');
+  const selected = input.location.market ?? manual?.market;
   const payload = await edgeRequest<Record<string, unknown>>('explore-search', {
     body: {
       version: 2,
@@ -182,11 +187,11 @@ export async function getDiscovery(
       query: input.query,
       cultureSlug: input.cultureSlug || undefined,
       // A panned rectangle is a browsing request, never a GPS fix.
-      market: input.mapArea && input.location.market ? {
-        ...input.location.market,
+      market: input.mapArea && selected ? {
+        ...selected,
         lat: (input.mapArea.south + input.mapArea.north) / 2,
         lng: (input.mapArea.west + input.mapArea.east) / 2,
-      } : input.location.market,
+      } : selected,
       mapArea: input.mapArea,
       city: manual?.city ?? input.location.city,
       lat: isGps && !input.mapArea ? input.location.latitude : undefined,
@@ -212,7 +217,6 @@ export async function getDiscovery(
   if (input.mapArea && payload.supported !== false && rawLocation.scope !== 'map_area') {
     throw new EchooApiError('Area search is unavailable. Return to the city results to keep exploring.', 503, 'missing_map_search');
   }
-  const selected = input.location.market;
   if (selected && payload.supported !== false &&
       (rawLocation.country !== selected.country || rawLocation.city !== selected.name)) {
     throw new EchooApiError('We could not verify results for this location. Please try again later.', 503, 'market_mismatch');
@@ -229,7 +233,7 @@ export async function getDiscovery(
     reason: text(payload.reason) || undefined,
     location: {
       mode: input.location.mode,
-      market: input.location.market,
+      market: selected,
       city: text(rawLocation.city) || input.location.city,
       label: text(rawLocation.label) || input.location.label,
       latitude: input.location.latitude,
@@ -240,9 +244,9 @@ export async function getDiscovery(
       id: text(rawIntent.id) || input.intent,
       label: text(rawIntent.label) || input.intent,
     },
-    nearby: mapLane(payload.nearby),
-    recommended: mapLane(payload.recommended),
-    all: mapLane(payload.all),
+    nearby: mapLane(payload.nearby, text(rawLocation.city) || input.location.city),
+    recommended: mapLane(payload.recommended, text(rawLocation.city) || input.location.city),
+    all: mapLane(payload.all, text(rawLocation.city) || input.location.city),
   };
 }
 

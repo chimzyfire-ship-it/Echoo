@@ -36,6 +36,9 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  gallery?: DiscoveryImage[];
+  providerRatingCount?: number;
+  weekdayHours?: string[];
   providerRating?: number;
   priceLevel?: string;
   openNow?: boolean;

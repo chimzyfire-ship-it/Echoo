@@ -513,20 +513,20 @@ function inArea(area: SearchArea, lat: unknown, lng: unknown) {
 async function googleCard(place: any, country: string, input: {req: Request; city: string; lat?: number; lng?: number}) {
       const latitude = optionalDiscoveryNumber(place.location?.latitude);
       const longitude = optionalDiscoveryNumber(place.location?.longitude);
-      const photoName = cleanDiscoveryText(place.photos?.[0]?.name, 500);
-      const photoAuthors = Array.isArray(place.photos?.[0]?.authorAttributions)
-        ? place.photos[0].authorAttributions
-            .map((author: any) => ({
-              displayName: cleanDiscoveryText(author?.displayName, 160),
-              uri: cleanDiscoveryText(author?.uri, 500),
-            }))
-            .filter((author: { displayName: string }) =>
-              Boolean(author.displayName),
-            )
-        : [];
-      // The browser only receives a short-lived photo proxy URL, never a
-      // provider API key embedded in image markup.
-      const imageUrl = await signedPhotoUrl(input.req, photoName);
+      // Sign only a small gallery from photos returned by the original search.
+      // The app downloads additional images only inside the place viewer.
+      const photos = Array.isArray(place.photos) ? place.photos.slice(0, 4) : [];
+      const gallery = (await Promise.all(photos.map(async (photo: any) => {
+        const url = await signedPhotoUrl(input.req, photo?.name);
+        if (!url) return null;
+        const authors = Array.isArray(photo.authorAttributions)
+          ? photo.authorAttributions.map((a: any) => ({
+              displayName: cleanDiscoveryText(a?.displayName, 160),
+              uri: cleanDiscoveryText(a?.uri, 500),
+            })).filter((a: { displayName: string }) => Boolean(a.displayName))
+          : [];
+        return { url, alt: cleanDiscoveryText(place.displayName?.text, 160), source: 'google_places', authors };
+      }))).filter(Boolean);
       const ratingAverage = optionalDiscoveryNumber(place.rating);
       const ratingCount = Math.max(0, Number(place.userRatingCount || 0));
       // This is an observed popularity signal, not a claim about live capacity:
@@ -570,14 +570,10 @@ async function googleCard(place: any, country: string, input: {req: Request; cit
           latitude,
           longitude,
         ),
-        image: imageUrl
-          ? {
-              url: imageUrl,
-              alt: cleanDiscoveryText(place.displayName?.text, 160),
-              source: "google_places",
-              authors: photoAuthors,
-            }
-          : null,
+        image: gallery[0] ?? null,
+        gallery: gallery.slice(1),
+        providerRatingCount: ratingCount,
+        weekdayHours: place.currentOpeningHours?.weekdayDescriptions,
         features: (place.types || []).map((type: string) => type.replaceAll("_", " ")),
         community:
           ratingAverage === undefined

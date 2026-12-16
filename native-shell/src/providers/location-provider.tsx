@@ -83,8 +83,8 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       setLocation({
         mode: 'gps',
         market: context.market,
-        city: context.municipality || 'Ontario',
-        label: context.label || 'Near you in Ontario',
+        city: context.municipality || context.market?.name || 'Near you',
+        label: context.label || context.market?.name || 'Near you',
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
         accuracyMeters: context.accuracyMeters ?? position.coords.accuracy ?? undefined,
@@ -92,7 +92,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
       // Save only a verified selectable city, never device coordinates or GPS consent.
       const city = !context.market || (context.market.country === 'CA' && context.market.region === 'Ontario')
         ? manualMunicipalityLocation(context.municipality || '') : null;
-      if (city) { fallback.current = city; saveCity(city.city); }
+      if (city && !city.market) { fallback.current = city; saveCity(city.city); }
       return true;
     } catch (nextError) {
       if (request !== locationRequest.current) return false;
