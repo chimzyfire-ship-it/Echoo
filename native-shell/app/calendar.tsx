@@ -142,11 +142,11 @@ export default function CalendarScreen() {
     );
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{
         flex: 1,
         backgroundColor: '#11110f',
-        paddingTop: Platform.OS === 'ios' ? 22 : Math.max(12, insets.top),
+        paddingTop: Math.max(26, insets.top),
       }}
     >
       {editing && saved.isPending ? (

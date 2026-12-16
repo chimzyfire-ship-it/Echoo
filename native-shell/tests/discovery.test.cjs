@@ -45,15 +45,18 @@ test('Discover forwards page cursors and stops on exhausted or repeated cursors'
   let options, request;
   const stop = new Error('capture query options');
   const screen = load('../app/(tabs)/discover.tsx', {
-    react: { useState: (value) => [value, () => {}], useDeferredValue: (value) => value, useEffect: () => {} },
+    react: { useRef: () => ({current: null}), useState: (value) => [value, () => {}], useDeferredValue: (value) => value, useEffect: () => {} },
     'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) },
     'react-native': { StyleSheet: { create: (value) => value } },
     '@tanstack/react-query': { useInfiniteQuery: (value) => { options = value; throw stop; } },
     '@/src/providers/location-provider': { useEchooLocation: () => ({ location: { city: 'Toronto' } }) },
     '@/src/providers/culture-provider': { useCulture: () => ({ active: { slug: 'culture' } }) },
     '@/src/services/discover-categories': load('../src/services/discover-categories.ts', {}),
-    '@/src/services/culture': { cultureQueryForIntent: () => 'culture query' },
-    '@/src/services/api': { getDiscovery: async (value) => { request = value; } },
+    '@/src/services/discovery-query': load('../src/services/discovery-query.ts', {
+      './discover-categories': load('../src/services/discover-categories.ts', {}),
+      './culture': { cultureQueryForIntent: () => 'culture query' },
+      './api': { getDiscovery: async (value) => { request = value; } },
+    }),
     '@/src/theme/tokens': { Colors: {}, Fonts: {}, Spacing: {} },
   });
   assert.throws(() => screen.default(), (error) => error === stop);
@@ -69,7 +72,7 @@ test('Discover forwards page cursors and stops on exhausted or repeated cursors'
 test('activity pills use specific search requests and typed searches take priority', () => {
   const { DISCOVER_CATEGORIES, discoveryCategoryRequest } = load('../src/services/discover-categories.ts', {});
   const activities = DISCOVER_CATEGORIES.filter((category) => category.query);
-  assert.equal(activities.length, 14);
+  assert.equal(activities.length, 24);
   assert.equal(new Set(DISCOVER_CATEGORIES.map((category) => category.key)).size, DISCOVER_CATEGORIES.length);
   for (const category of activities) {
     const request = discoveryCategoryRequest(category.key);
@@ -129,4 +132,146 @@ test('a UK selection rejects legacy London Ontario responses and accepts UK plac
   const feed = await getDiscovery(input);
   assert.equal(feed.all.items[0].country, 'GB');
   assert.equal(feed.all.items[0].image.url, 'https://example.invalid/photo');
+});
+
+test('viewport request omits GPS data and refuses stale city responses', async () => {
+  let scope, body;
+  const market = { country: 'GB', name: 'London', region: 'England', lat: 51.5074, lng: -0.1278 };
+  const { getDiscovery } = load('../src/services/api.ts', {
+    '@/src/services/supabase': {
+      echooConfig: { supabaseUrl: 'https://example.invalid', supabaseAnonKey: 'test' },
+      supabase: { auth: { getSession: async () => ({ data: { session: null } }) } },
+    },
+  }, {
+    URL,
+    fetch: async (_url, options) => {
+      body = JSON.parse(options.body);
+      return { ok: true, json: async () => ({
+        location: { city: market.name, country: market.country, scope }, nearby: {}, recommended: {}, all: {},
+      }) };
+    },
+  });
+  const mapArea = { north: 51.6, south: 51.4, east: -0.2, west: -0.3 };
+  const input = { intent: 'food', query: 'restaurant', mapArea, location: {
+    mode: 'gps', city: market.name, market, latitude: market.lat, longitude: market.lng,
+  } };
+  await assert.rejects(getDiscovery(input), /Area search is unavailable/);
+  scope = 'map_area';
+  await getDiscovery(input);
+  assert.deepEqual(body.mapArea, mapArea);
+  assert.equal(body.lat, undefined);
+  assert.equal(body.lng, undefined);
+  assert.equal(body.radiusMeters, undefined);
+  assert.equal(body.market.lat, 51.5);
+  assert.equal(body.market.lng, -0.25);
+});
+
+const geo = load('../src/maps/model.ts', {
+  '../services/location': load('../src/services/location.ts', {}),
+});
+const london = { latitude: 51.5, longitude: -0.12, latitudeDelta: 0.05, longitudeDelta: 0.05 };
+const place = { id: 'abc', title: 'A', source: 'echoo', latitude: 51.5, longitude: -0.12 };
+
+test('Maps prioritizes GPS and national markets over duplicate city names', () => {
+  const location = { mode: 'manual', city: 'London' };
+  assert.ok(geo.cityRegion(location).longitude < -80);
+  const market = { country: 'GB', lat: 51.507, lng: -0.127 };
+  assert.equal(geo.cityRegion({ ...location, market }).longitude, -0.127);
+  assert.equal(geo.cityRegion({ ...location, market, mode: 'gps', ...london }).latitude, 51.5);
+  assert.equal(geo.areaIssue(london, 'GB'), '');
+  assert.equal(geo.areaIssue(london, 'CA'), 'Change country');
+  assert.equal(geo.areaIssue({ ...london, latitudeDelta: 1 }, 'GB'), 'Zoom in to search');
+});
+
+test('Maps discards invalid, duplicate and out-of-area markers without forging zero coordinates', () => {
+  const cards = [place, place, { ...place, id: 'b', latitude: null }, { ...place, id: 'c', longitude: Infinity },
+    { ...place, id: 'd', latitude: 91 }, { ...place, id: 'e', longitude: 0.12 }];
+  const items = geo.uniquePlaces(cards, geo.bounds(london));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'abc');
+  assert.equal(geo.hasPoint({ longitude: 0, latitude: 51.4 }), true);
+});
+
+test('clusters split with zoom and shared entrances resolve to rows', () => {
+  const other = { ...place, id: 'b', latitude: 51.501 };
+  const group = geo.clusters([place, other], london, 375, 440);
+  assert.equal(group.length, 1);
+  const closer = geo.clusterRegion(group[0], london);
+  assert.ok(closer.latitudeDelta < london.latitudeDelta);
+  assert.equal(geo.clusters([place, other], { ...closer, latitudeDelta: 0.004 }, 375, 440).length, 2);
+  const same = geo.clusters([place, { ...place, id: 'other' }], london, 375, 440);
+  assert.equal(geo.clusterRegion(same[0], london), null);
+  assert.equal(same[0].items.length, 2);
+});
+
+test('Apple map excludes provider content and directions retain Google place identity', () => {
+  const [regular, google, photo] = geo.uniquePlaces([place,
+    { ...place, id: 'google:x#y', source: 'google_places' },
+    { ...place, id: 'photo', image: { source: 'google_places' } }]);
+  assert.equal(geo.canPlot(regular, false), true);
+  assert.equal(geo.canPlot(google, false), false);
+  const pins = geo.plotItems([regular, google, photo], false);
+  assert.equal(pins.length, 2);
+  assert.equal(pins[1].place.image, null);
+  assert.equal(photo.place.image.source, 'google_places');
+  assert.equal(geo.canPlot(google, true), true);
+  assert.equal(new URL(geo.directions(regular, true)).hostname, 'maps.apple.com');
+  assert.equal(new URL(geo.directions(google, true)).searchParams.get('destination_place_id'), 'x#y');
+});
+
+test('calendar map only shows current or upcoming local stops with valid coordinates', () => {
+  const entry = { id: '1', start: 1000, minutes: 5, stops: [place, { ...place, longitude: -79 }, { latitude: null }] };
+  const stops = geo.planStops([entry, { ...entry, id: '2', start: -1000000 }], london, 2000);
+  assert.equal(stops.length, 1);
+  assert.equal(stops[0].id, 'stop:1:0');
+});
+
+test('fit results includes every pin with room for labels and handles empty and single results', () => {
+  const points = [place, { latitude: 51.7, longitude: 0.08 }, { latitude: 51.45, longitude: -0.1 }];
+  const fit = geo.fitRegion(points);
+  assert.equal(geo.fitRegion([]), null);
+  assert.ok(geo.fitRegion([place]).latitudeDelta > 0);
+  assert.ok(points.every(point => geo.inside(point, geo.bounds(fit))));
+  assert.ok(fit.latitudeDelta > 0.25);
+});
+
+test('focused activities require evidence in every lane and intersect with culture', () => {
+  const { filteredPlaces, matchesDiscoveryCategory } = load('../src/services/discover-categories.ts', {});
+  const lens = { slug: 'ng', aliases: ['Nigeria','Nigerian','Naija'] };
+  const food = {id:'a', source:'google_places',title:'Naija Kitchen',category:'restaurant',description:'Park Street',features:[]};
+  const venue = {...food,id:'b',title:'Theatre Royal',category:'performing arts theater'};
+  const wrong = {...food,id:'c',title:'London Kitchen',description:'Nigeria Road'};
+  const tagged = {...wrong,id:'d',source:'echoo',description:'',features:['culture:ng']};
+  assert.deepEqual([...filteredPlaces([food,venue,food,wrong,tagged],'food',lens)].map(p=>p.id),['a','d']);
+  assert.equal(matchesDiscoveryCategory(food,'parks'),false);
+  assert.equal(matchesDiscoveryCategory(venue,'theatre'),true);
+  assert.equal(matchesDiscoveryCategory(venue,'events'),false);
+  assert.equal(matchesDiscoveryCategory({...venue,type:'event'},'events'),true);
+  for (const key of ['music','sports','cafes','nightlife','comedy','cocktails','art','markets','late-night','tourism']) {
+    assert.equal(matchesDiscoveryCategory(food,key),false,key);
+  }
+});
+test('map filters handle missing data, free venues and stale opening hours',()=>{
+  const item={...place,place:{priceLevel:'PRICE_LEVEL_FREE',openNow:true,checkedAt:1000}};
+  assert.ok(geo.passesFilters(item,{budget:0,hours:'Open now'},london,2000));
+  assert.equal(geo.passesFilters(item,{hours:'Open now'},london,400000),false);
+  assert.equal(geo.passesFilters(item,{rated:true},london,2000),false);
+});
+test('queued edits preserve independent likes and saves and compact repeated toggles',()=>{
+  const {applyEdit}=load('../src/services/place-reactions.ts',{});
+  let data={rows:[],pending:[],offline:false};
+  const edit={kind:'liked',place_id:'google:abc',collection:'',remove:false};
+  data=applyEdit(data,edit);
+  data=applyEdit(data,{...edit,kind:'saved',collection:'London'});
+  data=applyEdit(data,{...edit,remove:true});
+  assert.equal(data.rows.length,1);
+  assert.equal(data.rows[0].collection,'London');
+  assert.equal(data.pending.length,2);
+  assert.equal(data.pending[1].remove,true);
+});
+test('search puts exact names first, ignores accents and keeps distinct branches',()=>{
+  const {rankSearch}=load('../src/services/discover-categories.ts',{});
+  const a={title:'Café Élan',category:'cafe',features:[],id:'a',address:'1 Street'};
+  const matches=rankSearch([{...a,id:'b',title:'Café Élan North'},a,{...a,id:'dup'},{...a,id:'c',address:'2 Street'}],'cafe elan');
+  assert.deepEqual([...matches].map(c=>c.id),['a','c','b']);
 });

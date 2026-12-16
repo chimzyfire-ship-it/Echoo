@@ -345,6 +345,15 @@ test('location-context and Explore V2 accept Ontario choices and return honest e
   assert.equal(gps.location.city, 'Ottawa');
   assert.equal(calls.at(-1).input.p_lat, 45.4215);
   assert.equal(calls.at(-1).input.p_city, null);
+  const mapArea = { south: 45.39, north: 45.41, west: -75.76, east: -75.74 };
+  const around = await (await handlers['explore-search'](request({
+    version: 2, city: 'Toronto', mapArea, includeLiveFallback: false,
+  }))).json();
+  assert.equal(around.location.scope, 'map_area');
+  assert.equal(calls.at(-1).input.p_city, null);
+  assert.equal(calls.at(-1).input.p_lat, 45.4);
+  assert.equal(calls.at(-1).input.p_lng, -75.75);
+  assert.ok(calls.at(-1).input.p_radius_meters > 1100);
   verifiedGps = null;
   for (const handler of Object.values(handlers)) {
     assert.equal((await handler(request({ version: 2, lat: 'invalid', lng: 'invalid' }))).status, 422);
@@ -442,4 +451,35 @@ test('live discovery keeps local branches, rejects foreign and distant places, s
   assert.equal(search.pageToken, 'page-two');
   assert.equal(second.all.items[0].id, 'google:third');
   assert.equal(second.all.pagination.hasMore, false);
+
+  const mapArea = { south: 51.495, north: 51.515, west: -0.13, east: -0.11 };
+  const areaSearch = (extra = {}) => handler(new Request('https://test.invalid', {
+    method: 'POST', body: JSON.stringify({ version: 2, market, query: 'coffee', city: 'London', mapArea, ...extra }),
+  }));
+  const area = await (await areaSearch()).json();
+  assert.equal(area.location.scope, 'map_area');
+  assert.equal(search.locationBias, undefined);
+  assert.deepEqual(search.locationRestriction.rectangle, {
+    low: { latitude: mapArea.south, longitude: mapArea.west },
+    high: { latitude: mapArea.north, longitude: mapArea.east },
+  });
+  assert.equal(search.textQuery, 'coffee');
+  assert.deepEqual(area.all.items.map(item => item.id), ['google:first']);
+  for (const lane of [area.nearby, area.recommended, area.all]) {
+    assert.ok(lane.items.every(card => card.distanceMeters === null && card.id === 'google:first'));
+  }
+  const named = await (await areaSearch({ query: 'Sample House' })).json();
+  assert.equal(search.locationRestriction, undefined);
+  assert.ok(Math.abs(search.locationBias.circle.center.latitude - 51.505) < 1e-9);
+  assert.deepEqual(named.all.items.map(item => item.id), ['google:first']);
+  const previous = search;
+  for (const extra of [
+    { mapArea: { ...mapArea, north: 54 } }, { mapArea: { ...mapArea, west: 0 } },
+    { mapArea: { ...mapArea, north: '51.515' } },
+    { mapArea: { south: 43.6, north: 43.7, west: -79.4, east: -79.3 } },
+    { version: 1 }, { lat: market.lat, lng: market.lng },
+  ]) {
+    assert.equal((await areaSearch(extra)).status, 422);
+    assert.equal(search, previous);
+  }
 });

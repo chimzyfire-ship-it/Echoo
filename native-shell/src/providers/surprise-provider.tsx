@@ -6,6 +6,7 @@ import { useAuth } from '@/src/providers/auth-provider';
 import { useSubscription } from './subscription-provider';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
+import { matchesCulture } from '@/src/services/discover-categories';
 import { getDiscovery } from '@/src/services/api';
 import { cultureQueryFor } from '@/src/services/culture';
 import { cachePlace } from '@/src/services/place-cache';
@@ -129,7 +130,7 @@ export function SurpriseProvider({ children }: { children: React.ReactNode }) {
             ...feed.nearby.items,
             ...feed.recommended.items,
             ...feed.all.items,
-          ]
+          ].filter(place => matchesCulture(place, activeCulture))
         : [];
       const choice = pool.length ? await pickSurprise(memberProfile, pool, activeLocation.city) : null;
       if (generationRef.current !== generation) return;

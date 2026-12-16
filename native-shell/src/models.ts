@@ -16,6 +16,8 @@ export type DiscoveryIntent =
 
 export type Market = { country: 'CA' | 'GB'; name: string; region: string; lat: number; lng: number };
 
+export type SearchArea = { north: number; south: number; east: number; west: number };
+
 export interface EchooLocation {
   market?: Market;
   mode: 'gta' | 'manual' | 'gps';
@@ -34,6 +36,12 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  providerRating?: number;
+  priceLevel?: string;
+  openNow?: boolean;
+  closesAt?: string;
+  checkedAt?: number;
+  utcOffset?: number;
   region?: string;
   country?: 'CA' | 'GB';
   id: string;

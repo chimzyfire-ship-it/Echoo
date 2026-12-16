@@ -12,6 +12,7 @@ import { Colors, Fonts } from '@/src/theme/tokens';
 const steps = [
   { key: 'home', title: 'Start with a feeling.', body: 'Ask Echoo for a plan. Your interests, budget and pace help shape the suggestions.' },
   { key: 'discover', title: 'Find your kind of place.', body: 'Explore places and activities. Follow what catches your eye and make it part of your day.' },
+  { key: 'maps', title: 'See the city together.', body: 'Move the map, search an area and tap a place for directions or to add it to your calendar.' },
   { key: 'link-up', title: 'Make room for connection.', body: 'Meet people with shared interests through Link Up. You choose when to connect.' },
   { key: 'profile', title: 'Your taste can change.', body: 'Visit your profile to update your preferences. Echoo can keep up with what feels like you.' },
 ] as const;

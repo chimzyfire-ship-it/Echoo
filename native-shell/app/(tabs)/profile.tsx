@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Tabs, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronRight, LogOut, Ticket, Pencil, RefreshCw } from 'lucide-react-native';
+import { Bookmark, ChevronRight, LogOut, Ticket, Pencil, RefreshCw } from 'lucide-react-native';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/src/components/primary-button';
@@ -95,6 +95,9 @@ export default function ProfileScreen() {
         </View>
       ) : null}
 
+      <Pressable accessibilityRole="button" onPress={() => router.push('/library')} style={styles.accountRow}>
+        <Bookmark size={18} color={Colors.peach}/><Text style={styles.accountLabel}>Saved &amp; liked places</Text><ChevronRight size={18} color={Colors.peach}/>
+      </Pressable>
       <Pressable accessibilityRole="button" onPress={() => router.push('/planning-memory')} style={styles.accountRow}>
         <Pencil size={18} color={Colors.peach}/><Text style={styles.accountLabel}>Planning memory & saved routes</Text><ChevronRight size={18} color={Colors.peach}/>
       </Pressable>

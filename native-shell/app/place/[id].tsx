@@ -1,3 +1,5 @@
+import { LikePlace, SavePlace } from '@/src/maps/saved';
+import { hasPoint } from '@/src/maps/model';
 import {AddToCalendar} from '@/src/calendar/shared';
 import { useDiscoveryImage, photoCredit } from '@/src/components/use-discovery-image';
 import { useState } from 'react';
@@ -281,6 +283,17 @@ export default function PlaceDetailScreen() {
         {hasCoords && section !== 'stays' ? <NearbyStays key={`${latitude}:${longitude}`} latitude={latitude} longitude={longitude} destinationName={name} /> : null}
 
         <AddToCalendar entry={{ id: '', title: name, kind: cached?.type === 'event' ? 'Event' : 'Place', start: Date.parse(cached?.startsAt || text(place.starts_at)), minutes: 60, location: address || name, stops: hasCoords ? [{ name, address, latitude, longitude }] : undefined }} />
+        {cached && hasPoint(cached) ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <PrimaryButton label="Show on map" variant="secondary" icon={<MapPin size={18} color={Colors.peach} />}
+                onPress={() => router.navigate({ pathname: '/(tabs)/maps', params: {
+                  focusId: routeId, request: String(Date.now()), category: 'discover', search: '',
+                } })} />
+            </View>
+            <LikePlace place={cached} /><SavePlace place={cached} />
+          </View>
+        ) : null}
         <Text style={styles.sectionLabel}>GET THERE & CONNECT</Text>
         <View style={styles.actions}>
           {hasCoords ? (

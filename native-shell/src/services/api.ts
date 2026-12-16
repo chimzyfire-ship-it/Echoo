@@ -5,6 +5,7 @@ import type {
   DiscoveryLane,
   DiscoveryIntent,
   EchooLocation,
+  SearchArea,
   MovieItem,
   PlaceDetail,
   QuickPlan,
@@ -71,7 +72,7 @@ export async function edgeRequest<T>(
   }, { signal: options.signal, timeoutMs: options.timeoutMs ?? (['quick-plan', 'plan-engine', 'companion-plan'].includes(name) ? 65000 : 30000) });
 }
 
-function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
+export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
   const id = text(value.id) || text(value.place_id) || text(value.google_place_id);
   const title = text(value.title) || text(value.name);
   if (!id || !title) return null;
@@ -86,6 +87,12 @@ function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
 
   return {
     id,
+    providerRating: numberOrNull(value.providerRating) ?? undefined,
+    priceLevel: text(value.priceLevel),
+    openNow: typeof value.openNow === 'boolean' ? value.openNow : undefined,
+    closesAt: text(value.closesAt),
+    checkedAt: numberOrNull(value.checkedAt) ?? undefined,
+    utcOffset: numberOrNull(value.utcOffset) ?? undefined,
     region: text(value.region) || undefined,
     country: value.country === 'GB' ? 'GB' : 'CA',
     canonicalId: text(value.canonicalId) || text(value.canonical_id) || null,
@@ -158,6 +165,7 @@ export async function getDiscovery(
     intent: DiscoveryIntent;
     query: string;
     location: EchooLocation;
+    mapArea?: SearchArea;
     cultureSlug?: string;
     preferenceFeatureSlugs?: string[];
     cursor?: string;
@@ -173,12 +181,18 @@ export async function getDiscovery(
       intent: input.intent,
       query: input.query,
       cultureSlug: input.cultureSlug || undefined,
-      market: input.location.market,
+      // A panned rectangle is a browsing request, never a GPS fix.
+      market: input.mapArea && input.location.market ? {
+        ...input.location.market,
+        lat: (input.mapArea.south + input.mapArea.north) / 2,
+        lng: (input.mapArea.west + input.mapArea.east) / 2,
+      } : input.location.market,
+      mapArea: input.mapArea,
       city: manual?.city ?? input.location.city,
-      lat: isGps ? input.location.latitude : undefined,
-      lng: isGps ? input.location.longitude : undefined,
+      lat: isGps && !input.mapArea ? input.location.latitude : undefined,
+      lng: isGps && !input.mapArea ? input.location.longitude : undefined,
       radiusMeters:
-        isGps && input.location.latitude !== undefined && input.location.longitude !== undefined ? 100000 : undefined,
+        isGps && !input.mapArea && input.location.latitude !== undefined && input.location.longitude !== undefined ? 100000 : undefined,
       preferenceFeatureSlugs: input.preferenceFeatureSlugs ?? [],
       includeLiveFallback: true,
       limit: 20,
@@ -195,6 +209,9 @@ export async function getDiscovery(
     payload.location && typeof payload.location === 'object'
       ? (payload.location as Record<string, unknown>)
       : {};
+  if (input.mapArea && payload.supported !== false && rawLocation.scope !== 'map_area') {
+    throw new EchooApiError('Area search is unavailable. Return to the city results to keep exploring.', 503, 'missing_map_search');
+  }
   const selected = input.location.market;
   if (selected && payload.supported !== false &&
       (rawLocation.country !== selected.country || rawLocation.city !== selected.name)) {

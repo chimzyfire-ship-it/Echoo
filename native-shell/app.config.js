@@ -1,10 +1,16 @@
 module.exports = ({ config }) => {
   const androidMapsKey = process.env.ANDROID_GOOGLE_MAPS_API_KEY || config.android?.config?.googleMaps?.apiKey;
+  const iosMapsKey = process.env.IOS_GOOGLE_MAPS_API_KEY || config.ios?.config?.googleMapsApiKey;
   const projectId = process.env.EAS_PROJECT_ID || config.extra?.eas?.projectId;
   return {
     ...config,
-    // Expo's built-in Android config plugin writes this manifest key.
-    // iOS uses Apple Maps and needs no Google Maps SDK configuration.
+    plugins: [
+      ...(config.plugins || []),
+      ...(iosMapsKey || androidMapsKey ? [['react-native-maps', {
+        iosGoogleMapsApiKey: iosMapsKey,
+        androidGoogleMapsApiKey: androidMapsKey,
+      }]] : []),
+    ],
     android: {
       ...config.android,
       config: {
@@ -14,6 +20,7 @@ module.exports = ({ config }) => {
     },
     extra: {
       ...config.extra,
+      iosMapsConfigured: Boolean(iosMapsKey),
       androidMapsConfigured: Boolean(androidMapsKey),
       ...(projectId ? { eas: { ...config.extra?.eas, projectId } } : {}),
     },

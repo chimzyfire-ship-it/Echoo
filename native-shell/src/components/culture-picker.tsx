@@ -34,7 +34,7 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} onShow={() => setSearch('')} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={styles.screen}>
         <View style={styles.header}>
           <View style={styles.headerCopy}>

@@ -381,7 +381,8 @@ export function cultureQueryFor(
   if (!country) {
     return query === 'trending' || query === 'discover' ? 'popular places things to do' : topic;
   }
-  return `${country.label} culture ${topic}`;
+  const descriptor = country.aliases.find(alias => alias !== country.label && !/^(caribbean|desi)$/i.test(alias)) ?? country.label;
+  return descriptor + ' ' + (query === 'discover' ? 'restaurants cultural centres and shops' : topic);
 }
 
 export function cultureQueryForIntent(
