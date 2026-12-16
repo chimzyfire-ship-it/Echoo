@@ -145,7 +145,7 @@ export default function CalendarScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={{
         flex: 1,
-        backgroundColor: '#11110f',
+        backgroundColor: C.background,
         paddingTop: Math.max(26, insets.top),
       }}
     >

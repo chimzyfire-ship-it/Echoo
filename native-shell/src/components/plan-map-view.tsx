@@ -2,6 +2,7 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 import Constants from "expo-constants";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import type { QuickPlan } from "@/src/models";
+import { appearance } from "@/src/theme/appearance";
 import { Colors, Fonts } from "@/src/theme/tokens";
 
 export function PlanMapView({ plan }: { plan: { city?: string; stops: Pick<QuickPlan["stops"][number], "id" | "latitude" | "longitude" | "name" | "address">[] } }) {
@@ -53,7 +54,7 @@ export function PlanMapView({ plan }: { plan: { city?: string; stops: Pick<Quick
   return (
     <MapView
       style={StyleSheet.absoluteFill}
-      userInterfaceStyle="dark"
+      userInterfaceStyle={appearance}
       initialRegion={{ latitude, longitude, latitudeDelta, longitudeDelta }}
       accessibilityLabel={`Map showing ${plan.stops.length} stops in ${plan.city}`}
     >

@@ -66,7 +66,7 @@ export function ResultsSheet({ expanded, fixed, setExpanded, title, map, preview
 }
 const s = StyleSheet.create({
   frame: { flex: 1, overflow: 'hidden' },
-  sheet: { ...StyleSheet.absoluteFill, backgroundColor: '#1D1C1B' },
+  sheet: { ...StyleSheet.absoluteFill, backgroundColor: Colors.surface },
   handle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingHorizontal: 17, paddingTop: 6, minHeight: 46 },
   grip: { position: 'absolute', top: 5, alignSelf: 'center', left: '45%', width: '10%', height: 4, borderRadius: 6, backgroundColor: Colors.glassPillBorder },
   title: { flex: 1, color: Colors.textSecondary, fontFamily: Fonts.uiMedium, fontSize: 14 },

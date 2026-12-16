@@ -426,7 +426,7 @@ export default function PlaceDetailScreen() {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#151413' },
+  screen: { flex: 1, backgroundColor: Colors.background },
   bar: { paddingHorizontal: 16, paddingVertical: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: {
@@ -438,7 +438,7 @@ const s = StyleSheet.create({
     backgroundColor: Colors.glassPill,
   },
   content: { paddingHorizontal: 18, paddingBottom: 28, gap: 18 },
-  panel: { backgroundColor: '#24211e', borderRadius: 20, paddingHorizontal: 16 },
+  panel: { backgroundColor: Colors.surface, borderRadius: 20, paddingHorizontal: 16 },
   item: { paddingVertical: 15, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: Colors.border },
   toggle: { minHeight: 44, justifyContent: 'center' },
   category: { fontFamily: Fonts.uiSemiBold, color: Colors.peach, fontSize: 14, textTransform: 'capitalize' },
@@ -448,9 +448,9 @@ const s = StyleSheet.create({
   body: { fontFamily: Fonts.ui, fontSize: 16, lineHeight: 24, color: Colors.ink },
   note: { fontFamily: Fonts.ui, fontSize: 14, lineHeight: 20, color: Colors.textSecondary },
   link: { fontFamily: Fonts.uiSemiBold, fontSize: 14, color: Colors.peach },
-  error: { fontFamily: Fonts.ui, fontSize: 14, color: '#ffada6' },
+  error: { fontFamily: Fonts.ui, fontSize: 14, color: Colors.error },
   dock: {
-    backgroundColor: '#1b1917',
+    backgroundColor: Colors.surface,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.border,
     padding: 14,

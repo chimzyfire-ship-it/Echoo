@@ -14,7 +14,7 @@ import { Expand, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DiscoveryCard, PlaceDetail } from '../models';
 import { clean, safeLink } from '../services/place-presentation';
-import { Colors as C, Fonts as F } from '../theme/tokens';
+import { DarkColors as C, Colors, Fonts as F } from '../theme/tokens';
 import { useDiscoveryImage, photoCredit } from './use-discovery-image';
 
 export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: PlaceDetail }) {
@@ -45,7 +45,7 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
   const active = photos[index];
   const credit = active.credit ? (
     <Text
-      style={s.credit}
+      style={[s.credit, !full && { color: Colors.textSecondary }]}
       accessibilityRole={active.link ? 'link' : undefined}
       onPress={active.link ? () => void Linking.openURL(active.link).catch(() => {}) : undefined}
     >

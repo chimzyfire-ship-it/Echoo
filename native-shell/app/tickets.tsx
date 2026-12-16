@@ -114,7 +114,7 @@ export default function TicketsScreen() {
     <View style={styles.screen}>
       <LinearGradient
         pointerEvents="none"
-        colors={['#302c25', '#1d1e1b', '#1d1e1b']}
+        colors={[Colors.glow, Colors.background, Colors.background]}
         locations={[0, 0.45, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -370,7 +370,7 @@ export default function TicketsScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#1d1e1b',
+    backgroundColor: Colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -386,7 +386,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(248, 245, 239, 0.06)',
+    backgroundColor: Colors.glassPill,
   },
   content: {
     paddingHorizontal: 22,
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   subtitle: {
-    color: 'rgba(248, 245, 239, 0.65)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 14,
     lineHeight: 20,
@@ -421,9 +421,9 @@ const styles = StyleSheet.create({
   tabTrack: {
     flexDirection: 'row',
     borderRadius: 16,
-    backgroundColor: 'rgba(248, 245, 239, 0.05)',
+    backgroundColor: Colors.glassPill,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     padding: 4,
     gap: 6,
   },
@@ -453,8 +453,8 @@ const styles = StyleSheet.create({
   saleCard: {
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(28, 26, 24, 0.85)',
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
     overflow: 'hidden',
   },
   saleArt: {
@@ -498,9 +498,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   priceBadge: {
-    backgroundColor: 'rgba(248, 245, 239, 0.08)',
+    backgroundColor: Colors.glassPill,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.14)',
+    borderColor: Colors.borderLight,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -514,7 +514,7 @@ const styles = StyleSheet.create({
   saleCategory: {
     fontFamily: Fonts.uiMedium,
     fontSize: 12,
-    color: 'rgba(248, 245, 239, 0.55)',
+    color: Colors.textSecondary,
     marginLeft: 'auto',
   },
   saleTitle: {
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
   },
   saleMeta: {
-    color: 'rgba(248, 245, 239, 0.72)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 13,
     lineHeight: 18,
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(248, 245, 239, 0.07)',
+    borderTopColor: Colors.border,
     marginTop: 2,
   },
   saleCity: {
@@ -572,8 +572,8 @@ const styles = StyleSheet.create({
   passCard: {
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(24, 22, 21, 0.88)',
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
     overflow: 'hidden',
   },
   passArt: {
@@ -585,7 +585,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     right: 12,
-    backgroundColor: 'rgba(10, 9, 8, 0.7)',
+    backgroundColor: Colors.glassBackground,
     borderWidth: 1,
     borderColor: Colors.peach,
     borderRadius: 999,
@@ -602,7 +602,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 12,
     left: 12,
-    backgroundColor: 'rgba(10, 9, 8, 0.65)',
+    backgroundColor: Colors.glassBackground,
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -638,9 +638,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(10, 9, 8, 0.65)',
+    backgroundColor: Colors.glassBackground,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -653,7 +653,7 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.uiSemiBold,
     fontSize: 9,
     letterSpacing: 1,
-    color: 'rgba(248, 245, 239, 0.45)',
+    color: Colors.textSecondary,
   },
   codeText: {
     fontFamily: Fonts.uiSemiBold,
@@ -692,8 +692,8 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.15)',
-    backgroundColor: 'rgba(248, 245, 239, 0.04)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.glassPill,
   },
   passActionSecondaryText: {
     color: Colors.ink,
@@ -718,9 +718,9 @@ const styles = StyleSheet.create({
   },
   emptyCard: {
     borderRadius: 20,
-    backgroundColor: 'rgba(248, 245, 239, 0.035)',
+    backgroundColor: Colors.glassPill,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     padding: 22,
     gap: 8,
   },

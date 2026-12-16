@@ -255,7 +255,7 @@ export function HomeCalendar() {
 }
 export const s = StyleSheet.create({
   home: {
-    backgroundColor: 'rgba(12,12,10,0.58)',
+    backgroundColor: C.card,
     paddingHorizontal: 12,
     paddingTop: 4,
     borderRadius: 24,

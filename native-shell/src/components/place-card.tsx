@@ -64,7 +64,7 @@ export function PlaceCard({ place, onPress, variant = 'grid' }: PlaceCardProps) 
             </Text>
 
           <View style={styles.locationRow}>
-            <MapPin size={12} color="rgba(248, 245, 239, 0.55)" />
+            <MapPin size={12} color={Colors.textSecondary} />
             <Text style={styles.locationText} numberOfLines={1}>
               {distance || place.city}
             </Text>
@@ -111,7 +111,7 @@ export function PlaceCard({ place, onPress, variant = 'grid' }: PlaceCardProps) 
         <Text style={styles.featuredDescription} numberOfLines={2}>{placeSummary(place)}</Text>
 
         <View style={styles.locationRow}>
-          <MapPin size={11} color="rgba(248, 245, 239, 0.55)" />
+          <MapPin size={11} color={Colors.textSecondary} />
           <Text style={styles.locationText} numberOfLines={1}>
             {distance || place.city}
           </Text>
@@ -146,8 +146,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.12)',
-    backgroundColor: 'rgba(22, 21, 20, 0.92)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.card,
   },
   featuredMediaWrap: {
     width: '44%',
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   featuredDescription: {
-    color: 'rgba(248, 245, 239, 0.65)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 12,
     lineHeight: 16,
@@ -196,8 +196,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderCurve: 'continuous',
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(22, 21, 20, 0.90)',
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
   },
   gridMedia: {
     height: 135,
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     left: 8,
     maxWidth: '85%',
     borderRadius: 999,
-    backgroundColor: 'rgba(10, 10, 10, 0.76)',
+    backgroundColor: Colors.glassBackground,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.10)',
     paddingHorizontal: 8,
@@ -252,13 +252,13 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   categoryKicker: {
-    color: 'rgba(248, 245, 239, 0.45)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.uiSemiBold,
     fontSize: 10,
     letterSpacing: 1.1,
   },
   categoryKickerSmall: {
-    color: 'rgba(248, 245, 239, 0.42)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.uiSemiBold,
     fontSize: 9,
     letterSpacing: 0.9,
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   locationText: {
-    color: 'rgba(248, 245, 239, 0.65)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 11,
     flex: 1,
@@ -295,8 +295,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.24)',
-    backgroundColor: 'rgba(248, 245, 239, 0.06)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.glassPill,
     paddingHorizontal: 12,
     paddingVertical: 4,
     marginTop: 2,
@@ -311,8 +311,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.20)',
-    backgroundColor: 'rgba(248, 245, 239, 0.04)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.glassPill,
     paddingHorizontal: 9,
     paddingVertical: 3,
     marginTop: 2,

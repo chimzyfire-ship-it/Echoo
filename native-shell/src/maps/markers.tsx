@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { Marker, type MapStyleElement } from 'react-native-maps';
 import { CalendarDays, Coffee, Landmark, MapPin, Martini, Music2, Trees, Utensils } from 'lucide-react-native';
-import { Colors, Fonts } from '../theme/tokens';
+import { DarkColors as Colors, Fonts } from '../theme/tokens';
 import type { Cluster, MapItem } from './model';
 
 export function mapStyle(dark: boolean): MapStyleElement[] {

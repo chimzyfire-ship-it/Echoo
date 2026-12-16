@@ -34,6 +34,7 @@ import { CultureProvider } from '@/src/providers/culture-provider';
 import { LocationProvider } from '@/src/providers/location-provider';
 import { SurpriseProvider } from '@/src/providers/surprise-provider';
 import { Colors } from '@/src/theme/tokens';
+import { isDark } from '@/src/theme/appearance';
 import { connectQueryLifecycle } from '@/src/services/query-lifecycle';
 import { retryRead } from '@/src/services/request';
 
@@ -112,6 +113,7 @@ function AppNavigator() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style={isDark || !rootSegment ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
@@ -134,7 +136,7 @@ function AppNavigator() {
         <Stack.Screen name="notifications" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="plan-map" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="weekend" />
-        <Stack.Screen name="calendar" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: '#11110f' } }} />
+        <Stack.Screen name="calendar" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', contentStyle: { backgroundColor: Colors.background } }} />
         <Stack.Screen name="tickets" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         <Stack.Screen name="cinema" options={{ presentation: 'card', animation: 'slide_from_right' }} />
       </Stack>
@@ -209,7 +211,6 @@ export default function RootLayout() {
             <SubscriptionProvider>
             <LocationProvider>
               <CultureProvider>
-                <StatusBar style="light" />
                 <SurpriseProvider>
                   <NotificationProvider>
                     <PlanningNotificationRouter />

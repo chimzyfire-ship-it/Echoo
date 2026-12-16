@@ -354,7 +354,7 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
   );
 }
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#151413', paddingHorizontal: 18, gap: 9 },
+  root: { flex: 1, backgroundColor: C.background, paddingHorizontal: 18, gap: 9 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   result: {
     flexDirection: 'row',
@@ -371,7 +371,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 20,
     gap: 6,
-    backgroundColor: '#24211F',
+    backgroundColor: C.surface,
   },
   number: { fontFamily: F.display, fontSize: 22, color: C.peach, width: 24 },
   name: { fontFamily: F.uiSemiBold, fontSize: 17, color: C.ink },

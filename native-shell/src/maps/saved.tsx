@@ -106,7 +106,7 @@ function ReactionButton({ place, kind, compact }: ButtonProps & { kind: Reaction
         style={{
           alignItems: 'center',
           gap: 1,
-          ...(compact && { padding: 5, borderRadius: 16, backgroundColor: '#161411CD' }),
+          ...(compact && { padding: 5, borderRadius: 16, backgroundColor: Colors.glassBackground }),
         }}
       >
         <Icon

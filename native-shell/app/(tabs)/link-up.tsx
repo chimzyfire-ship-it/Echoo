@@ -254,10 +254,10 @@ function Hub({ owner }: { owner: string }) {
       ) : data?.enabled ? (
         <>
           {presence ? (
-            <LinearGradient colors={['#253E35', '#1D2A26']} style={s.hero}>
+            <LinearGradient colors={[C.mint, C.mintEnd]} style={s.hero}>
               <View style={s.row}>
-                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: '#9DDFBB' }} />
-                <Text style={[s.hint, { color: '#B6E4CE' }]}>
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.success }} />
+                <Text style={[s.hint, { color: C.success }]}>
                   {data.mode === 'active' ? 'Checked in' : 'Hidden'} · {left(presence.expiresAt, now)}
                 </Text>
               </View>
@@ -326,7 +326,7 @@ function Hub({ owner }: { owner: string }) {
               <Button label="Resume Link Up" disabled={busy} onPress={() => void run(() => resume(owner))} />
             </View>
           ) : (
-            <LinearGradient colors={['#39282C', '#2B2220']} style={s.hero}>
+            <LinearGradient colors={[C.rose, C.roseEnd]} style={s.hero}>
               {!chats.length && <Coffee />}
               <Text style={[s.name, { fontSize: 24 }]}>Meet someone here</Text>
               <Text style={s.body}>
@@ -354,7 +354,7 @@ function Hub({ owner }: { owner: string }) {
                     accessibilityRole="tab"
                     accessibilityState={{ selected: key === active }}
                     onPress={() => select(key)}
-                    style={[s.pill, key === active && { backgroundColor: '#403832' }]}
+                    style={[s.pill, key === active && { backgroundColor: C.selected }]}
                   >
                     <Text style={s.action}>
                       {key === 'meet' ? 'Introductions' : 'Chats'} · {key === 'meet' ? intros.length : chats.length}

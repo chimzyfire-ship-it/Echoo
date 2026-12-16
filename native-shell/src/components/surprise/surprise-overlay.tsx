@@ -5,7 +5,7 @@ import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanim
 
 import { DieScene } from '@/src/components/surprise/die-scene';
 import { useSurprise } from '@/src/providers/surprise-provider';
-import { Colors, Fonts } from '@/src/theme/tokens';
+import { DarkColors as Colors, Fonts } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
 
 export function SurpriseOverlay() {

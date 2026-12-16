@@ -167,7 +167,7 @@ export default function CinemaScreen() {
       {playing ? <TrailerPlayer movie={playing} onClose={() => play(null)} /> : null}
       <LinearGradient
         pointerEvents="none"
-        colors={['#302c25', '#1d1e1b', '#1d1e1b']}
+        colors={[Colors.glow, Colors.background, Colors.background]}
         locations={[0, 0.4, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -248,7 +248,7 @@ export default function CinemaScreen() {
               </View>
               {featured.vote_average ? (
                 <View style={styles.ratingBadge}>
-                  <Star size={11} color="#f5cf7e" fill="#f5cf7e" />
+                  <Star size={11} color={Colors.gold} fill={Colors.gold} />
                   <Text style={styles.ratingText}>{featured.vote_average.toFixed(1)}</Text>
                 </View>
               ) : null}
@@ -441,12 +441,12 @@ function CinemaRailSection({
                 )}
                 {movie.has_trailer ? (
                   <View style={styles.posterPlayGlyph}>
-                    <Play size={10} color={Colors.ink} fill={Colors.ink} />
+                    <Play size={10} color="white" fill="white" />
                   </View>
                 ) : null}
                 {movie.vote_average ? (
                   <View style={styles.posterRatingPill}>
-                    <Star size={9} color="#f5cf7e" fill="#f5cf7e" />
+                    <Star size={9} color={Colors.gold} fill={Colors.gold} />
                     <Text style={styles.posterRatingText}>{movie.vote_average.toFixed(1)}</Text>
                   </View>
                 ) : null}
@@ -468,7 +468,7 @@ function CinemaRailSection({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#1d1e1b',
+    backgroundColor: Colors.background,
   },
   header: {
     flexDirection: 'row',
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(248, 245, 239, 0.06)',
+    backgroundColor: Colors.glassPill,
   },
   content: {
     paddingHorizontal: 22,
@@ -511,7 +511,7 @@ const styles = StyleSheet.create({
     lineHeight: 38,
   },
   subtitle: {
-    color: 'rgba(248, 245, 239, 0.65)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 14,
     lineHeight: 20,
@@ -519,8 +519,8 @@ const styles = StyleSheet.create({
   stageCard: {
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(24, 22, 21, 0.92)',
+    borderColor: Colors.border,
+    backgroundColor: Colors.card,
     overflow: 'hidden',
   },
   stageArt: {
@@ -543,7 +543,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(10, 9, 8, 0.7)',
+    backgroundColor: Colors.glassBackground,
     borderWidth: 1,
     borderColor: 'rgba(247, 213, 178, 0.3)',
     borderRadius: 999,
@@ -561,13 +561,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(10, 9, 8, 0.7)',
+    backgroundColor: Colors.glassBackground,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
   ratingText: {
-    color: '#f5cf7e',
+    color: Colors.gold,
     fontFamily: Fonts.uiSemiBold,
     fontSize: 11,
     fontWeight: '700',
@@ -590,7 +590,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   playTriggerText: {
-    color: Colors.ink,
+    color: 'white',
     fontFamily: Fonts.uiSemiBold,
     fontSize: 13,
     letterSpacing: 0.4,
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(248, 245, 239, 0.06)',
+    backgroundColor: Colors.glassPill,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   stageOverview: {
-    color: 'rgba(248, 245, 239, 0.72)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 13,
     lineHeight: 20,
@@ -676,8 +676,8 @@ const styles = StyleSheet.create({
     gap: 6,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.15)',
-    backgroundColor: 'rgba(248, 245, 239, 0.04)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.glassPill,
   },
   stageActionSecondaryText: {
     color: Colors.ink,
@@ -711,9 +711,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(248, 245, 239, 0.035)',
+    backgroundColor: Colors.glassPill,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     borderRadius: 14,
     padding: 7,
     paddingRight: 14,
@@ -775,7 +775,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#262420',
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     position: 'relative',
   },
   posterPlayGlyph: {
@@ -796,13 +796,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(10, 9, 8, 0.72)',
+    backgroundColor: Colors.glassBackground,
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   posterRatingText: {
-    color: '#f5cf7e',
+    color: Colors.gold,
     fontFamily: Fonts.uiSemiBold,
     fontSize: 10,
     fontWeight: '700',

@@ -10,7 +10,7 @@ import { LegalLinks } from '@/src/components/legal-links';
 import { LandingAuth } from '@/src/components/landing-auth';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useSurprise } from '@/src/providers/surprise-provider';
-import { Colors, Fonts } from '@/src/theme/tokens';
+import { DarkColors as Colors, Fonts } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
 
 type LandingActionProps = {
