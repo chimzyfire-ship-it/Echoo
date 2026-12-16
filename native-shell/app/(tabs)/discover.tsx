@@ -174,7 +174,7 @@ export default function DiscoverScreen() {
     enabled: focused && sparse && !discovery.isFetching,
     staleTime: 300_000, retry: false, refetchOnWindowFocus: false,
     queryFn: ({signal}) => getDiscovery({
-      intent: 'search', query: alternate, location, cultureSlug: culture?.slug,
+      intent: 'search', query: alternate, expandNearby: true, location, cultureSlug: culture?.slug,
     }, signal),
   });
   const mainCards = useMemo(() => {
@@ -511,6 +511,9 @@ export default function DiscoverScreen() {
                   <Text style={styles.sectionSub}>
                     Event dates match your search. Check opening times for other places.
                   </Text>
+                ) : null}
+                {extra.data && alternate && mainCards.length > primary.length ? (
+                  <Text style={styles.sectionSub}>Includes nearby options within 50 km.</Text>
                 ) : null}
                 {mainCards.length ? (
                   mainTitle ? (

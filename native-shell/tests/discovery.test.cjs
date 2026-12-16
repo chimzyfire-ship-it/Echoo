@@ -307,3 +307,10 @@ test('ticket rail intersects the selected activity and culture without matching 
   assert.equal(ticketFitsLens(show,'sports',lens),false);
   assert.equal(ticketFitsLens({...show,title:'Open mic',subtitle:'Nigeria Street'},'comedy',lens),false);
 });
+
+test('merge duplicate listings without hiding other branches', () => {
+  const {filteredPlaces} = load('../src/services/discover-categories.ts',{});
+  const card = {type:'place',id:'1',title:'Cafe',city:'London',country:'GB',address:'1 High Street'};
+  const results = filteredPlaces([card,{...card,id:'2',title:'CAFE'},{...card,id:'3',address:'2 High Street'}],'discover');
+  assert.equal(results.map(c=>c.id).join(','),'1,3');
+});

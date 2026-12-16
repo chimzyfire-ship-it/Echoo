@@ -90,4 +90,12 @@ test('the client renews a failed signed image only once and only for its own ven
   render().fail('new');
   assert.equal(render().image, null);
   assert.equal(query.enabled, false);
+
+  failed = data = undefined;
+  const gallery = () => exports.useDiscoveryImage({
+    id:'gallery',image:{source:'google_places',url:'original'},gallery:[{url:'backup'}],
+  });
+  gallery().fail('original');
+  assert.equal(gallery().image.url,'backup');
+  assert.equal(query.enabled,false);
 });
