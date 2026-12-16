@@ -190,6 +190,8 @@ export default function CalendarScreen() {
             </Pressable>
           </View>
           <ScrollView
+            style={{ flex: 1 }}
+            contentInsetAdjustmentBehavior="never"
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={() => void reload()} tintColor={C.gold} />
             }

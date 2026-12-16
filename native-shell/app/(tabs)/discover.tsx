@@ -1,10 +1,11 @@
+import Svg, { Circle, Path } from 'react-native-svg';
 import { AddToCalendar } from '@/src/calendar/shared';
 import { cityEntry } from '@/src/calendar/model';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import { Globe2, ChevronDown, Check, MapPin, Play, SlidersHorizontal, Star, X } from 'lucide-react-native';
+import { ChevronDown, Check, MapPin, Play, SlidersHorizontal, Star, X } from 'lucide-react-native';
 import {
   FlatList,
   Modal,
@@ -304,9 +305,14 @@ export default function DiscoverScreen() {
                 onPress={() => setCultureOpen(true)}
                 style={styles.chip}
               >
-                <Globe2 size={17} color={Colors.peach} />
+                <Svg width={24} height={24} viewBox="0 0 24 24" accessible={false}>
+                  <Path d="m15 15 6 6" stroke="#FFAE76" strokeWidth={4} strokeLinecap="round" />
+                  <Circle cx={10} cy={10} r={8} fill="#72D7CD" stroke="#FFE1AF" strokeWidth={1.5} />
+                  <Path d="m5 6 3-2 3 1-1 3-3 1-1 3-2-3z" fill="#195C63" />
+                  <Path d="m11 10 4-1 2 2-2 3-3 2-1-3z" fill="#226E68" />
+                </Svg>
                 <Text numberOfLines={1} style={styles.cultureText}>
-                  {culture?.label || 'Culture'}
+                  {culture?.label || 'Culture Lens'}
                 </Text>
               </Pressable>
               {culture ? (

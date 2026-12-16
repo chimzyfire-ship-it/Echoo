@@ -8,16 +8,11 @@ import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import {
   ChevronRight,
   ChevronDown,
-  Dice5,
   ArrowUpRight,
   Ticket,
   Film,
   Route,
   Shuffle,
-  Utensils,
-  Music,
-  Moon,
-  type LucideIcon,
 } from 'lucide-react-native';
 
 import { Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -176,7 +171,6 @@ export default function HomeScreen() {
             <MoodAction
               stacked={stacked}
               label="Surprise me"
-              icon={Dice5}
               place={photos.surprise}
               onOpen={openRecommendation}
               onPress={surprise.start}
@@ -184,7 +178,6 @@ export default function HomeScreen() {
             <MoodAction
               stacked={stacked}
               label="Go out"
-              icon={Moon}
               place={photos.out}
               onOpen={openRecommendation}
               onPress={() => openDiscover('nightlife')}
@@ -194,7 +187,6 @@ export default function HomeScreen() {
             <MoodAction
               stacked={stacked}
               label="Eat"
-              icon={Utensils}
               place={photos.eat}
               onOpen={openRecommendation}
               onPress={() => openDiscover('food')}
@@ -202,7 +194,6 @@ export default function HomeScreen() {
             <MoodAction
               stacked={stacked}
               label="See a show"
-              icon={Music}
               place={photos.show}
               onOpen={openRecommendation}
               onPress={() => openDiscover('events')}
@@ -297,14 +288,12 @@ export default function HomeScreen() {
 function MoodAction({
   stacked,
   label,
-  icon: Icon,
   place,
   onOpen,
   onPress,
 }: {
   stacked: boolean;
   label: string;
-  icon: LucideIcon;
   place?: DiscoveryCard;
   onOpen: (p: DiscoveryCard) => void;
   onPress: () => void;
@@ -337,9 +326,6 @@ function MoodAction({
         }}
         style={({ pressed }) => [styles.moodButton, pressed && styles.pressed]}
       >
-        <View style={styles.symbol}>
-          <Icon size={18} color={Colors.ink} />
-        </View>
         <Text style={styles.moodLabel}>{label}</Text>
       </Pressable>
       {place ? (
@@ -353,7 +339,6 @@ function MoodAction({
             <Text numberOfLines={1} style={styles.venue}>
               {place.title}
             </Text>
-            <ArrowUpRight color={Colors.peach} size={14} />
           </View>
           {credit ? <Text style={styles.credit}>{credit}</Text> : null}
         </Pressable>
@@ -393,16 +378,7 @@ const styles = StyleSheet.create({
     minHeight: 106,
     padding: 12,
     paddingBottom: 3,
-    justifyContent: 'space-between',
-    gap: 20,
-  },
-  symbol: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#11100eb3',
-    alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
   },
   moodLabel: {
     color: 'white',
