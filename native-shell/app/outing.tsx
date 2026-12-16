@@ -268,7 +268,7 @@ const s = StyleSheet.create({
     lineHeight: 24,
     color: '#B3EACB',
     padding: 16,
-    backgroundColor: '#152A22',
+    backgroundColor: C.mint,
     borderRadius: 16,
   },
   panel: { backgroundColor: C.cardSolid, padding: 18, borderRadius: 24, gap: 12 },

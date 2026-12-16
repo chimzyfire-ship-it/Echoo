@@ -76,7 +76,7 @@ export function Button({
   );
 }
 export const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#141311' },
+  page: { flex: 1, backgroundColor: C.background },
   content: { paddingHorizontal: 20, gap: 20, paddingBottom: 42 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   copy: { flex: 1, gap: 4 },
@@ -86,7 +86,7 @@ export const s = StyleSheet.create({
   hint: { fontFamily: F.uiMedium, color: C.peach, fontSize: 14 },
   action: { fontFamily: F.uiSemiBold, color: C.ink, fontSize: 16, textAlign: 'center' },
   hero: { borderRadius: 26, padding: 20, gap: 12, overflow: 'hidden' },
-  panel: { borderRadius: 22, padding: 16, backgroundColor: '#24221F', gap: 14 },
+  panel: { borderRadius: 22, padding: 16, backgroundColor: C.surface, gap: 14 },
   button: {
     borderRadius: 18,
     backgroundColor: C.peach,
@@ -115,5 +115,5 @@ export const s = StyleSheet.create({
   input: { color: C.ink, fontFamily: F.ui, fontSize: 17, flex: 1, minHeight: 48, paddingVertical: 10 },
   line: { paddingVertical: 14, borderBottomColor: C.border, borderBottomWidth: 1 },
   pill: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 16, paddingHorizontal: 4 },
-  error: { fontFamily: F.uiMedium, fontSize: 15, color: '#FFB29F', lineHeight: 21 },
+  error: { fontFamily: F.uiMedium, fontSize: 15, color: C.error, lineHeight: 21 },
 });

@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     width: TRACK_WIDTH,
     height: 3,
     borderRadius: 1.5,
-    backgroundColor: 'rgba(248, 245, 239, 0.12)',
+    backgroundColor: Colors.glassPill,
     overflow: 'hidden',
   },
   indicatorThumb: {

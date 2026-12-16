@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(248, 245, 239, 0.08)',
+    borderBottomColor: Colors.border,
   },
   title: {
     color: Colors.ink,
@@ -216,13 +216,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   deviceBody: {
-    color: 'rgba(248, 245, 239, 0.65)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 12,
     lineHeight: 17,
   },
   error: {
-    color: '#FFAAA0',
+    color: Colors.error,
     fontFamily: Fonts.ui,
     fontSize: 13,
     lineHeight: 18,
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     minHeight: 48,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(248, 245, 239, 0.10)',
+    borderBottomColor: Colors.border,
     paddingHorizontal: Spacing.sm,
     paddingVertical: 10,
   },

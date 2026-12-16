@@ -93,7 +93,7 @@ function loadScreen(user, access, options = {}) {
         restoreSubscriptions: async () => {},
         syncSubscription: async () => {},
       };
-      if (name === '@/src/theme/tokens') return { Fonts: { ui: 'ui', uiSemiBold: 'uiSemiBold' } };
+      if (name === '@/src/theme/tokens') return { Colors: {}, Fonts: { ui: 'ui', uiSemiBold: 'uiSemiBold' } };
       return {};
     },
     Error,

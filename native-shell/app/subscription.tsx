@@ -9,7 +9,7 @@ import { LegalLinks } from '@/src/components/legal-links';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useSubscription } from '@/src/providers/subscription-provider';
 import { isExpoGo, loadSubscriptionPackages, purchaseSubscription, purchasesAvailable, restoreSubscriptions, syncSubscription, type SubscriptionPlan } from '@/src/services/subscriptions';
-import { Fonts } from '@/src/theme/tokens';
+import { Colors, Fonts } from '@/src/theme/tokens';
 
 const plans = [
   { id: 'city_pass' as const, title: 'City Pass', subtitle: 'Essential Subscription', preview: '$9', features: ['City events, dining & nightlife discovery', 'Cinema discovery & date-night planning', '10 AI Flow routes per calendar month', '100 concierge messages per calendar month', 'Link Up discovery'] },
@@ -101,7 +101,7 @@ export default function SubscriptionScreen() {
         style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed, !!busy && styles.disabled]}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
       >
-        <ArrowLeft size={18} color={busy === 'back' ? '#8e8c85' : '#f8f5ef'} strokeWidth={2.2} />
+        <ArrowLeft size={18} color={busy === 'back' ? Colors.textSecondary : Colors.ink} strokeWidth={2.2} />
         <Text style={[styles.backText, busy === 'back' && styles.disabledText]}>Back</Text>
       </Pressable>
       <Pressable accessibilityRole="button" disabled={!!busy} onPress={() => { void run('restore'); }} style={styles.link}>
@@ -119,9 +119,9 @@ export default function SubscriptionScreen() {
       const price = pkg?.product.priceString ?? (isExpoGo ? plan.preview : '—');
       return <View key={plan.id} style={[styles.card, premium && styles.premium]}>
         {premium ? <View style={styles.badge}><Text style={styles.badgeText}>MORE EXPLORING</Text></View> : null}
-        <LinearGradient colors={premium ? ['#302418', '#17120e'] : ['#292a28', '#161716']} style={styles.cardInner}>
+        <LinearGradient colors={premium ? [Colors.rose, Colors.roseEnd] : [Colors.cardSolid, Colors.surfaceElevated]} style={styles.cardInner}>
           <View style={styles.planHeading}><Text style={styles.planTitle}>{plan.title}</Text><Text style={styles.price}>{price}<Text style={styles.period}> / month</Text></Text></View>
-          <Text style={[styles.subtitle, premium && { color: '#f5d3af' }]}>{plan.subtitle}</Text>
+          <Text style={[styles.subtitle, premium && { color: Colors.peach }]}>{plan.subtitle}</Text>
           <View style={styles.features}>{plan.features.map(feature => <View key={feature} style={styles.feature}><View style={[styles.check, premium && { backgroundColor: '#f5cd9b' }]}><Check size={13} color="#24231f" strokeWidth={3} /></View><Text style={styles.featureText}>{feature}</Text></View>)}</View>
           <Pressable accessibilityRole="button" accessibilityLabel={`Subscribe to ${plan.title}${pkg ? ` for ${price} per month` : ''}`} disabled={!!busy || loading || !!access?.active || (purchasesAvailable && !pkg)} onPress={() => { void run(plan.id); }} style={({ pressed }) => [{ opacity: pressed || busy || loading || access?.active ? 0.6 : 1 }]}>
             <LinearGradient colors={premium ? ['#ffdbaf', '#f5c58f'] : ['#40413e', '#282927']} style={[styles.button, !premium && styles.secondaryButton]}><Text style={premium ? styles.darkButton : styles.lightButton}>{busy === plan.id ? 'Confirming…' : access?.active ? 'Access already included' : pkg || isExpoGo ? `Subscribe for ${price}/mo` : 'Store price unavailable'}</Text></LinearGradient>
@@ -153,20 +153,20 @@ export default function SubscriptionScreen() {
   </ScrollView></View>;
 }
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#030403' }, content: { paddingHorizontal: 24, alignSelf: 'center', width: '100%', maxWidth: 600, gap: 24 },
+  root: { flex: 1, backgroundColor: Colors.background }, content: { paddingHorizontal: 24, alignSelf: 'center', width: '100%', maxWidth: 600, gap: 24 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingVertical: 8, paddingRight: 12 },
   backButtonPressed: { opacity: 0.7 },
-  backText: { color: '#f8f5ef', fontFamily: Fonts.uiSemiBold, fontSize: 15 },
+  backText: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 15 },
   disabled: { opacity: 0.6 },
-  disabledText: { color: '#8e8c85' },
-  link: { minHeight: 44, justifyContent: 'center' }, restore: { color: '#aaa9a3', fontFamily: Fonts.ui, fontSize: 15, textDecorationLine: 'underline' },
-  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginVertical: 4 }, symbol: { width: 85, height: 88 }, wordmark: { color: '#f8f5ef', fontFamily: Fonts.ui, fontSize: 52, flexShrink: 1, letterSpacing: -2 },
-  intro: { color: '#b0aea5', fontFamily: Fonts.ui, fontSize: 17, textAlign: 'center', lineHeight: 24 },
-  card: { borderRadius: 25, borderWidth: 1, borderColor: '#42443f', marginTop: 4 }, premium: { borderWidth: 2, borderColor: '#efc99e', marginTop: 12, boxShadow: '0 0 28px rgba(247, 194, 133, 0.20)' },
+  disabledText: { color: Colors.textSecondary },
+  link: { minHeight: 44, justifyContent: 'center' }, restore: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 15, textDecorationLine: 'underline' },
+  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginVertical: 4 }, symbol: { width: 85, height: 88 }, wordmark: { color: Colors.ink, fontFamily: Fonts.ui, fontSize: 52, flexShrink: 1, letterSpacing: -2 },
+  intro: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 17, textAlign: 'center', lineHeight: 24 },
+  card: { borderRadius: 25, borderWidth: 1, borderColor: Colors.border, marginTop: 4 }, premium: { borderWidth: 2, borderColor: '#efc99e', marginTop: 12, boxShadow: '0 0 28px rgba(247, 194, 133, 0.20)' },
   cardInner: { borderRadius: 23, padding: 20, paddingTop: 24 }, badge: { position: 'absolute', top: -15, alignSelf: 'center', zIndex: 1, backgroundColor: '#f7d3a9', paddingHorizontal: 16, paddingVertical: 5, borderRadius: 30 }, badgeText: { color: '#352419', fontFamily: Fonts.uiSemiBold, fontSize: 12, letterSpacing: 0.5 },
-  planHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }, planTitle: { color: '#f8f5ef', fontFamily: Fonts.uiSemiBold, fontSize: 28, letterSpacing: -0.7 }, price: { color: '#f8f5ef', fontFamily: Fonts.uiSemiBold, fontSize: 28 }, period: { color: '#bbb8ad', fontSize: 15, fontFamily: Fonts.ui },
-  subtitle: { color: '#c1c0b8', fontFamily: Fonts.ui, fontSize: 15, marginTop: 5 }, features: { gap: 10, marginVertical: 22 }, feature: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, check: { width: 19, height: 19, borderRadius: 10, backgroundColor: '#e3e1d9', justifyContent: 'center', alignItems: 'center', marginTop: 2 }, featureText: { flex: 1, color: '#e9e6dd', fontFamily: Fonts.ui, fontSize: 15, lineHeight: 22 },
-  button: { minHeight: 54, padding: 12, borderRadius: 30, justifyContent: 'center', alignItems: 'center' }, secondaryButton: { borderWidth: 1, borderColor: '#595a54' }, darkButton: { color: '#18120a', fontFamily: Fonts.uiSemiBold, fontSize: 18, textAlign: 'center' }, lightButton: { color: '#f8f5ef', fontFamily: Fonts.uiSemiBold, fontSize: 18, textAlign: 'center' }, continue: { backgroundColor: '#f7d5b2', padding: 16, borderRadius: 30 },
-  footer: { color: '#aaa89f', fontFamily: Fonts.ui, fontSize: 13, lineHeight: 19, textAlign: 'center' }, notice: { color: '#96968d', fontFamily: Fonts.ui, fontSize: 12, lineHeight: 18, textAlign: 'center' }, message: { color: '#f5d3af', fontFamily: Fonts.ui, fontSize: 14, lineHeight: 21, textAlign: 'center' }, footerLink: { color: '#e4c5a6', fontFamily: Fonts.ui, fontSize: 13, textDecorationLine: 'underline' }, bottom: { flexDirection: 'row', justifyContent: 'center', gap: 24, flexWrap: 'wrap' },
+  planHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }, planTitle: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 28, letterSpacing: -0.7 }, price: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 28 }, period: { color: Colors.textSecondary, fontSize: 15, fontFamily: Fonts.ui },
+  subtitle: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 15, marginTop: 5 }, features: { gap: 10, marginVertical: 22 }, feature: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' }, check: { width: 19, height: 19, borderRadius: 10, backgroundColor: '#e3e1d9', justifyContent: 'center', alignItems: 'center', marginTop: 2 }, featureText: { flex: 1, color: Colors.ink, fontFamily: Fonts.ui, fontSize: 15, lineHeight: 22 },
+  button: { minHeight: 54, padding: 12, borderRadius: 30, justifyContent: 'center', alignItems: 'center' }, secondaryButton: { borderWidth: 1, borderColor: '#595a54' }, darkButton: { color: '#18120a', fontFamily: Fonts.uiSemiBold, fontSize: 18, textAlign: 'center' }, lightButton: { color: 'white', fontFamily: Fonts.uiSemiBold, fontSize: 18, textAlign: 'center' }, continue: { backgroundColor: '#f7d5b2', padding: 16, borderRadius: 30 },
+  footer: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 13, lineHeight: 19, textAlign: 'center' }, notice: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 12, lineHeight: 18, textAlign: 'center' }, message: { color: Colors.peach, fontFamily: Fonts.ui, fontSize: 14, lineHeight: 21, textAlign: 'center' }, footerLink: { color: Colors.peach, fontFamily: Fonts.ui, fontSize: 13, textDecorationLine: 'underline' }, bottom: { flexDirection: 'row', justifyContent: 'center', gap: 24, flexWrap: 'wrap' },
 });

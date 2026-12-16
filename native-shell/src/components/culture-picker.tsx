@@ -134,7 +134,7 @@ const s = StyleSheet.create({
     maxHeight: '59%',
     padding: 12,
     borderRadius: 26,
-    backgroundColor: '#262320',
+    backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.borderLight,
     gap: 7,

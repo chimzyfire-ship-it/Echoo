@@ -43,8 +43,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.12)',
-    backgroundColor: 'rgba(24, 22, 20, 0.72)',
+    borderColor: Colors.borderLight,
+    backgroundColor: Colors.card,
     paddingHorizontal: 15,
   },
   selected: {
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
   },
   label: {
     flexShrink: 1,
-    color: 'rgba(248, 245, 239, 0.75)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.uiMedium,
     fontSize: 13,
     fontWeight: '500',

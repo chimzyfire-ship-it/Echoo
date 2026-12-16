@@ -1,3 +1,4 @@
+import { appearance } from '../theme/appearance';
 import { StartOuting } from '../components/outing-actions';
 import { useRef, useState } from 'react';
 import {
@@ -66,7 +67,7 @@ function Picker({ entry, update }: { entry: Entry; update: (changes: Partial<Ent
           value={new Date(entry.start)}
           mode={mode}
           display={Platform.OS === 'ios' ? (mode === 'date' ? 'inline' : 'spinner') : 'default'}
-          themeVariant="dark"
+          themeVariant={appearance}
           accentColor={C.gold}
           onDismiss={() => set(undefined)}
           onValueChange={(_, value) => {
@@ -332,7 +333,7 @@ export function EntryEditor({
         )}
       </ScrollView>
       <View style={[s.row, { flexShrink: 0, paddingHorizontal: 16, paddingTop: 12,
-        paddingBottom: Math.max(16, insets.bottom), backgroundColor: '#191816', borderTopWidth: 1, borderColor: C.border }]}>
+        paddingBottom: Math.max(16, insets.bottom), backgroundColor: C.surface, borderTopWidth: 1, borderColor: C.border }]}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={cancel} style={[s.chip, { minHeight: 50, flex: 1 }]}>
           <Text style={{ color: C.ink, fontSize: 16 }}>Cancel</Text>
         </Pressable>

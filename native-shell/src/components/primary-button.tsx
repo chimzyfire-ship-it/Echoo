@@ -103,8 +103,8 @@ const variantStyles: Record<NonNullable<PrimaryButtonProps['variant']>, {
   },
   secondary: {
     button: {
-      backgroundColor: 'rgba(28, 26, 24, 0.72)',
-      borderColor: 'rgba(248, 245, 239, 0.16)',
+      backgroundColor: Colors.card,
+      borderColor: Colors.borderLight,
     },
     label: {
       color: Colors.ink,
@@ -115,8 +115,8 @@ const variantStyles: Record<NonNullable<PrimaryButtonProps['variant']>, {
   },
   outline: {
     button: {
-      backgroundColor: 'rgba(248, 245, 239, 0.06)',
-      borderColor: 'rgba(248, 245, 239, 0.28)',
+      backgroundColor: Colors.glassPill,
+      borderColor: Colors.borderLight,
     },
     label: {
       color: Colors.ink,
@@ -143,11 +143,11 @@ const variantStyles: Record<NonNullable<PrimaryButtonProps['variant']>, {
       borderColor: 'rgba(239, 68, 68, 0.4)',
     },
     label: {
-      color: '#FFAAA0',
+      color: Colors.error,
       fontFamily: Fonts.uiSemiBold,
       fontWeight: '600',
     },
-    spinner: '#FFAAA0',
+    spinner: Colors.error,
   },
 };
 

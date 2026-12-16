@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   body: {
-    color: 'rgba(248, 245, 239, 0.72)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.ui,
     fontSize: 14,
     lineHeight: 21,

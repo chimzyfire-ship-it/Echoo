@@ -21,14 +21,14 @@ export default function TabLayout() {
         headerLeftContainerStyle: { paddingLeft: 16 },
         sceneStyle: { backgroundColor: Colors.background },
         tabBarStyle: {
-          backgroundColor: '#0C0B0A',
-          borderTopColor: 'rgba(248, 245, 239, 0.08)',
+          backgroundColor: Colors.surface,
+          borderTopColor: Colors.border,
           height: 60 + Math.max(insets.bottom, 8),
           paddingTop: 7,
           paddingBottom: Math.max(insets.bottom, 8),
         },
-        tabBarActiveTintColor: '#F8F5EF',
-        tabBarInactiveTintColor: 'rgba(248, 245, 239, 0.45)',
+        tabBarActiveTintColor: Colors.peach,
+        tabBarInactiveTintColor: Colors.textSecondary,
         tabBarLabelStyle: {
           fontFamily: Fonts.uiSemiBold,
           fontSize: 11,

@@ -130,7 +130,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.page}>
-      <LinearGradient colors={['#302823', '#151413', '#111110']} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={[Colors.glow, Colors.background, Colors.background]} style={StyleSheet.absoluteFill} />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
         showsVerticalScrollIndicator={false}
@@ -348,7 +348,7 @@ function MoodAction({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#141311' },
+  page: { flex: 1, backgroundColor: Colors.background },
   content: { gap: 15, paddingHorizontal: 18, paddingBottom: 38, width: '100%', maxWidth: 720, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   city: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 44, alignSelf: 'flex-start' },
@@ -357,11 +357,13 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     backgroundColor: Colors.glassPill,
+    borderWidth: 1,
+    borderColor: Colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   eyebrow: { fontWeight: '500', fontSize: 15, color: Colors.peach },
-  title: { fontWeight: '700', flexShrink: 1, color: Colors.ink, fontSize: 32, letterSpacing: -1 },
+  title: { fontFamily: Fonts.displayBold, flexShrink: 1, color: Colors.ink, fontSize: 32, letterSpacing: -1 },
   tile: {
     flexGrow: 1,
     flexBasis: 0,
@@ -390,7 +392,7 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
   },
   caption: { minHeight: 49, paddingHorizontal: 12, paddingBottom: 11, gap: 3 },
-  venue: { flexShrink: 1, color: Colors.ink, fontSize: 13, fontWeight: '500' },
+  venue: { flexShrink: 1, color: 'white', fontSize: 13, fontWeight: '500' },
   credit: { color: '#eee8de', fontSize: 11 },
   hub: { flexDirection: 'row', gap: 8 },
   shortcut: {
@@ -403,9 +405,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     borderRadius: 16,
     backgroundColor: Colors.glassPill,
+    borderWidth: 1,
+    borderColor: Colors.border,
   },
   link: { flexShrink: 1, color: Colors.ink, fontWeight: '500', fontSize: 14 },
-  sectionTitle: { fontWeight: '700', fontSize: 20, color: Colors.ink, flexShrink: 1, letterSpacing: -0.5 },
+  sectionTitle: { fontFamily: Fonts.display, fontSize: 20, color: Colors.ink, flexShrink: 1, letterSpacing: -0.5 },
   pressed: { opacity: 0.6 },
   loadingCard: { backgroundColor: Colors.glassPill, padding: 18, gap: 10, borderRadius: 20 },
   loadingTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 17, color: Colors.ink },

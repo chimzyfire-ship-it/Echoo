@@ -1,8 +1,9 @@
+import { changeAppearance, isDark } from '@/src/theme/appearance';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Tabs, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Bookmark, ChevronRight, LogOut, Ticket, Pencil, RefreshCw } from 'lucide-react-native';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Platform, Switch, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/src/components/primary-button';
 import { CityScoreSection } from '@/src/components/city-score-section';
@@ -38,7 +39,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.root}>
-    <Tabs.Screen options={{ headerStyle: { backgroundColor: '#1d1e1b' } }} />
+    <Tabs.Screen options={{ headerStyle: { backgroundColor: Colors.background } }} />
     <ScrollView
       style={styles.root}
       contentInsetAdjustmentBehavior="automatic"
@@ -69,7 +70,7 @@ export default function ProfileScreen() {
               {profile?.homeCity ?? 'Greater Toronto Area'}
             </Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push('/onboarding')} style={styles.editButton}>
-              <Pencil size={14} color={Colors.peachLight} />
+              <Pencil size={14} color={'#FFE8D1'} />
               <Text style={styles.editLabel}>Edit profile</Text>
             </Pressable>
           </View>
@@ -181,14 +182,27 @@ export default function ProfileScreen() {
 
       <View style={styles.signOutRow}>
         <Text style={styles.sectionLabel}>ACCOUNT</Text>
+        {Platform.OS !== 'web' && (
+          <View style={styles.accountRow}>
+            <Text style={styles.accountLabel}>Dark mode</Text>
+            <Switch
+              accessibilityLabel="Dark mode"
+              accessibilityHint="Restarts Echoo to apply the theme"
+              value={isDark}
+              onValueChange={() => {
+                void changeAppearance().catch(() => Alert.alert('Couldn’t switch appearance', 'Try again after reopening Echoo.'));
+              }}
+            />
+          </View>
+        )}
         <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.accountRow}>
-          <Text style={styles.accountLabel}>Subscription, account & help</Text><ChevronRight size={16} color="#858a7b" />
+          <Text style={styles.accountLabel}>Subscription, account & help</Text><ChevronRight size={16} color={Colors.textMuted} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { void refreshProfile().then(() => queryClient.invalidateQueries({ queryKey: ['my-tickets'] })); }} style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}>
-          <RefreshCw size={17} color="#bdbeb4" /><Text style={styles.accountLabel}>Refresh profile</Text><ChevronRight size={16} color="#858a7b" />
+          <RefreshCw size={17} color={Colors.textMuted} /><Text style={styles.accountLabel}>Refresh profile</Text><ChevronRight size={16} color={Colors.textMuted} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { void signOut().then(() => router.replace('/')).catch(error => Alert.alert('Could not sign out', error instanceof Error ? error.message : 'Please try again.')); }} style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}>
-          <LogOut size={17} color="#d4a296" /><Text style={[styles.accountLabel, { color: '#d4a296' }]}>Sign out</Text><ChevronRight size={16} color="#858a7b" />
+          <LogOut size={17} color={Colors.error} /><Text style={[styles.accountLabel, { color: Colors.error }]}>Sign out</Text><ChevronRight size={16} color={Colors.textMuted} />
         </Pressable>
       </View>
     </ScrollView>
@@ -209,31 +223,31 @@ function TasteRow({ label, values }: { label: string; values: string[] }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1d1e1b' },
+  root: { flex: 1, backgroundColor: Colors.background },
   content: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 36, gap: 26 },
   profileHero: { height: 300, marginHorizontal: -24, marginTop: -12, marginBottom: -12, paddingHorizontal: 24, paddingBottom: 22, justifyContent: 'flex-end', overflow: 'hidden', borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: '#282820' },
   coverFallback: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#33392b' },
   coverInitial: { color: 'rgba(247, 213, 178, 0.45)', fontFamily: Fonts.display, fontSize: 160 },
   profileHeroCopy: { gap: 4 },
-  profileName: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 31, lineHeight: 36, letterSpacing: -0.6 },
+  profileName: { color: 'white', fontFamily: Fonts.display, fontSize: 31, lineHeight: 36, letterSpacing: -0.6 },
   profileHandle: { color: '#cbb694', fontFamily: Fonts.uiMedium, fontSize: 13 },
   profileHeroMetaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 },
   profileMeta: { flex: 1, color: '#e0ddd4', fontFamily: Fonts.ui, fontSize: 12 },
-  editButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderWidth: 1, borderColor: 'rgba(248, 245, 239, 0.32)', borderRadius: 22, backgroundColor: 'rgba(18, 17, 15, 0.38)' },
-  editLabel: { fontFamily: Fonts.uiMedium, fontSize: 12, color: Colors.peachLight },
+  editButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 14, borderWidth: 1, borderColor: Colors.borderLight, borderRadius: 22, backgroundColor: 'rgba(18, 17, 15, 0.38)' },
+  editLabel: { fontFamily: Fonts.uiMedium, fontSize: 12, color: '#FFE8D1' },
   bioCard: { paddingHorizontal: 20, marginTop: -10 },
-  bioText: { color: '#c5c6bc', fontFamily: Fonts.ui, fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  tasteCard: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#36392f', paddingVertical: 22, gap: 18 },
-  sectionLabel: { color: '#a5ab99', fontFamily: Fonts.uiSemiBold, fontSize: 10, letterSpacing: 1.6 },
+  bioText: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+  tasteCard: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: Colors.border, paddingVertical: 22, gap: 18 },
+  sectionLabel: { color: Colors.textMuted, fontFamily: Fonts.uiSemiBold, fontSize: 10, letterSpacing: 1.6 },
   tasteGrid: { gap: 14 },
   tasteRow: { flexDirection: 'row', gap: 18, alignItems: 'flex-start' },
-  tasteLabel: { width: 58, color: '#a5ab99', fontFamily: Fonts.ui, fontSize: 13, lineHeight: 20 },
-  tasteValue: { flex: 1, color: '#e6e6dc', fontFamily: Fonts.uiMedium, fontSize: 14, lineHeight: 20, textTransform: 'capitalize' },
+  tasteLabel: { width: 58, color: Colors.textMuted, fontFamily: Fonts.ui, fontSize: 13, lineHeight: 20 },
+  tasteValue: { flex: 1, color: Colors.ink, fontFamily: Fonts.uiMedium, fontSize: 14, lineHeight: 20, textTransform: 'capitalize' },
   section: { gap: 16 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionHeadCopy: { gap: 4 },
   sectionTitle: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 25, letterSpacing: -0.5 },
-  sectionSub: { color: '#a5ab99', fontFamily: Fonts.ui, fontSize: 12 },
+  sectionSub: { color: Colors.textMuted, fontFamily: Fonts.ui, fontSize: 12 },
   ticketsHubBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -250,20 +264,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.peach,
   },
-  pendingNote: { color: '#b4b6ac', fontFamily: Fonts.ui, fontSize: 13 },
+  pendingNote: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 13 },
   ticketList: { gap: 12 },
-  ticketCard: { flexDirection: 'row', gap: 14, borderRadius: 16, backgroundColor: '#292d24', padding: 16 },
-  ticketImageFallback: { width: 58, height: 58, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#353c2b' },
+  ticketCard: { flexDirection: 'row', gap: 14, borderRadius: 16, backgroundColor: Colors.surface, padding: 16 },
+  ticketImageFallback: { width: 58, height: 58, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.peachSubtle },
   ticketCopy: { flex: 1, minWidth: 0, gap: 4 },
   ticketTitle: { color: Colors.ink, fontFamily: Fonts.uiSemiBold, fontSize: 14, lineHeight: 19 },
-  ticketMeta: { color: '#b4b6ac', fontFamily: Fonts.ui, fontSize: 12, lineHeight: 17 },
-  emptyCard: { borderRadius: 18, backgroundColor: '#292d24', padding: 21, gap: 8 },
-  emptyTitle: { color: '#eee8da', fontFamily: Fonts.display, fontSize: 21 },
-  emptyBody: { color: '#b9bfb0', fontFamily: Fonts.ui, fontSize: 13, lineHeight: 20 },
+  ticketMeta: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 12, lineHeight: 17 },
+  emptyCard: { borderRadius: 18, backgroundColor: Colors.surface, padding: 21, gap: 8 },
+  emptyTitle: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 21 },
+  emptyBody: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 13, lineHeight: 20 },
   browseLink: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' },
   browseLabel: { fontFamily: Fonts.uiSemiBold, fontSize: 13, color: Colors.peach },
   signOutRow: { gap: 0, paddingTop: 4 },
-  accountRow: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 54, borderBottomWidth: 1, borderBottomColor: '#34382e' },
-  accountLabel: { flex: 1, fontFamily: Fonts.uiMedium, fontSize: 14, color: '#d2d5c9' },
+  accountRow: { flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 54, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  accountLabel: { flex: 1, fontFamily: Fonts.uiMedium, fontSize: 14, color: Colors.ink },
   pressed: { opacity: 0.65 },
 });

@@ -1,3 +1,5 @@
+import { isDark } from './appearance';
+
 export const Fonts = {
   // Editorial Display Serif (from Google Fonts: Fraunces)
   display: 'Fraunces_600SemiBold',
@@ -16,7 +18,13 @@ export const Fonts = {
   uiExtraBold: 'Outfit_800ExtraBold',
 };
 
-export const Colors = {
+export const DarkColors = {
+  glow: '#302823',
+  mint: '#253E35',
+  mintEnd: '#1D2A26',
+  rose: '#39282C',
+  roseEnd: '#2B2220',
+  selected: '#403832',
   background: '#080808',
   backgroundPure: '#000000',
   surface: 'rgba(26, 24, 23, 0.76)',
@@ -50,6 +58,49 @@ export const Colors = {
   warning: '#F59E0B',
   info: '#3B82F6',
 };
+
+const LightColors: typeof DarkColors = {
+  glow: '#FFE8D6',
+  mint: '#D5F1E5',
+  mintEnd: '#F0FAF5',
+  rose: '#FFDFCC',
+  roseEnd: '#FFF4E8',
+  selected: '#F8DCC9',
+  background: '#FAF8F5',
+  backgroundPure: '#FFFFFF',
+  surface: '#FFFFFF',
+  surfaceSubtle: '#F3EFEA',
+  surfaceElevated: '#FFFFFF',
+  card: '#FFFFFF',
+  cardSolid: '#FFFFFF',
+  cardAccent: '#A5381E',
+  cardAccentBorder: '#95321C',
+  peach: '#A5381E',
+  peachLight: '#89361E',
+  peachSubtle: '#FCE8DB',
+  peachBorder: '#E5B497',
+  gold: '#90500C',
+  goldSubtle: '#FAEBD4',
+  ink: '#251F1C',
+  inkDark: '#FFFFFF',
+  inkDarkSecondary: 'rgba(255, 255, 255, 0.85)',
+  textPrimary: '#251F1C',
+  textSecondary: '#584F49',
+  textMuted: '#71655D',
+  textSubtle: '#766960',
+  border: '#E9E1D9',
+  borderLight: '#DCD1C7',
+  borderAccent: '#DCAD91',
+  glassBackground: 'rgba(255, 255, 255, 0.96)',
+  glassPill: '#FFFFFF',
+  glassPillBorder: '#E5DAD0',
+  success: '#136448',
+  error: '#AD2634',
+  warning: '#884908',
+  info: '#245FA8',
+};
+
+export const Colors = isDark ? DarkColors : LightColors;
 
 export const SpringConfigs = {
   // Apple Fluid Interface Spring Physics (WWDC 2018 standard)

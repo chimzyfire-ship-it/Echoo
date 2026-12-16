@@ -121,7 +121,7 @@ export function FirstUseWalkthrough({ children }: { children: React.ReactNode })
 const styles = StyleSheet.create({
   root: { flex: 1 },
   completion: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, gap: 28 },
-  success: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#10271F', borderWidth: 1, borderColor: Colors.success, alignItems: 'center', justifyContent: 'center' },
+  success: { width: 96, height: 96, borderRadius: 48, backgroundColor: Colors.mint, borderWidth: 1, borderColor: Colors.success, alignItems: 'center', justifyContent: 'center' },
   copy: { width: '100%', maxWidth: 480, gap: 20 },
   eyebrow: { color: Colors.peach, fontFamily: Fonts.uiSemiBold, fontSize: 12, letterSpacing: 2 },
   hero: { color: Colors.ink, fontFamily: Fonts.displayMedium, fontSize: 38, lineHeight: 46, letterSpacing: -1 },

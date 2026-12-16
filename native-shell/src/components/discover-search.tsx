@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   attribution: {
     fontFamily: Fonts.ui,
     fontSize: 12,
-    color: '#FFFFFF',
+    color: Colors.ink,
     paddingHorizontal: 16,
     paddingBottom: 12,
     textAlign: 'right',

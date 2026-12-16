@@ -245,7 +245,7 @@ export default function DiscoverScreen() {
     <View style={styles.screen}>
       <LinearGradient
         pointerEvents="none"
-        colors={['#241F1B', '#141312', '#111110']}
+        colors={[Colors.glow, Colors.background, Colors.background]}
         locations={[0, 0.4, 1]}
         style={StyleSheet.absoluteFill}
       />
@@ -595,7 +595,7 @@ export default function DiscoverScreen() {
                           <View style={[StyleSheet.absoluteFill, { backgroundColor: '#262420' }]} />
                         )}
                         <View style={styles.cinemaPlayGlyph}>
-                          <Play size={11} color={Colors.ink} fill={Colors.ink} />
+                          <Play size={11} color="white" fill="white" />
                         </View>
                         {movie.vote_average ? (
                           <View style={styles.cinemaRatingBadge}>
@@ -633,7 +633,7 @@ export default function DiscoverScreen() {
           <View
             style={{
               maxHeight: '85%',
-              backgroundColor: '#1c1a18',
+              backgroundColor: Colors.surface,
               borderTopLeftRadius: 30,
               borderTopRightRadius: 30,
               padding: 20,
@@ -687,7 +687,7 @@ export default function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#151413' },
+  screen: { flex: 1, backgroundColor: Colors.background },
   featureHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   featureRail: { gap: 14, paddingRight: 2 },
   content: { paddingHorizontal: 20, paddingBottom: 60, paddingTop: 8, gap: 0 },
@@ -750,16 +750,16 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
-    backgroundColor: 'rgba(248, 245, 239, 0.035)',
+    borderColor: Colors.border,
+    backgroundColor: Colors.glassPill,
     padding: Spacing.md,
   },
   ticketDropCard: {
     width: 220,
     borderRadius: 18,
-    backgroundColor: 'rgba(248, 245, 239, 0.04)',
+    backgroundColor: Colors.glassPill,
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.09)',
+    borderColor: Colors.border,
     overflow: 'hidden',
   },
   ticketDropArt: {
@@ -781,7 +781,7 @@ const styles = StyleSheet.create({
   ticketDropSchedule: {
     flex: 1,
     minWidth: 0,
-    color: 'rgba(248, 245, 239, 0.66)',
+    color: Colors.textSecondary,
     fontFamily: Fonts.uiMedium,
     fontSize: 10,
   },
@@ -811,7 +811,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#262420',
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.08)',
+    borderColor: Colors.border,
     position: 'relative',
   },
   cinemaPlayGlyph: {

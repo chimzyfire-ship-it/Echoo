@@ -1,3 +1,4 @@
+import { isDark } from '@/src/theme/appearance';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
@@ -90,7 +91,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const [area, setArea] = useState<SearchArea>();
   const [cityOpen, setCityOpen] = useState(false);
   const [expanded, setExpanded] = useState(!hasMap || !!(target && !canPlot(target, google)));
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(isDark);
   const style = useMemo(() => mapStyle(dark), [dark]);
   const [layer, setLayer] = useState(category);
   const [draft, setDraft] = useState(search);
@@ -334,7 +335,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
                 {dark ? <Sun color={Colors.peach} size={20} /> : <Moon color={Colors.peach} size={20} />}
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Use my location" style={s.tool} disabled={isResolving} onPress={locate}>
-                {isResolving ? <ActivityIndicator color={Colors.ink} /> : <LocateFixed color="#A3CFFF" size={22} />}
+                {isResolving ? <ActivityIndicator color={Colors.ink} /> : <LocateFixed color={Colors.info} size={22} />}
               </Pressable>
             </View>
           </View>
@@ -363,7 +364,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#181715' },
+  screen: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 52, gap: 8 },
   city: { flexDirection: 'row', flex: 1, gap: 6, minHeight: 44, alignItems: 'center' },
   cityName: { fontFamily: Fonts.display, fontSize: 25, color: Colors.ink, flexShrink: 1 },
@@ -378,7 +379,7 @@ const s = StyleSheet.create({
   area: { minHeight: 42, borderRadius: 23, paddingHorizontal: 16, gap: 7, backgroundColor: Colors.ink, flexDirection: 'row', alignItems: 'center', elevation: 3 },
   fit: { position: 'absolute', left: 12, bottom: 38, paddingHorizontal: 13, width: 'auto', flexDirection: 'row', gap: 6 },
   tools: { position: 'absolute', bottom: 32, right: 12, gap: 9 },
-  tool: { width: 45, height: 45, borderRadius: 23, backgroundColor: '#201F1E', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight, elevation: 3 },
+  tool: { width: 45, height: 45, borderRadius: 23, backgroundColor: Colors.surface, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight, elevation: 3 },
   button: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center' },
   retry: { fontFamily: Fonts.uiSemiBold, fontSize: 14, color: Colors.peach },
   notice: { paddingHorizontal: 18, paddingBottom: 14, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 8 },
