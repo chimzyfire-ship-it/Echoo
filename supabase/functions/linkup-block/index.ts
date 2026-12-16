@@ -57,22 +57,7 @@ Deno.serve(async (req) => {
     if (blockError) throw blockError;
     await recordAction(supabase, userId, "block", targetUserId);
 
-    // End any active/accepted match between them.
-    const { data: mine } = await supabase
-      .from("linkup_match_members")
-      .select("match_id")
-      .eq("user_id", userId);
-    if (mine && mine.length) {
-      await supabase
-        .from("linkup_matches")
-        .update({ status: "ended", ended_at: new Date().toISOString() })
-        .in(
-          "id",
-          mine.map((m: { match_id: string }) => m.match_id),
-        )
-        .in("status", ["accepted", "pending"]);
-    }
-
+    // The database closes only this pair in the block transaction.
     return jsonResponse({ ok: true });
   } catch (error) {
     console.error("linkup-block failed", error);

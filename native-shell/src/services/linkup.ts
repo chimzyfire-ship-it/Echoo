@@ -1,194 +1,117 @@
-import { callLinkUp } from '@/src/services/api';
-import { supabase } from '@/src/services/supabase';
+import { callLinkUp } from './api';
+import { deviceLocation } from './device-location';
+import { supabase } from './supabase';
+import type { DiscoveryCard, DiscoveryFeed } from '../models';
 
-export type LinkUpPeer = {
-  userId: string;
-  displayName: string;
-  photoUrl: string | null;
-  bio?: string;
-};
-
-export type LinkUpPendingMatch = {
+export type Connection = {
   matchId: string;
-  reasonTags: string[];
-  placeName: string | null;
-  peer: LinkUpPeer;
-};
-
-export type LinkUpConversation = {
-  matchId: string;
-  conversationId: string;
+  conversationId: string | null;
   expiresAt: string;
-  peer: LinkUpPeer;
+  waiting: boolean;
+  reasonTags: string[];
+  peer: { userId: string; displayName: string; photoUrl: string | null; bio: string | null };
 };
-
-export type LinkUpSnapshot = {
+export type Inbox = {
   enabled: boolean;
-  paused: boolean;
-  ghost: boolean;
+  mode: 'active' | 'paused' | 'ghost' | 'opted_out';
   presence: { id: string; placeId: string; placeName: string | null; expiresAt: string } | null;
-  pending: LinkUpPendingMatch[];
-  waiting: LinkUpPendingMatch[];
-  conversations: LinkUpConversation[];
+  items: Connection[];
 };
-
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-
-export async function probeLinkUp() {
-  try {
-    const result = await callLinkUp<{ ok?: boolean; probe?: boolean; disabled?: boolean }>(
-      'linkup-presence',
-      { action: 'probe' }
-    );
-    return Boolean(result.ok && result.probe) && !result.disabled;
-  } catch {
-    return false;
-  }
+export const venueId = (p: DiscoveryCard) => p.canonicalId || p.id;
+export function eligibleListing(p: DiscoveryCard) {
+  return (
+    p.type === 'place' &&
+    /^(google:[a-zA-Z0-9_-]{1,160}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(venueId(p))
+  );
 }
-
-async function placeNameFor(placeId: string) {
-  const { data } = await supabase
-    .from('canonical_places')
-    .select('name, formatted_address')
-    .eq('id', placeId)
-    .maybeSingle();
-  return text(data?.name) || text(data?.formatted_address) || null;
+export function venues(pages: DiscoveryFeed[]) {
+  const seen = new Set<string>();
+  return pages
+    .flatMap((p) => [...p.nearby.items, ...p.recommended.items, ...p.all.items])
+    .filter((p) => {
+      if (!eligibleListing(p) || seen.has(venueId(p))) return false;
+      seen.add(venueId(p));
+      return true;
+    });
 }
-
-async function peerFor(matchId: string, userId: string) {
-  const { data: members } = await supabase
-    .from('linkup_match_members')
-    .select('user_id')
-    .eq('match_id', matchId);
-  const peerId = (members ?? []).map((row) => text(row.user_id)).find((id) => id && id !== userId);
-  if (!peerId) return null;
-  const { data: profile } = await supabase.rpc('linkup_peer_profile', { target_user: peerId });
-  const row = (Array.isArray(profile) ? profile[0] : profile) as Record<string, unknown> | null;
+export function adult(dob?: string | null, now = new Date()) {
+  if (!dob) return false;
+  const birth = new Date(dob + 'T00:00:00Z');
+  if (!Number.isFinite(+birth) || birth.toISOString().slice(0, 10) !== dob) return false;
+  birth.setUTCFullYear(birth.getUTCFullYear() + 18);
+  return birth <= now;
+}
+export function current(data: Inbox | undefined, now: number) {
+  const presence = data?.presence && Date.parse(data.presence.expiresAt) > now ? data.presence : null;
+  const items = (data?.items || []).filter((x) => Date.parse(x.expiresAt) > now);
   return {
-    userId: peerId,
-    displayName: text(row?.display_name) || text(row?.username) || 'Someone',
-    photoUrl: text(row?.profile_photo_url) || null,
-    bio: text(row?.bio),
+    presence,
+    chats: items.filter((x) => x.conversationId),
+    intros: presence && data?.mode === 'active' ? items.filter((x) => !x.conversationId) : [],
   };
 }
-
-export async function loadLinkUpSnapshot(userId: string): Promise<LinkUpSnapshot> {
-  const enabled = await probeLinkUp();
-  const nowIso = new Date().toISOString();
-
-  const { data: profile } = await supabase
-    .from('user_onboarding_profiles')
-    .select('linkup_status')
-    .eq('user_id', userId)
-    .maybeSingle();
-  const status = text(profile?.linkup_status);
-  const ghost = status === 'ghost';
-  const paused = Boolean(status) && status !== 'active' && status !== 'ghost';
-
-  const { data: presences } = await supabase
-    .from('linkup_presence')
-    .select('id, place_id, expires_at')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .gt('expires_at', nowIso)
-    .order('arrived_at', { ascending: false })
-    .limit(1);
-  const presenceRow = presences?.[0];
-  const presence = presenceRow
-    ? {
-        id: presenceRow.id,
-        placeId: presenceRow.place_id,
-        placeName: await placeNameFor(presenceRow.place_id),
-        expiresAt: presenceRow.expires_at,
-      }
-    : null;
-
-  const pending: LinkUpPendingMatch[] = [];
-  const waiting: LinkUpPendingMatch[] = [];
-  const conversations: LinkUpConversation[] = [];
-
-  const { data: myMembers } = await supabase
-    .from('linkup_match_members')
-    .select('match_id, response')
-    .eq('user_id', userId);
-  const matchIds = (myMembers ?? []).map((row) => text(row.match_id)).filter(Boolean);
-  const myResponses = new Map((myMembers ?? []).map((row) => [text(row.match_id), text(row.response)]));
-
-  if (matchIds.length) {
-    const { data: matches } = await supabase
-      .from('linkup_matches')
-      .select('id, status, expires_at, reason_tags, place_id')
-      .in('id', matchIds)
-      .in('status', ['pending', 'accepted'])
-      .order('created_at', { ascending: false });
-
-    for (const match of matches ?? []) {
-      if (match.status === 'pending' && new Date(match.expires_at).getTime() > Date.now()) {
-        const peer = await peerFor(match.id, userId);
-        if (!peer) continue;
-        const row = {
-          matchId: match.id,
-          reasonTags: Array.isArray(match.reason_tags)
-            ? match.reason_tags.filter((tag): tag is string => typeof tag === 'string')
-            : [],
-          placeName: await placeNameFor(match.place_id),
-          peer,
-        };
-        if (myResponses.get(match.id) === 'accepted') waiting.push(row);
-        else pending.push(row);
-      } else if (match.status === 'accepted') {
-        const { data: conversation } = await supabase
-          .from('linkup_conversations')
-          .select('id, expires_at')
-          .eq('match_id', match.id)
-          .maybeSingle();
-        if (!conversation) continue;
-        const peer = await peerFor(match.id, userId);
-        if (!peer) continue;
-        conversations.push({
-          matchId: match.id,
-          conversationId: conversation.id,
-          expiresAt: conversation.expires_at,
-          peer,
-        });
-      }
-    }
-  }
-
-  return { enabled, paused, ghost, presence, pending, waiting, conversations };
+export function left(date: string, now: number) {
+  const m = Math.ceil((Date.parse(date) - now) / 60000);
+  return m > 0
+    ? (m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60 ? (m % 60) + 'm ' : '') : m + 'm ') + 'left'
+    : 'Ended';
 }
-
-export async function checkIn(placeId: string) {
-  return callLinkUp<{
-    ok: boolean;
-    presence?: { id: string; expiresAt: string };
-    proposedMatches?: number;
-    ghost?: boolean;
-  }>('linkup-presence', { action: 'checkin', placeId });
+export async function inbox(signal: AbortSignal) {
+  const data = await callLinkUp<Inbox>('linkup-presence', { action: 'snapshot' }, signal);
+  if (typeof data?.enabled !== 'boolean' || !Array.isArray(data.items)) throw new Error('Please refresh Link Up.');
+  return data;
 }
-
-export async function checkOut() {
-  return callLinkUp<{ ok: boolean }>('linkup-presence', { action: 'checkout' });
+export async function checkIn(p: DiscoveryCard, minutes: number) {
+  const fix = await deviceLocation({ precise: true });
+  if (fix.mocked) throw new Error('Use your current location to check in.');
+  const { latitude, longitude, accuracy } = fix.coords;
+  return callLinkUp<{ delayed?: boolean }>('linkup-presence', {
+    action: 'checkin',
+    placeId: venueId(p),
+    minutes,
+    fix: { latitude, longitude, accuracy, timestamp: fix.timestamp },
+  });
 }
-
-export async function respondToMatch(matchId: string, response: 'accepted' | 'declined') {
-  return callLinkUp<{ ok: boolean; status: string }>('linkup-match', {
-    action: 'respond',
+export const leave = () => callLinkUp('linkup-presence', { action: 'checkout' });
+export const respond = (matchId: string, response: 'accepted' | 'declined' | 'end') =>
+  callLinkUp<{ status: string }>('linkup-match', {
+    action: response === 'end' ? 'end' : 'respond',
     matchId,
     response,
   });
+export const block = (userId: string) => callLinkUp('linkup-block', { userId });
+export const report = (targetId: string, reason: string) =>
+  callLinkUp('linkup-report', { targetId, targetType: 'match', reason });
+export async function resume(owner: string) {
+  const { data, error } = await supabase
+    .from('user_onboarding_profiles')
+    .update({ linkup_status: 'active' })
+    .eq('user_id', owner)
+    .select('user_id')
+    .single();
+  if (error || !data) throw new Error('Could not resume Link Up.');
+}
+export async function history(id: string, limit: number, signal: AbortSignal) {
+  const { data, error } = await supabase
+    .from('linkup_conversations')
+    .select('id,linkup_messages(id,sender_id,body,created_at)')
+    .eq('id', id)
+    .order('created_at', { referencedTable: 'linkup_messages', ascending: false })
+    .limit(limit, { referencedTable: 'linkup_messages' })
+    .abortSignal(signal)
+    .maybeSingle();
+  if (error) throw new Error('Messages unavailable. Try again.');
+  return data?.linkup_messages ?? null;
 }
 
-export async function endMatch(matchId: string) {
-  return callLinkUp<{ ok: boolean }>('linkup-match', { action: 'end', matchId });
-}
-
-// 'active' resumes matching; 'ghost' keeps presence but hides it from new
-// matches. 'paused'/'opted_out' are only set through onboarding/account flows.
-export async function setPresenceVisibility(userId: string, mode: 'active' | 'ghost') {
+export async function saveBirthday(owner: string, dob: string) {
+  if (!adult(dob)) throw new Error('Link Up is for adults.');
   const { error } = await supabase
     .from('user_onboarding_profiles')
-    .update({ linkup_status: mode })
-    .eq('user_id', userId);
-  if (error) throw new Error('Could not update your Link Up visibility.');
+    .update({ date_of_birth: dob })
+    .eq('user_id', owner)
+    .is('date_of_birth', null)
+    .select('user_id')
+    .single();
+  if (error) throw new Error('Could not save your birthday. Check your profile.');
 }
