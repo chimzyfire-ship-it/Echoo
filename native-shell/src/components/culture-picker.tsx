@@ -1,11 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  FlatList,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { Check, Search, X } from 'lucide-react-native';
 
-import { PrimaryButton } from './primary-button';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCulture } from '../providers/culture-provider';
 import { COUNTRIES } from '../services/culture';
-import { Colors, Fonts, Spacing } from '../theme/tokens';
+import { Colors } from '../theme/tokens';
 
 const normalize = (value: string) =>
   value
@@ -15,18 +25,20 @@ const normalize = (value: string) =>
 
 export function CulturePicker({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { active, setActive, clear } = useCulture();
+  const list = React.useRef<FlatList<(typeof COUNTRIES)[number]>>(null);
   const [search, setSearch] = useState('');
 
+  const insets = useSafeAreaInsets();
   const results = useMemo(() => {
     const term = normalize(search.trim());
-    if (!term) return COUNTRIES;
+    if (!term) return active ? [active, ...COUNTRIES.filter((c) => c.slug !== active.slug)] : COUNTRIES;
     return COUNTRIES.filter(
       (country) =>
         normalize(country.label).includes(term) ||
         country.code.toLowerCase().includes(term) ||
         country.aliases.some((alias) => normalize(alias).includes(term)),
     );
-  }, [search]);
+  }, [search, active]);
 
   function choose(slug: string) {
     setActive(slug);
@@ -34,233 +46,121 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
   }
 
   return (
-    <Modal visible={visible} onShow={() => setSearch('')} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={styles.screen}>
-        <View style={styles.header}>
-          <View style={styles.headerCopy}>
-            <Text style={styles.eyebrow}>CULTURE LENS</Text>
-            <Text style={styles.title}>See the city through your culture</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close culture picker" onPress={onClose} style={styles.close}>
-            <X size={20} color={Colors.ink} />
-          </Pressable>
-        </View>
-
-        <View style={styles.searchBox}>
-          <Search size={17} color={Colors.textMuted} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search a country or culture"
-            placeholderTextColor={Colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            style={styles.searchInput}
-          />
-          {search ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setSearch('')}>
-              <X size={16} color={Colors.textSecondary} />
-            </Pressable>
-          ) : null}
-        </View>
-
-        {active ? (
-          <View style={styles.activeRow}>
-            <View style={styles.activeCopy}>
-              <Text style={styles.activeLabel}>{active.flag} Lens on · {active.label}</Text>
-              <Text style={styles.activeSub}>Discovery is shaped around {active.label} culture right now.</Text>
-            </View>
-            <PrimaryButton label="Turn off" variant="secondary" fullWidth={false} onPress={clear} />
-          </View>
-        ) : null}
-
-        <FlatList
-          data={results}
-          keyExtractor={(country) => country.code}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={styles.list}
-          keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => {
-            const selected = active?.slug === item.slug;
-            return (
+    <Modal visible={visible} transparent animationType="fade" onShow={() => setSearch('')} onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Pressable style={s.scrim} accessibilityLabel="Dismiss culture lens" onPress={onClose} />
+        <View style={[s.panel, { marginTop: insets.top + 8 }]}>
+          <View style={s.header}>
+            <Text accessibilityRole="header" style={s.title}>
+              Culture lens
+            </Text>
+            {active ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => choose(item.slug)}
-                style={({ pressed }) => [styles.row, selected && styles.rowSelected, pressed && styles.pressed]}
+                onPress={() => {
+                  clear();
+                  onClose();
+                }}
+                style={s.button}
               >
-                <Text style={styles.rowFlag}>{item.flag}</Text>
-                <Text style={[styles.rowLabel, selected && styles.rowLabelSelected]}>{item.label}</Text>
-                <View style={styles.rowMeta}>
-                  <Text style={styles.rowCode}>{item.code}</Text>
-                  {selected ? <Check size={16} color={Colors.peach} /> : null}
-                </View>
+                <Text style={s.action}>Turn off</Text>
               </Pressable>
-            );
-          }}
-          ListEmptyComponent={
-            <Text style={styles.empty}>No culture matches that search. Try a country name.</Text>
-          }
-          ListFooterComponent={<View style={styles.footer} />}
-        />
-      </View>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close culture lens"
+              style={s.button}
+              onPress={onClose}
+            >
+              <X size={19} color={Colors.ink} />
+            </Pressable>
+          </View>
+          <View style={s.input}>
+            <Search color={Colors.textSecondary} size={17} />
+            <TextInput
+              placeholder="Search a country or culture"
+              accessibilityLabel="Find a culture"
+              value={search}
+              placeholderTextColor={Colors.textSecondary}
+              onChangeText={(value) => {
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+                setSearch(value);
+              }}
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+              style={{ color: Colors.ink, flex: 1, fontSize: 16, minHeight: 44 }}
+            />
+          </View>
+          <FlatList
+            ref={list}
+            numColumns={2}
+            data={results}
+            keyExtractor={(item) => item.code}
+            keyboardShouldPersistTaps="handled"
+            key={search.trim() ? 'search' : 'all'}
+            style={{ flexShrink: 1 }}
+            initialNumToRender={6}
+            ListEmptyComponent={<Text style={s.empty}>No matches. Try a country name.</Text>}
+            renderItem={({ item }) => {
+              const selected = active?.slug === item.slug;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => choose(item.slug)}
+                  style={({ pressed }) => [s.tile, (pressed || selected) && s.selected]}
+                >
+                  <Text style={{ fontSize: 20 }}>{item.flag}</Text>
+                  <Text numberOfLines={2} style={s.label}>
+                    {item.label}
+                  </Text>
+                  {selected ? <Check color={Colors.peach} size={15} /> : null}
+                </Pressable>
+              );
+            }}
+          />
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing['2xl'],
-    paddingBottom: Spacing.md,
-  },
-  headerCopy: {
-    flex: 1,
-    marginRight: Spacing.md,
-  },
-  eyebrow: {
-    color: 'rgba(248, 245, 239, 0.45)',
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 11,
-    fontWeight: '600',
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  title: {
-    color: Colors.ink,
-    fontFamily: Fonts.display,
-    fontSize: 24,
-    fontWeight: '600',
-    letterSpacing: -0.6,
-    marginTop: 4,
-  },
-  close: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 20,
-    backgroundColor: Colors.surfaceElevated,
-  },
-  searchBox: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.md,
-    borderRadius: 16,
-    borderCurve: 'continuous',
+const s = StyleSheet.create({
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: '#07060999' },
+  panel: {
+    marginHorizontal: 14,
+    alignSelf: 'center',
+    width: '93%',
+    maxWidth: 500,
+    maxHeight: '59%',
+    padding: 12,
+    borderRadius: 26,
+    backgroundColor: '#262320',
     borderWidth: 1,
-    borderColor: 'rgba(248, 245, 239, 0.10)',
-    backgroundColor: 'rgba(24, 22, 20, 0.82)',
-    paddingHorizontal: 13,
+    borderColor: Colors.borderLight,
+    gap: 7,
   },
-  searchInput: {
-    flex: 1,
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 15,
-    paddingVertical: 0,
-  },
-  activeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.md,
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.peachBorder,
-    backgroundColor: Colors.peachSubtle,
-    padding: Spacing.md,
-  },
-  activeCopy: {
-    flex: 1,
-    gap: 2,
-  },
-  activeLabel: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  activeSub: {
-    color: 'rgba(248, 245, 239, 0.72)',
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  list: {
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: 24,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: 'transparent',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 13,
-  },
-  rowSelected: {
-    borderColor: Colors.peachBorder,
-    backgroundColor: Colors.peachSubtle,
-  },
-  rowFlag: {
-    fontSize: 20,
-    lineHeight: 24,
-    marginRight: 2,
-  },
-  rowLabel: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 15,
-    fontWeight: '600',
-    flex: 1,
-  },
-  rowLabelSelected: {
-    color: Colors.peach,
-  },
-  rowMeta: {
+  header: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8 },
+  title: { flex: 1, fontSize: 21, fontWeight: '700', letterSpacing: -0.5, color: Colors.ink },
+  button: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  action: { fontWeight: '600', color: Colors.peach },
+  input: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    borderRadius: 17,
+    backgroundColor: Colors.glassPill,
+    paddingHorizontal: 13,
   },
-  rowCode: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '600',
-    backgroundColor: 'rgba(248, 245, 239, 0.05)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
+  tile: {
+    width: '49%',
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 8,
+    borderRadius: 15,
+    gap: 7,
   },
-  empty: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    textAlign: 'center',
-    paddingVertical: Spacing.xl,
-  },
-  footer: {
-    height: 24,
-  },
-  pressed: {
-    opacity: 0.72,
-  },
+  selected: { backgroundColor: Colors.peachSubtle },
+  label: { color: Colors.ink, flex: 1, fontWeight: '500', fontSize: 14 },
+  empty: { color: Colors.textSecondary, padding: 20 },
 });
