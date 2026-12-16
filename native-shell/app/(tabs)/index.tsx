@@ -1,3 +1,4 @@
+import { ActiveOutingCard } from '@/src/components/outing-actions';
 import { HomeCalendar } from '@/src/calendar/shared';
 import { ActivityStrip } from '@/src/components/activity-strip';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -169,6 +170,7 @@ export default function HomeScreen() {
             <Shuffle size={19} color={Colors.peach} />
           </Pressable>
         </View>
+        <ActiveOutingCard />
         <View style={{ gap: 10 }}>
           <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 10 }}>
             <MoodAction

@@ -1,3 +1,4 @@
+import { StartOuting } from './outing-actions';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -81,6 +83,7 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
     const first = anchor && getCachedPlace(anchor);
     return first ? [first] : [];
   });
+  const [budget, setBudget] = useState('');
   const [picking, pick] = useState(!stops.length);
   const [cityOpen, city] = useState(false);
   const [category, select] = useState('discover');
@@ -108,6 +111,8 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
   const cards = search ? rankSearch(matches, search) : localFirst(matches, location.city, new Set());
   const suggested = picking ? suggestStops(stops, cards) : [];
   const entry = schedule(stops, location.city);
+  const currency = (stops[0]?.country ?? location.market?.country) === 'GB' ? '£' : 'CA$';
+  if (entry.stops?.[0] && budget) entry.stops[0].budget = 'Planned budget · ' + currency + budget;
   const points = entry.stops?.map((p) => p.latitude + ',' + p.longitude) ?? [];
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const chooseCity = () => city(true);
@@ -297,7 +302,10 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
                   style={s.circle}
                   onPress={() => {
                     setStops(stops.filter((s) => s !== stop));
-                    if (stops.length === 1) pick(true);
+                    if (stops.length === 1) {
+                      setBudget('');
+                      pick(true);
+                    }
                   }}
                 >
                   <X size={17} color={C.ink} />
@@ -310,7 +318,21 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
                 <Text style={s.link}>Add another stop</Text>
               </Pressable>
             ) : null}
+            <View style={s.row}>
+              <Text style={s.label}>Budget · {currency}</Text>
+              <TextInput
+                accessibilityLabel={'Optional outing budget in ' + currency}
+                keyboardType="number-pad"
+                placeholder="Optional"
+                placeholderTextColor={C.textSecondary}
+                maxLength={6}
+                value={budget}
+                onChangeText={(value) => setBudget(value.replace(/[^0-9]/g, ''))}
+                style={[s.label, { flex: 1, minHeight: 44, textAlign: 'right' }]}
+              />
+            </View>
           </ScrollView>
+          {points.length === stops.length && <StartOuting entry={entry} />}
           {points.length === stops.length ? (
             <Pressable
               style={[s.row, s.shortcut]}

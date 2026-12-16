@@ -10,7 +10,16 @@ export const palette = {
   'Link Up': '#FFAC87',
   Flow: '#A5DCC8',
 };
-export type Stop = { name: string; address: string; latitude: number; longitude: number };
+export type Stop = {
+  placeId?: string;
+  category?: string;
+  price?: string;
+  budget?: string;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+};
 export type Entry = {
   id: string;
   title: string;
@@ -25,11 +34,9 @@ export type Entry = {
 };
 export function dayKey(date: Date | number) {
   const d = new Date(date);
-  return [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-  ].join('-');
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join(
+    '-',
+  );
 }
 export function shift(date: Date, days: number) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12);
@@ -79,7 +86,15 @@ export function cityEntry(t: TicketSaleItem): Entry {
   };
 }
 export function flowEntry(plan: QuickPlan): Entry {
-  const stops = plan.stops.map(({ name, address, latitude, longitude }) => ({
+  const cost = plan.budgetEstimate;
+  const budget = cost
+    ? `${cost.currency} ${cost.min}–${cost.max} est.${cost.perPerson ? ' per person' : ''}${cost.unknownCount ? ' · partial' : ''}`
+    : undefined;
+  const stops = plan.stops.map(({ name, address, latitude, longitude, id, category, priceLabel }, i) => ({
+    placeId: id,
+    category,
+    price: priceLabel,
+    budget: i === 0 ? budget : undefined,
     name,
     address,
     latitude,

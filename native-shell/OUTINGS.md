@@ -6,21 +6,17 @@
 - `/planner?quickPlan=...` renders `OutingScreen`, not the companion or its input. The unrelated companion remains available without that parameter.
 - Cards use canonical venue images or approved place photos, with a text fallback. Prices are estimates; missing prices produce a partial subtotal, and missing hours never imply verified opening.
 - Regeneration sends a new rotation key and up to 30 recent nonanchor IDs. Insufficient fresh inventory returns an explicit error without replacing the outing. Initial sparse inventory may return a clearly labeled shorter outing.
-- Active plans and arrival/leaving/skipping progress are stored per authenticated account in AsyncStorage on this device, not synced across devices. Guest progress is screen-local. Saved routes are not evidence for points.
+- Start an outing from the planner, a saved route or a calendar item with coordinates. Home resumes the next stop. The last arrival, skip or early finish saves a private recap. The active outing and latest 100 recaps stay on this device per account. City points and badges sync via Supabase.
+- Google Maps handles directions. Only tapping “I’m here” requests a foreground GPS fix. Logging a visit manually works offline without points. The app never writes the device location sample to the journal or rewards tables.
 
-## Server Setup Required
+## Rollout
 
-No migration or function deployment was performed. With explicit approval, the backend needs the updated `supabase/functions/quick-plan/` source and `supabase/migrations/202609080001_outing_city_scores.sql`, on top of the existing canonical places, hours, profiles, photos and PostGIS schema.
+The database requires the existing canonical places with Google IDs, mobile subscriptions and quotas, outing city scores and member place reactions. Test the migration `202612160001_native_outings.sql` and the `outing-visit` function together in staging before rolling out the native client. The migration revokes the old Ontario-only arrival RPC, so older binaries will lose verified arrivals at cutover. Coordinate the minimum supported version with the rollout. The Edge handler uses the existing Places secret and authenticates the member before accessing service-role data.
 
-The migration creates private city scores, verified visits and milestone badges, plus two authenticated RPCs:
+Runs are bound to a member and immutable stop IDs. The server accepts verification for 24 hours. Starting another run cleans up expired runs for that account. Only published canonical places, linked entities and Google IDs with trusted coordinates, country and local day information are eligible. Stops without resolvable records support manual visits. GPS must be within 150 m, accurate to 75 m, at most two minutes old and no more than 15 seconds ahead. Client GPS is a proximity signal and can be spoofed.
 
-- `verify_outing_arrival`: derives identity from `auth.uid()` and city/timezone from a published, supported Ontario canonical venue. Requires non-null venue geometry, a location within 150 metres, accuracy at most 75 metres, and a sample no older than two minutes or more than 15 seconds ahead. Awards 10 once per user/venue/venue-local day, transactionally and under a score-row lock.
-- `claim_outing_city_badge`: locks the city score, returns the same badge on retry of the same milestone, and atomically deducts 100 while preserving overflow. Badges are nonmonetary keepsakes, with no discount or partner-offer claims.
+The database awards 10 points per member, venue and venue-local day. Retries return the same receipt. A second outing at the same venue that day receives zero. The existing badge claim consumes 100 city points. Likes are counted by listing across members and show interest, never live attendance. The aggregate RPC exposes only counts to active members and leaves the source rows private.
 
-The app requests foreground GPS only on explicit "I'm here" consent. No background tracking is introduced and raw coordinates are not stored in the rewards tables. Client GPS is spoofable: proximity validation is not anti-fraud attestation. Navigation, skipping and leaving issue no points. Missing server setup shows an unavailable message rather than simulated rewards.
+## Checks
 
-## Verification Boundary
-
-Run `npm run typecheck` and `node --test tests/*.test.cjs` from `native-shell`.
-
-Node fixtures exercise planning, regeneration, service contracts, account separation and denial/failure paths. Migration tests inspect the SQL security/transaction contract; they do not execute PostgreSQL or prove concurrent database behavior. After authorized setup, verify duplicate arrivals, concurrent claims, local-day boundaries, RLS isolation and denied/inaccurate GPS on a device. Device layout, GPS and live services have not been verified by this source-only change.
+Run `npm run typecheck` and `node --test --test-concurrency=2 tests/*.test.cjs` from native-shell. Local tests include a PGlite migration fixture and simulated venue and sensor responses. On release devices check map handoff, force-quit recovery, weak or denied location, duplicate submissions from two devices and local midnight in both markets.

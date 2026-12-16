@@ -1,3 +1,4 @@
+import { StartOuting } from './outing-actions';
 import {AddToCalendar} from '@/src/calendar/shared';
 import {flowEntry} from '@/src/calendar/model';
 import { useEffect, useRef, useState } from "react";
@@ -161,6 +162,7 @@ export function CompanionRouteCard({
         </Text>
       ) : null}
       <Text style={styles.budget}>{formatPlanBudget(plan)}</Text>
+      <StartOuting entry={flowEntry(plan)} />
       <AddToCalendar entry={flowEntry(plan)} />
       {plan.stops.map((stop, index) => (
         <View key={stop.id}>

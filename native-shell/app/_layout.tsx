@@ -47,6 +47,7 @@ function AppNavigator() {
     rootSegment === '(tabs)' ||
     rootSegment === 'place' ||
     rootSegment === 'planner' ||
+    rootSegment === 'outing' ||
     rootSegment === 'library' ||
     rootSegment === 'planning-memory' ||
     rootSegment === 'notifications' ||
@@ -126,6 +127,7 @@ function AppNavigator() {
         <Stack.Screen name="account" />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="place/[id]" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="outing" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="planner" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         <Stack.Screen name="library" options={{presentation:"modal"}} />
         <Stack.Screen name="planning-memory" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
