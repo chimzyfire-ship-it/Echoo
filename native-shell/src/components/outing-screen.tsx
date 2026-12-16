@@ -99,33 +99,32 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
   return <ScrollView ref={scroll} style={styles.screen} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6, paddingBottom: Math.max(insets.bottom, 24) + 24 }]}>
     <Pressable accessibilityRole="button" onPress={() => router.back()} style={({ pressed }) => [{ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 }]}><Text style={styles.status}>Close outing</Text></Pressable>
     {!ready ? <Text style={styles.body}>Opening your outing...</Text> : !outing ? <View style={styles.section}>
-      <Text style={styles.title}>Your next outing starts with a place.</Text><Text style={styles.body}>No saved outing for this account. Choose a place in Discover, then make an outing of it.</Text>
+      <Text style={styles.title}>Choose your first stop</Text><Text style={styles.body}>Open a place to start a new plan.</Text>
       <Action label="Explore places" onPress={() => router.push('/(tabs)/discover')} />
     </View> : <>
       <View onLayout={(event) => { cardTop.current = event.nativeEvent.layout.y; }}><QuickPlanCard plan={outing.plan} onPlaceLayout={(id, y) => { placeTops.current[id] = y; }} renderProgress={(place, index) => {
         const state = outing.progress[place.id]?.status || 'planned';
         return <View style={styles.section}>
-          <Text style={styles.status}>{state === 'arrived' ? 'Arrived / verified' : state === 'completed' ? 'Completed / verified visit' : state === 'skipped' ? 'Skipped / not a visit' : 'Planned / not yet visited'}</Text>
-          {index === currentIndex && message ? <Text selectable accessibilityLiveRegion="polite" style={styles.message}>{message}</Text> : null}
+          <Text style={styles.status}>{state === 'arrived' ? 'Checked in' : state === 'completed' ? 'Completed' : state === 'skipped' ? 'Skipped' : 'Planned'}</Text>
+
           <Action label="Directions" quiet disabled={busy} onPress={() => void run(async () => { await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`); })} />
           {index === currentIndex && state === 'planned' && !place.id.toLowerCase().startsWith('google:') ? <>
-            <Text style={styles.note}>By tapping "I'm here", you agree to send your current location for a one-time check within 150 metres of this place. No background tracking. 10 points once per place per local day.</Text>
+            <Text style={styles.note}>“I’m here” shares your location once to check you’re within 150 m. No background tracking.</Text>
             <Action label={busy ? 'Please wait...' : "I'm here"} disabled={busy} onPress={() => void run(() => progress(place.id, 'arrive'))} />
           </> : null}
           {index === currentIndex && state === 'planned' && place.id.toLowerCase().startsWith('google:') ? (
-            <Text style={styles.note}>This place is not in Echoo's verified-visit inventory yet, so arrival checks and city points are unavailable here. Directions and progress still work.</Text>
+            <Text style={styles.note}>Check-in unavailable here.</Text>
           ) : null}
-          {index === currentIndex && state === 'planned' ? <Action label={index === outing.plan.stopCount - 1 ? 'Skip this place. Finish outing' : 'Skip this place. Next place'} disabled={busy} quiet onPress={() => void run(() => progress(place.id, 'skip'))} /> : null}
-          {index === currentIndex && state === 'arrived' ? <Action label={index === outing.plan.stopCount - 1 ? "I'm leaving. Finish outing" : "I'm leaving. Next place"} disabled={busy} onPress={() => void run(() => progress(place.id, 'leave'))} /> : null}
+          {index === currentIndex && state === 'planned' ? <Action label={index === outing.plan.stopCount - 1 ? 'Skip & finish' : 'Skip stop'} disabled={busy} quiet onPress={() => void run(() => progress(place.id, 'skip'))} /> : null}
+          {index === currentIndex && state === 'arrived' ? <Action label={index === outing.plan.stopCount - 1 ? "Finish outing" : "Next stop"} disabled={busy} onPress={() => void run(() => progress(place.id, 'leave'))} /> : null}
         </View>;
       }} /></View>
-      <Text style={styles.note}>{finished ? 'Outing finished. ' : `Place ${currentIndex + 1} of ${outing.plan.stopCount}. `}{!userId ? 'Guest progress lasts only while this screen is open.' : 'This outing is saved on this device for your account.'} GPS checks proximity, not proof of attendance. Directions and moving to the next place never earn points.</Text>
-      {!started && outing.source==='companion' ? <Text style={styles.note}>To refine this route, return to your Echoo conversation. Your original requests stay with that conversation.</Text> : null}
+      <Text style={styles.note}>{finished ? 'Outing complete' : 'Stop ' + (currentIndex+1) + ' of ' + outing.plan.stopCount}{!userId ? ' · Guest progress ends when you leave.' : ''}</Text>
       {!started && outing.source!=='companion' ? <View style={styles.section}>
         <Action label={editing ? 'Hide preferences' : 'Change outing preferences'} quiet disabled={busy} onPress={() => setEditing(!editing)} />
         {editing ? <OutingChoices value={choices} onChange={setChoices} disabled={busy} /> : null}
         <Action label={busy ? 'Finding alternatives...' : 'Try another plan'} disabled={busy || (outing.plan.alternativesExhausted === true && !changedChoices)} onPress={() => void run(regenerate)} />
-        <Text style={styles.note}>{outing.plan.alternativesExhausted && !changedChoices ? 'No further alternatives for these preferences in this inventory. Keep this outing or change your preferences.' : `Keeps ${outing.plan.anchorName} and your selected preferences. Other places change only when inventory allows.`}</Text>
+        {outing.plan.alternativesExhausted && !changedChoices ? <Text style={styles.note}>Change preferences to see more options.</Text> : null}
       </View> : null}
       {finished ? <Action label="See city scores and badges" onPress={() => router.push('/(tabs)/profile')} /> : null}
     </>}

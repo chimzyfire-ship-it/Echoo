@@ -1,3 +1,5 @@
+import {AddToCalendar} from '@/src/calendar/shared';
+import {flowEntry} from '@/src/calendar/model';
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import {
@@ -112,7 +114,7 @@ export function CompanionRouteCard({
       <View style={styles.head}>
         <View style={{ flex: 1, gap: 8 }}>
           <Text style={styles.eyebrow}>
-            {plan.stopCount === 1 ? "ONE GOOD PLACE" : `${plan.stopCount}-STOP FLOW`} · {plan.city?.toUpperCase()}
+            {plan.stopCount === 1 ? "1 STOP" : `${plan.stopCount} STOPS`} · {plan.city?.toUpperCase()}
           </Text>
           <Text style={styles.title}>{plan.title || "A good way to go."}</Text>
         </View>
@@ -159,6 +161,7 @@ export function CompanionRouteCard({
         </Text>
       ) : null}
       <Text style={styles.budget}>{formatPlanBudget(plan)}</Text>
+      <AddToCalendar entry={flowEntry(plan)} />
       {plan.stops.map((stop, index) => (
         <View key={stop.id}>
           {index > 0 ? (
@@ -179,8 +182,8 @@ export function CompanionRouteCard({
             <View style={styles.detail}>
               <Text style={styles.evidence}>
                 {stop.availability === "open"
-                  ? "Full visit fits listed hours. Confirm before leaving."
-                  : "Hours not confirmed. Check with the venue."}
+                  ? "Within listed hours"
+                  : "Check venue hours"}
               </Text>
               <View style={styles.reactions}>
                 <Pressable
@@ -219,7 +222,7 @@ export function CompanionRouteCard({
         </View>
       ))}
       <Text style={styles.note}>
-        Price estimates per person in CAD. Tax, tips and transport are extra.
+        CAD estimate excluding tax, tips and travel.
       </Text>
       {message ? (
         <Text accessibilityLiveRegion="polite" style={styles.message}>
@@ -237,7 +240,7 @@ export function CompanionRouteCard({
         style={({ pressed }) => [styles.mapButton, pressed && styles.pressed]}
       >
         <Route size={20} color={Colors.inkDark} />
-        <Text style={styles.mapLabel}>See Route on Map</Text>
+        <Text style={styles.mapLabel}>Route map</Text>
         <ArrowUpRight size={18} color={Colors.inkDark} />
       </Pressable>
       <Pressable
@@ -245,7 +248,7 @@ export function CompanionRouteCard({
         onPress={onStart}
         style={({ pressed }) => [styles.start, pressed && styles.pressed]}
       >
-        <Text style={styles.startText}>Use this plan</Text>
+        <Text style={styles.startText}>Start outing</Text>
         <ArrowUpRight size={16} color={Colors.peach} />
       </Pressable>
     </View>

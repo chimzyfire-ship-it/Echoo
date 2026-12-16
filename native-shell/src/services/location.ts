@@ -88,7 +88,11 @@ export function manualMunicipalityLocation(city: string): EchooLocation | null {
   const preset = FEATURED_MARKETS.find(m => city === m.country + ':' + m.name);
   if (preset) return marketLocation(preset);
   const municipality = SELECTABLE_MUNICIPALITIES.find((item) => normalize(item.name) === normalize(city));
-  return municipality ? { mode: 'manual', city: municipality.name, label: municipality.name } : null;
+  if (municipality) return { mode: 'manual', city: municipality.name, label: municipality.name };
+  // Older saved city names have no country prefix. Never guess between markets.
+  const name = normalize(city).replace(/^quebec$/, 'quebec city');
+  const candidates = FEATURED_MARKETS.filter(m => normalize(m.name) === name);
+  return candidates.length === 1 ? marketLocation(candidates[0]) : null;
 }
 
 export const DEFAULT_LOCATION: EchooLocation = {
@@ -108,6 +112,7 @@ const featured: Array<[Market['country'], string, string, number, number]> = [
   ['CA', 'British Columbia', 'Vancouver', 49.2827, -123.1207],
   ['CA', 'British Columbia', 'Victoria', 48.4284, -123.3656],
   ['CA', 'Quebec', 'Montréal', 45.5017, -73.5673],
+  ['CA', 'Quebec', 'Gatineau', 45.4765, -75.7013],
   ['CA', 'Quebec', 'Quebec City', 46.8139, -71.208],
   ['CA', 'Alberta', 'Calgary', 51.0447, -114.0719],
   ['CA', 'Alberta', 'Edmonton', 53.5461, -113.4938],
@@ -147,7 +152,9 @@ export function marketLocation(market: Market): EchooLocation {
 }
 
 export function searchFeatured(country: Market['country'], input: string) {
-  const terms = normalize(input).split(' ');
+  const query = normalize(input);
+  const terms = query.split(' ');
   return FEATURED_MARKETS.filter(m => m.country === country &&
-    terms.every(term => normalize(m.name + ' ' + m.region).includes(term)));
+    terms.every(term => normalize(m.name + ' ' + m.region).includes(term)))
+    .sort((a,b) => Number(normalize(b.name).startsWith(query)) - Number(normalize(a.name).startsWith(query)));
 }

@@ -191,8 +191,8 @@ test('manual selection wins over late GPS success or failure; valid GPS still wo
   finish.resolve({ supported: true, municipality: null });
   assert.equal(await pending, true);
   assert.equal(state[0].mode, 'gps');
-  assert.equal(state[0].city, 'Ontario');
-  context.chooseMunicipality('Montreal');
+  assert.equal(state[0].city, 'Near you');
+  context.chooseMunicipality('Detroit');
   assert.equal(state[0].mode, 'gps');
   assert.ok(state[2]);
   assert.equal(context.chooseMunicipality('Ottawa'), true);
@@ -256,9 +256,10 @@ test('curated Ontario choices are unique, canonical and accepted by the backend'
   assert.equal(native.searchMunicipalities('GTA').length, 25);
   assert.equal(native.searchMunicipalities('Ontario').length, 36);
   assert.equal(backend.normalizeCityName(' whitchurch   stouffville ').name, 'Whitchurch-Stouffville');
-  for (const name of ['Montreal', 'Detroit', 'Vancouver', 'Gatineau']) {
+  assert.equal(native.manualMunicipalityLocation('Detroit'), null);
+  for (const name of ['Montreal', 'Vancouver', 'Gatineau', 'Québec', 'Edmonton']) {
     assert.equal(backend.normalizeCityName(name), null);
-    assert.equal(native.manualMunicipalityLocation(name), null);
+    assert.equal(native.manualMunicipalityLocation(name).market.country, 'CA');
   }
 });
 
@@ -372,6 +373,7 @@ test('nationwide shortcuts cover all jurisdictions, restore by country and disam
     assert.equal(backend.discoveryMarket(selected.market).country, m.country);
   }
   assert.equal(regions.size, 17);
+  assert.equal(native.searchFeatured('CA', 'Québec')[0].name, 'Quebec City');
   assert.equal(native.searchFeatured('CA', 'montreal')[0].name, 'Montréal');
   assert.equal(native.manualMunicipalityLocation('London').market, undefined);
   assert.equal(native.manualMunicipalityLocation('GB:London').market.region, 'England');
@@ -431,6 +433,13 @@ test('live discovery keeps local branches, rejects foreign and distant places, s
     fetch: async (_url, options) => {
       search = JSON.parse(options.body);
       assert.ok(options.headers['X-Goog-FieldMask'].includes('nextPageToken'));
+      if (search.regionCode === 'CA') {
+        const center = search.locationBias.circle.center;
+        const local = {...place('local','CA',center.latitude),location:center,
+          currentOpeningHours:{openNow:true, weekdayDescriptions:['Monday 9–5']}, rating:4.6,userRatingCount:191};
+        local.photos.push({name:'places/local/photos/second'});
+        return Response.json({places:[local, {...local,id:'foreign',addressComponents:[{types:['country'],shortText:'US'}]}]});
+      }
       return Response.json(search.pageToken ? { places: [place('third', 'GB', 51.51)] } : {
         nextPageToken: 'page-two',
         places: [place('first', 'GB', 51.5), place('second', 'GB', 51.52),
@@ -481,5 +490,31 @@ test('live discovery keeps local branches, rejects foreign and distant places, s
   ]) {
     assert.equal((await areaSearch(extra)).status, 422);
     assert.equal(search, previous);
+  }
+  // Exercise the actual native request, edge handler and native response parser together.
+  const api = load('native-shell/src/services/api.ts', {
+    './subscription-events': { subscriptionRequired: () => {} },
+    '@/src/services/location': native,
+    '@/src/services/supabase': {
+      echooConfig: { supabaseUrl: 'https://test.invalid', supabaseAnonKey: 'test' },
+      supabase: { auth: { getSession: async () => ({ data: {} }) } },
+    },
+  }, { URL, fetch: async (url,options) => handler(new Request(url,options)) });
+  for (const query of ['Québec','Edmonton','Iqaluit','Montréal','Vancouver']) {
+    const selected = native.searchFeatured('CA',query)[0];
+    const location = native.manualMunicipalityLocation('CA:' + selected.name);
+    const feed = await api.getDiscovery({intent:'discover',query:'',location});
+    assert.equal(feed.supported,true);
+    assert.equal(search.regionCode,'CA');
+    assert.ok(search.textQuery.includes(selected.name + ', ' + selected.region + ', Canada'));
+    assert.equal(search.locationBias.circle.center.longitude,selected.lng);
+    assert.equal(feed.all.items.length,1);
+    const result = feed.all.items[0];
+    assert.equal(result.city,selected.name);
+    assert.equal(result.country,'CA');
+    assert.equal(result.providerRatingCount,191);
+    assert.equal(result.weekdayHours[0],'Monday 9–5');
+    assert.equal(result.gallery.length,1);
+    assert.match(result.image.url,/place-photo/);
   }
 });

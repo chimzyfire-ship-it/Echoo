@@ -21,7 +21,8 @@ import {
   type PickedImage,
   uploadProfilePhoto,
 } from '@/src/services/auth';
-import { searchGtaMunicipalities } from '@/src/services/location';
+import { useEchooLocation } from '@/src/providers/location-provider';
+import { searchFeatured, searchMunicipalities } from '@/src/services/location';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 
 const toggle = (values: string[], value: string) =>
@@ -193,7 +194,7 @@ const OB_STEPS: Step[] = [
       { value: 'curious', name: 'Open-ended and mixed', desc: 'A little structure, a little surprise, and room for discovery.' },
     ],
   },
-  { type: 'city', title: 'Where in the GTA should Echoo start?', sub: 'Choose one of the 25 GTA municipalities. Current location can refine this later.', btn: 'Continue' },
+  { type: 'city', title: 'Where should we start?', sub: 'Choose a starting city. You can search any town or postcode in Discover.', btn: 'Continue' },
   { type: 'identity', title: 'Optional personal context.', sub: 'Age, gender, and nationality are private and optional. They never control where you can explore.', btn: 'Continue' },
   {
     type: 'cards',
@@ -209,7 +210,7 @@ const OB_STEPS: Step[] = [
   {
     type: 'consent',
     key: 'cityIntelConsent',
-    title: 'Help shape GTA spaces.',
+    title: 'Help shape local spaces.',
     sub: 'Echoo compiles anonymised check-in and activity data to produce city intelligence reports for urban planners. Individual users are never identifiable.',
     btn: 'Continue',
     options: [
@@ -242,6 +243,8 @@ export default function OnboardingScreen() {
   const [photo, setPhoto] = useState<PickedImage | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { location, chooseMunicipality } = useEchooLocation();
+  const [country, setCountry] = useState<'CA'|'GB'>(location.market?.country ?? 'CA');
   const [citySearch, setCitySearch] = useState('');
 
   useEffect(() => {
@@ -332,7 +335,10 @@ export default function OnboardingScreen() {
   const photoUri = photo?.uri || profile?.photoUrl || null;
   const current = OB_STEPS[step];
   const isLast = step === OB_STEPS.length - 1;
-  const filteredCities = searchGtaMunicipalities(citySearch);
+  const filteredCities = [
+    ...searchFeatured(country, citySearch).map(m => ({ label:m.name, key:m.country + ':' + m.name })),
+    ...(country === 'CA' ? searchMunicipalities(citySearch).map(m => ({ label:m.name, key:m.name })) : []),
+  ];
 
   return (
     <ScrollView
@@ -477,23 +483,26 @@ export default function OnboardingScreen() {
 
       {current.type === 'city' ? (
         <View style={styles.section}>
-          <TextField
-            label="Your GTA municipality"
-            value={citySearch}
-            onChangeText={setCitySearch}
-            placeholder="Search your GTA municipality"
-            autoCapitalize="words"
-          />
           <View style={styles.chips}>
-            {filteredCities.map((city) => (
-              <ChoiceChip
-                key={city.name}
-                label={city.name}
-                selected={draft.city === city.name}
-                onPress={() => setDraft({ ...draft, city: city.name })}
-              />
-            ))}
+            {(['CA','GB'] as const).map(code => <ChoiceChip key={code}
+              label={code === 'CA' ? 'Canada' : 'United Kingdom'} selected={country === code}
+              onPress={() => {
+                if (country === code) return;
+                setCountry(code);
+                setCitySearch('');
+                setDraft({...draft, city:''});
+              }}/>)}
           </View>
+          <TextField label="Starting city" value={citySearch} onChangeText={setCitySearch}
+            placeholder="Search featured cities" autoCapitalize="words" />
+          <View style={styles.chips}>
+            {filteredCities.map(city => <ChoiceChip key={city.key} label={city.label}
+              selected={draft.city === city.label}
+              onPress={() => {
+                if (chooseMunicipality(city.key)) setDraft({...draft, city:city.label});
+              }}/>)}
+          </View>
+          {!filteredCities.length ? <Text style={styles.hint}>Choose a nearby city to start. Search your town in Discover after joining.</Text> : null}
           {draft.city ? <Text style={styles.hint}>Starting in {draft.city}.</Text> : null}
         </View>
       ) : null}

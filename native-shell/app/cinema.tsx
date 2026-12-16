@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Linking from 'expo-linking';
+import { TrailerPlayer } from '@/src/components/trailer-player';
+import { trailerId } from '@/src/services/trailer';
 import { useRouter } from 'expo-router';
 import {
   ArrowLeft,
@@ -106,10 +107,11 @@ export default function CinemaScreen() {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const { width } = useWindowDimensions();
+  const [playing, play] = useState<MovieItem | null>(null);
   const [selectedMovie, setSelectedMovie] = useState<MovieItem | null>(null);
 
   const moviesQuery = useQuery({
-    queryKey: ['movies-feed'],
+    queryKey: ['movies-feed'], staleTime:120_000,
     queryFn: ({ signal }) => getMoviesFeed(signal),
   });
 
@@ -130,14 +132,7 @@ export default function CinemaScreen() {
 
   function openTrailer(film: MovieItem) {
     void triggerHaptic.light();
-    const videoId = film.trailer_youtube_id;
-    if (videoId) {
-      const url = `https://www.youtube.com/watch?v=${videoId}`;
-      void Linking.openURL(url);
-    } else {
-      const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${film.title} official trailer`)}`;
-      void Linking.openURL(searchUrl);
-    }
+    play(film);
   }
 
   function handleSelectMovie(movie: MovieItem) {
@@ -169,6 +164,7 @@ export default function CinemaScreen() {
 
   return (
     <View style={styles.screen}>
+      {playing ? <TrailerPlayer movie={playing} onClose={() => play(null)} /> : null}
       <LinearGradient
         pointerEvents="none"
         colors={['#302c25', '#1d1e1b', '#1d1e1b']}
@@ -207,7 +203,7 @@ export default function CinemaScreen() {
           <Text style={styles.eyebrow}>ECHOO CINEMA ROOM</Text>
           <Text style={styles.title}>Trailers worth a night out.</Text>
           <Text style={styles.subtitle}>
-            A compact cinema room for beautiful trailers, date-night films, and movies that feel worth planning around.
+            Choose a film to watch its trailer here.
           </Text>
         </View>
 
@@ -239,7 +235,7 @@ export default function CinemaScreen() {
               <View style={styles.playCircle}>
                 <Play size={24} color={Colors.inkDark} fill={Colors.inkDark} style={{ marginLeft: 3 }} />
               </View>
-              <Text style={styles.playTriggerText}>Watch Trailer</Text>
+              <Text style={styles.playTriggerText}>{trailerId(featured.trailer_youtube_id) ? 'Watch trailer' : 'Find trailer'}</Text>
             </Pressable>
 
             {/* Badges */}
@@ -286,7 +282,7 @@ export default function CinemaScreen() {
             </View>
 
             <Text style={styles.stageOverview} numberOfLines={4}>
-              {featured.overview || featured.curated_copy || 'Official trailer in theatres now.'}
+              {featured.overview || featured.curated_copy || ''}
             </Text>
 
             {/* Actions */}

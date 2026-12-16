@@ -213,7 +213,7 @@ export default function HomeScreen() {
                 <Text style={styles.loadingTitle}>
                   {discovery.isError ? 'Discovery could not load'
                     : discovery.data?.supported === false
-                    ? `Discovery unavailable for ${location.city}`
+                    ? `Could not load places in ${location.city}`
                     : `No matching places in ${location.city} yet`}
                 </Text>
                 <Text style={styles.loadingBody}>
@@ -221,14 +221,14 @@ export default function HomeScreen() {
                     : discovery.data?.supported === false ? unsupportedLocationMessage(location, discovery.data.reason)
                     : 'No recommendation was returned for your current filters. Try another search in Discover.'}
                 </Text>
-                {discovery.data?.supported !== false ? <Pressable
+                <Pressable
                   accessibilityRole="button"
-                  onPress={() => router.push('/(tabs)/discover')}
+                  onPress={() => discovery.data?.supported === false ? setLocationOpen(true) : router.push('/(tabs)/discover')}
                   style={styles.browseButton}
                 >
-                  <Text style={styles.browseButtonText}>Open Discover</Text>
+                  <Text style={styles.browseButtonText}>{discovery.data?.supported === false ? 'Change city' : 'Open Discover'}</Text>
                   <ChevronRight size={16} color={Colors.background} />
-                </Pressable> : null}
+                </Pressable>
               </View>
             )}
           </View>

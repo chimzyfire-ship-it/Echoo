@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Heart } from 'lucide-react-native';
-import { Alert, Pressable } from 'react-native';
+import { Alert, View, Pressable } from 'react-native';
 import type { DiscoveryCard } from '../models';
 import { useAuth } from '../providers/auth-provider';
 import { cachePlace } from '../services/place-cache';
@@ -47,7 +47,8 @@ export function useSavedPlaces() {
   return { ...library, data: library.data?.rows.filter(r => r.kind === 'saved').map(r => r.place_id) };
 }
 
-function ReactionButton({ place, kind }: { place: DiscoveryCard; kind: Reaction['kind'] }) {
+type ButtonProps = { place: DiscoveryCard; compact?: boolean };
+function ReactionButton({ place, kind, compact }: ButtonProps & { kind: Reaction['kind'] }) {
   const library = useLibrary();
   const place_id = place.canonicalId || place.id;
   const active = library.data?.rows.some(r => r.kind === kind && r.place_id === place_id) ?? false;
@@ -65,11 +66,13 @@ function ReactionButton({ place, kind }: { place: DiscoveryCard; kind: Reaction[
         library.edit({ place_id, kind, collection: '' }, active);
       }}
       style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center',
-        transform: [{ scale: pressed ? 0.87 : 1 }], borderRadius: 22, backgroundColor: '#201B19D9' })}>
-      <Icon size={19} color={color} fill={active ? color : 'transparent'} />
+        transform: [{ scale: pressed ? 0.87 : 1 }], borderRadius: 22, backgroundColor: compact ? 'transparent' : '#201B19D9' })}>
+      <View style={compact && {padding:7, borderRadius:16, backgroundColor:'#161411CD'}}>
+        <Icon size={compact ? 15 : 19} color={color} fill={active ? color : 'transparent'} />
+      </View>
     </Pressable>
   );
 }
 
-export const SavePlace = ({ place }: { place: DiscoveryCard }) => <ReactionButton place={place} kind="saved" />;
-export const LikePlace = ({ place }: { place: DiscoveryCard }) => <ReactionButton place={place} kind="liked" />;
+export const SavePlace = (props: ButtonProps) => <ReactionButton {...props} kind="saved" />;
+export const LikePlace = (props: ButtonProps) => <ReactionButton {...props} kind="liked" />;

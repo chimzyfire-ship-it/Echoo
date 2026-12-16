@@ -29,7 +29,9 @@ export function useDiscoveryImage(place?: DiscoveryCard | null) {
     },
   });
   const image = renewal.data ?? original;
-  return { image: image?.url === failed ? null : image, fail: setFailed };
+  const unavailable = Boolean(failed && image?.url === failed &&
+    (original?.source !== 'google_places' || failed !== original.url || renewal.isError || renewal.isSuccess));
+  return { image: image?.url === failed ? null : image, fail: setFailed, unavailable };
 }
 
 export function photoCredit(image?: DiscoveryImage | null) {
