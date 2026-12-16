@@ -15,6 +15,7 @@ export function EditorialPlaceCard({
   place,
   onPress,
   featured = false,
+  listRow = false,
   compact = false,
   textOnly = false,
   onUnavailable,
@@ -22,6 +23,7 @@ export function EditorialPlaceCard({
   place: DiscoveryCard;
   onPress: () => void;
   featured?: boolean;
+  listRow?: boolean;
   compact?: boolean;
   textOnly?: boolean;
   onUnavailable?: (url: string) => void;
@@ -37,6 +39,28 @@ export function EditorialPlaceCard({
   const near = distanceText(distance, place.country);
   const location = near ? near + ' away' : place.city;
   const rating = place.providerRating ?? place.community?.ratingAverage;
+  if (listRow) {
+    const meta = [rating && rating > 0 ? '★ ' + rating.toFixed(1) : '', category, near].filter(Boolean).join('  ·  ');
+    const street = place.address?.split(',')[0];
+    return (
+      <View style={styles.row}>
+        <Pressable accessibilityRole="button" onPress={() => { void triggerHaptic.light(); onPress(); }}
+          style={({pressed}) => [styles.rowMain, pressed && styles.pressed]}>
+          {url ? <Image source={{uri:url}} style={styles.thumbnail} onError={() => fail(url)} /> : null}
+          <View style={{flex:1, gap:3}}>
+            <Text style={styles.rowName} numberOfLines={2}>{place.title}</Text>
+            <Text style={styles.rowMeta} numberOfLines={2}>{meta}</Text>
+            {street && street !== place.title ? <Text style={styles.meta} numberOfLines={1}>{street}</Text> : null}
+            {credit ? <Text style={styles.rowCredit}>{credit}</Text> : null}
+          </View>
+        </Pressable>
+        <View>
+          <LikePlace place={place} compact />
+          <SavePlace place={place} compact />
+        </View>
+      </View>
+    );
+  }
   if (!url || !/^https?:\/\//i.test(url)) {
     const line = [
       place.address?.split(',')[0] || place.city,
@@ -155,6 +179,12 @@ export function EditorialPlaceCard({
   );
 }
 const styles = StyleSheet.create({
+  row: { flexDirection:'row', alignItems:'center', gap:6, paddingVertical:8, borderBottomWidth:StyleSheet.hairlineWidth, borderBottomColor:Colors.border },
+  rowMain: { flex:1, flexDirection:'row', alignItems:'center', gap:14 },
+  thumbnail: { width:80, height:80, borderRadius:19, borderCurve:'continuous' },
+  rowName: { fontFamily:Fonts.uiSemiBold, fontSize:17, color:Colors.ink, letterSpacing:-0.25 },
+  rowMeta: { fontFamily:Fonts.uiMedium, fontSize:13, color:Colors.peach, textTransform:'capitalize' },
+  rowCredit: { fontFamily:Fonts.ui, fontSize:11, color:'#b8afa5' },
   tile: { aspectRatio: 1.06, borderRadius: 14, maxHeight: 190 },
   smallCategory: { textTransform: 'capitalize', fontSize: 12, letterSpacing: 0 },
   smallTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 14, lineHeight: 18, letterSpacing: -0.2 },
