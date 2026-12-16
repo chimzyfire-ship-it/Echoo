@@ -30,6 +30,7 @@ import {
   inbox,
   leave,
   left,
+  refreshFailure,
   report,
   respond,
   resume,
@@ -82,7 +83,7 @@ function Hub({ owner }: { owner: string }) {
     enabled: focused,
     queryFn: ({ signal }) => inbox(signal),
     refetchInterval: focused ? 20000 : false,
-    retry: false,
+    retry: (count, error) => count === 0 && refreshFailure(error).retry,
     gcTime: 0,
   });
   const { data } = snapshot;
@@ -90,7 +91,7 @@ function Hub({ owner }: { owner: string }) {
   const selected = chats.find((c) => c.matchId === open);
   const active = tab || (!intros.length && chats.length ? 'chats' : 'meet');
   const ready = !!(profile?.completedAt && profile.photoUrl && profile.bio?.trim() && adult(profile.dob));
-  const available = ready && data?.enabled && data.mode === 'active' && !presence;
+  const available = !snapshot.isError && ready && data?.enabled && data.mode === 'active' && !presence;
   useEffect(() => {
     if (!focused) return;
     tick(Date.now());
@@ -226,8 +227,12 @@ function Hub({ owner }: { owner: string }) {
         <ActivityIndicator color={C.peach} />
       ) : snapshot.isError ? (
         <View style={s.panel}>
-          <Text style={s.body}>Couldn’t refresh Link Up. Your visibility may have changed.</Text>
-          <Button label="Retry" onPress={() => void snapshot.refetch()} />
+          <Text style={s.body}>{refreshFailure(snapshot.error).message}</Text>
+          <Button
+            label={snapshot.isFetching ? 'Refreshing…' : 'Retry'}
+            disabled={snapshot.isFetching}
+            onPress={() => void snapshot.refetch()}
+          />
         </View>
       ) : null}
       {!!error && !picker && (
