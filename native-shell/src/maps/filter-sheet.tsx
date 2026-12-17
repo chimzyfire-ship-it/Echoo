@@ -19,7 +19,7 @@ export function FilterSheet({value,change,close,uk,count,origin}:{value:Filters;
   return <Modal transparent animationType="slide" onRequestClose={close}>
     <View style={{flex:1,backgroundColor:'#0009',justifyContent:'flex-end'}}>
       <Pressable style={{flex:1}} onPress={close} accessibilityLabel="Close filters"/>
-      <View style={{maxHeight:'85%',padding:20,paddingBottom:inset.bottom+18,gap:15,backgroundColor:'#1B1917',borderTopLeftRadius:28,borderTopRightRadius:28}}>
+      <View style={{maxHeight:'85%',padding:20,paddingBottom:inset.bottom+18,gap:15,backgroundColor:C.background,borderTopLeftRadius:28,borderTopRightRadius:28}}>
         <ScrollView contentContainerStyle={{gap:18}}>
           <Text style={{fontFamily:F.display,fontSize:26,color:C.ink}}>Filter loaded places</Text>
           {group('Distance from '+origin,'radius',distances.map(n=>n+(uk?' mi':' km')),distances.map(n=>n*(uk?1609.344:1000)))}

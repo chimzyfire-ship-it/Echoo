@@ -32,6 +32,28 @@ const card = (id, city = 'Oshawa', image = true) => ({
   image: image ? { url: 'https://img.example/' + id } : null,
 });
 
+test('Discover uses the current theme for both photo and text-only results', () => {
+  for (const isDark of [false, true]) {
+    const theme = load('../src/theme/tokens.ts', { './appearance': { isDark } });
+    const { EditorialPlaceCard } = load('../src/components/editorial-place-card.tsx', {
+      react: { useEffect() {} },
+      'react/jsx-runtime': require('react/jsx-runtime'),
+      'react-native': { StyleSheet: { create: (styles) => styles }, View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image' },
+      './use-discovery-image': { useDiscoveryImage: (place) => place, photoCredit: () => '' },
+      '../services/browse': { priceHint: () => '' },
+      '../services/place-presentation': ui,
+      '@/src/theme/tokens': theme,
+    });
+    for (const discoveryLayout of ['row', 'spotlight']) {
+      for (const image of [true, false]) {
+        const result = EditorialPlaceCard({ place: card('Gallery', 'Montréal', image), discoveryLayout });
+        const style = Object.assign({}, ...[result.props.style].flat());
+        assert.equal(style.backgroundColor, theme.Colors.cardSolid);
+      }
+    }
+  }
+});
+
 test('Discover puts Oshawa ahead of Toronto and uses three columns on standard phones', () => {
   const broken = new Set(['https://img.example/failed']);
   const cards = [

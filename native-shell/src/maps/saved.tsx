@@ -75,7 +75,7 @@ function ReactionButton({ place, kind, compact }: ButtonProps & { kind: Reaction
     retry: false,
   });
   const Icon = heart ? Heart : Bookmark;
-  const color = heart && active ? '#FF918B' : Colors.ink;
+  const color = active ? (heart ? Colors.error : Colors.peach) : Colors.ink;
   const label = heart ? (active ? 'Unlike' : 'Like') : active ? 'Unsave' : 'Save';
   return (
     <Pressable
@@ -99,7 +99,7 @@ function ReactionButton({ place, kind, compact }: ButtonProps & { kind: Reaction
         justifyContent: 'center',
         transform: [{ scale: pressed ? 0.87 : 1 }],
         borderRadius: 22,
-        backgroundColor: compact ? 'transparent' : '#201B19D9',
+        backgroundColor: compact ? 'transparent' : Colors.glassBackground,
       })}
     >
       <View
@@ -110,7 +110,7 @@ function ReactionButton({ place, kind, compact }: ButtonProps & { kind: Reaction
         }}
       >
         <Icon
-          size={compact || (heart && count != null) ? 15 : 19}
+          size={compact ? 17 : 19}
           color={color}
           fill={active ? color : 'transparent'}
         />

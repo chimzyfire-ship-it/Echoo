@@ -2,19 +2,21 @@ import { useRef, useState } from 'react';
 import { ArrowRight, ArrowLeft } from 'lucide-react-native';
 import { AccessibilityInfo, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { DiscoveryCard } from '../models';
-import { Colors as C } from '../theme/tokens';
+import { Colors as C, Fonts } from '../theme/tokens';
 import { triggerHaptic } from '../utils/haptics';
 
 export function PlaceShelf({
   title,
   places,
   renderPlace,
+  highlightFirst = false,
 }: {
   title: string;
   places: DiscoveryCard[];
-  renderPlace: (place: DiscoveryCard) => React.ReactNode;
+  renderPlace: (place: DiscoveryCard, spotlight: boolean) => React.ReactNode;
+  highlightFirst?: boolean;
 }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const list = useRef<FlatList<DiscoveryCard[]>>(null);
   const [index, setIndex] = useState(0);
   const pages = Array.from({ length: Math.ceil(places.length / 3) }, (_, i) => places.slice(i * 3, i * 3 + 3));
@@ -22,7 +24,7 @@ export function PlaceShelf({
   const page = Math.min(index, pages.length - 1);
   const last = page === pages.length - 1;
   const Arrow = last ? ArrowLeft : ArrowRight;
-  const stride = pages.length === 1 ? width - 30 : Math.min(460, width - (fontScale > 1.25 ? 36 : 58));
+  const stride = Math.min(480, width - 20);
   async function advance() {
     const target = last ? 0 : page + 1;
     void triggerHaptic.selection();
@@ -67,13 +69,13 @@ export function PlaceShelf({
         snapToInterval={stride}
         decelerationRate="fast"
         disableIntervalMomentum
-        style={{ marginHorizontal: -20 }}
-        contentContainerStyle={{ paddingLeft: 20, paddingRight: Math.max(10, width - 20 - stride) }}
+        style={{ marginRight: -20 }}
+        contentContainerStyle={{ paddingRight: width - 20 - stride }}
         onMomentumScrollEnd={(e) => setIndex(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / stride)))}
         renderItem={({ item }) => (
-          <View style={{ width: stride, paddingRight: 10, gap: 7 }}>
-            {item.map((place) => (
-              <View key={place.id}>{renderPlace(place)}</View>
+          <View style={{ width: stride, paddingRight: 20, gap: 10 }}>
+            {item.map((place, i) => (
+              <View key={place.id}>{renderPlace(place, highlightFirst && i === 0)}</View>
             ))}
           </View>
         )}
@@ -83,19 +85,21 @@ export function PlaceShelf({
 }
 
 const s = StyleSheet.create({
-  section: { gap: 4, marginBottom: 8 },
+  section: { gap: 6, marginBottom: 8 },
   heading: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
-  title: { flex: 1, color: C.ink, fontWeight: '700', fontSize: 20, letterSpacing: -0.6 },
+  title: { flex: 1, color: C.ink, fontFamily: Fonts.display, fontSize: 23, letterSpacing: -0.65 },
   arrow: { flexDirection: 'row', gap: 4, minHeight: 44, alignItems: 'center' },
   circle: {
     marginLeft: 6,
     backgroundColor: C.glassPill,
+    borderWidth: 1,
+    borderColor: C.border,
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: { width: 4, height: 4, borderRadius: 3, backgroundColor: C.glassPillBorder },
+  dot: { width: 4, height: 4, borderRadius: 3, backgroundColor: C.borderLight },
   active: { width: 11, backgroundColor: C.peach },
 });
