@@ -1,904 +1,467 @@
-import { activityEmojis } from '@/src/components/first-use/activity-emojis';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
-import { Camera, Check, ChevronLeft, ChevronRight, ImagePlus, LogOut } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-
-import { BrandMark } from '@/src/components/brand-mark';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ChevronDown, ChevronLeft, ChevronRight, MapPin } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import {
+  Image,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChoiceChip } from '@/src/components/choice-chip';
+import { LegalLinks } from '@/src/components/legal-links';
+import { LocationPicker } from '@/src/components/location-picker';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { TextField } from '@/src/components/text-field';
-import type { ConsentChoice, OnboardingDraft } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
+import { useEchooLocation } from '@/src/providers/location-provider';
 import { useSubscription } from '@/src/providers/subscription-provider';
 import {
   defaultOnboardingDraft,
   isValidUsername,
   normalizeUsername,
+  profileSaveError,
   saveOnboardingProfile,
-  type PickedImage,
   uploadProfilePhoto,
+  validBirthDate,
+  type PickedImage,
 } from '@/src/services/auth';
-import { useEchooLocation } from '@/src/providers/location-provider';
-import { searchFeatured, searchMunicipalities } from '@/src/services/location';
-import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
+import { Colors as C, Fonts } from '@/src/theme/tokens';
 
-const toggle = (values: string[], value: string) =>
-  values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
-
-const INTEREST_SECTIONS: Array<{ title: string; options: string[] }> = [
-  {
-    title: 'Tourism & local discovery',
-    options: [
-      'Art',
-      'Creativity',
-      'Artists',
-      'Performing Arts',
-      'Collaboration Between Creative Minds',
-      'Theater',
-      'Painting',
-      'Local Attractions',
-      'Museum',
-    ],
-  },
-  {
-    title: 'Career & Business',
-    options: [
-      'Entrepreneurship',
-      'Professional Networking',
-      'Startup Businesses',
-      'Business Strategy',
-      'Professional Development',
-      'Investing',
-      'Leadership',
-      'Innovation',
-      'Online Marketing',
-      'Professional Women',
-      'Young Professionals',
-      'Musicians',
-      'Fashion Design',
-    ],
-  },
-  {
-    title: 'Community & Environment',
-    options: ['Community Building', 'Community Service', 'Sustainability'],
-  },
-  {
-    title: 'Dancing',
-    options: ['Dancing', 'Social Dancing', 'Dance Lessons', 'Latin Dance', 'Salsa'],
-  },
-  {
-    title: 'Games',
-    options: ['Game Night', 'Board Games', 'Games', 'Gaming', 'Card Games', 'Video Games'],
-  },
-  {
-    title: 'Health & Wellbeing',
-    options: [
-      'Wellness',
-      'Meditation',
-      'Healthy Living',
-      'Energy Healing',
-      'Yoga',
-      'Alternative Medicine',
-      'Nutrition',
-      'Healthy Eating',
-    ],
-  },
-  {
-    title: 'More Signals',
-    options: [
-      'Hobbies & Passions',
-      'Identity & Language',
-      'Music',
-      'Parents & Family',
-      'Pets & Animals',
-      'Religion & Spirituality',
-      'Science & Education',
-      'Social Activities',
-      'Sports & Fitness',
-    ],
-  },
+const interests = [
+  'Food',
+  'Coffee',
+  'Live music',
+  'Art',
+  'Outdoors',
+  'Nightlife',
+  'Theatre',
+  'Cinema',
+  'Museums',
+  'Sport',
+  'Markets',
+  'Comedy',
+  'Wellness',
+  'Family',
+  'Hidden gems',
 ];
+const steps = ['Profile', 'Your taste', 'Privacy'];
 
-type Step =
-  | { type: 'profile'; title: string; sub: string; btn: string }
-  | { type: 'interest-map'; title: string; sub: string; btn: string }
-  | { type: 'multi'; key: 'eventStyles' | 'audiences' | 'motivations'; title: string; sub: string; btn: string; options: string[]; customLabel: string }
-  | { type: 'cards'; key: 'budget' | 'energy' | 'tone'; title: string; sub: string; btn: string; options: Array<{ value: string; name: string; desc: string }> }
-  | { type: 'city'; title: string; sub: string; btn: string }
-  | { type: 'identity'; title: string; sub: string; btn: string }
-  | { type: 'consent'; key: 'cityIntelConsent' | 'caslPushConsent'; title: string; sub: string; btn: string; options: Array<{ value: string; name: string; desc: string }> };
-
-const OB_STEPS: Step[] = [
-  { type: 'profile', title: 'Show up.', sub: 'A photo and a one-liner so people know who\u2019s linking up.', btn: 'Continue' },
-  { type: 'interest-map', title: 'Build your interest map.', sub: 'Choose the signals Echoo should use when it reads the city for you.', btn: 'Continue' },
-  {
-    type: 'multi',
-    key: 'eventStyles',
-    title: 'How do you like to hang out?',
-    sub: 'Pick the types of events you would actually say yes to.',
-    btn: 'Continue',
-    options: [
-      'Small gatherings',
-      'Big events',
-      'Casual hangouts',
-      'Sport activities',
-      'Quiet events',
-      'Thoughtful & deep',
-      'Food & drinks',
-      'Talks',
-      'Tourism & local attractions',
-    ],
-    customLabel: 'Or type an event style',
-  },
-  {
-    type: 'multi',
-    key: 'audiences',
-    title: 'Who do you want to meet?',
-    sub: 'This helps Echoo shape the people, groups, and rooms it surfaces.',
-    btn: 'Continue',
-    options: [
-      'People my age',
-      'Students',
-      'Professionals',
-      'Other parents',
-      'Other expats',
-      'Tech folks',
-      'No preference',
-      'Same-minded people',
-    ],
-    customLabel: 'Or type a group',
-  },
-  {
-    type: 'multi',
-    key: 'motivations',
-    title: 'What\u2019s bringing you to Echoo?',
-    sub: 'Tell the engine what kind of outcome matters most right now.',
-    btn: 'Continue',
-    options: [
-      'Meet new people',
-      'Try new things',
-      'Find a date',
-      'Create community',
-      'Grow my network',
-      'Get more active',
-      'Discover new hobbies',
-      'Just looking',
-      'Learn something new',
-    ],
-    customLabel: 'Or type a reason',
-  },
-  {
-    type: 'cards',
-    key: 'budget',
-    title: 'Set your spending comfort.',
-    sub: 'Echoo will keep recommendations within the range that feels right.',
-    btn: 'Continue',
-    options: [
-      { value: '$', name: 'Low-key and accessible', desc: 'Free events, casual hangs, street food, local community rooms.' },
-      { value: '$$', name: 'Curated but reasonable', desc: 'Independent shows, coffee dates, special dinners, strong everyday picks.' },
-      { value: '$$$', name: 'Premium when it is worth it', desc: 'High-touch rooms, destination nights, intimate performances, fine dining.' },
-    ],
-  },
-  {
-    type: 'cards',
-    key: 'energy',
-    title: 'Choose the pace.',
-    sub: 'The same city can feel calm, electric, or exploratory.',
-    btn: 'Continue',
-    options: [
-      { value: 'chill', name: 'Chill and intimate', desc: 'Quiet rooms, lower friction, time to talk, softer transitions.' },
-      { value: 'hype', name: 'Active and social', desc: 'Crowds, movement, games, live performance, big-room energy.' },
-      { value: 'curious', name: 'Open-ended and mixed', desc: 'A little structure, a little surprise, and room for discovery.' },
-    ],
-  },
-  { type: 'city', title: 'Where should we start?', sub: 'Choose a starting city. You can search any town or postcode in Discover.', btn: 'Continue' },
-  { type: 'identity', title: 'Optional personal context.', sub: 'Age, gender, and nationality are private and optional. They never control where you can explore.', btn: 'Continue' },
-  {
-    type: 'cards',
-    key: 'tone',
-    title: 'How should Echoo talk to you?',
-    sub: 'Pick the recommendation style your AI guide should use.',
-    btn: 'Continue',
-    options: [
-      { value: 'direct', name: 'Direct and decisive', desc: 'Short answers, clear tradeoffs, fewer words.' },
-      { value: 'detailed', name: 'Curated and contextual', desc: 'Why it fits, alternate routes, and fuller planning context.' },
-    ],
-  },
-  {
-    type: 'consent',
-    key: 'cityIntelConsent',
-    title: 'Help shape local spaces.',
-    sub: 'Echoo compiles anonymised check-in and activity data to produce city intelligence reports for urban planners. Individual users are never identifiable.',
-    btn: 'Continue',
-    options: [
-      { value: 'yes', name: 'Yes, contribute anonymised data', desc: 'Allow my aggregate, anonymised check-ins to support city development reports.' },
-      { value: 'no', name: 'No, keep my check-ins private', desc: 'Do not include my activity data in any aggregated urban intelligence reports.' },
-    ],
-  },
-  {
-    type: 'consent',
-    key: 'caslPushConsent',
-    title: 'Personalised plans, every Thursday.',
-    sub: 'Would you like Echoo to send you a personalised weekend plan every Thursday at 6:00 PM?',
-    btn: 'Let\u2019s go',
-    options: [
-      { value: 'yes', name: 'Yes, send me plans', desc: 'Receive curated routes and weekend suggestions weekly. Unsubscribe anytime.' },
-      { value: 'no', name: 'No, thanks', desc: 'I will discover routes manually inside the Echoo planner when I choose.' },
-    ],
-  },
-];
-
-const GENDERS = ['Prefer not to say', 'Female', 'Male', 'Nonbinary', 'Not Listed'];
-
-export default function OnboardingScreen() {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { user, profile, refreshProfile, signOut } = useAuth();
-  const subscription = useSubscription();
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<OnboardingDraft | null>(null);
-  const [photo, setPhoto] = useState<PickedImage | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const { location, chooseMunicipality } = useEchooLocation();
-  const [country, setCountry] = useState<'CA'|'GB'>(location.market?.country ?? 'CA');
-  const [citySearch, setCitySearch] = useState('');
-
-  useEffect(() => {
-    if (!user) {
-      router.replace('/auth');
-      return;
-    }
-    setDraft((current) => current ?? defaultOnboardingDraft(user, profile));
-  }, [profile, router, user]);
-
-  async function pickPhoto() {
-    setError(null);
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      setError('Allow photo access to add the photo required for your Echoo profile.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.82,
-    });
-    if (!result.canceled && result.assets[0]) {
-      setPhoto({ uri: result.assets[0].uri, mimeType: result.assets[0].mimeType });
-    }
-  }
-
-  function validateStep(index: number): string | null {
-    if (!draft) return 'Loading your profile.';
-    const current = OB_STEPS[index];
-    if (current.type === 'profile') {
-      if (!draft.displayName.trim()) return 'Add your name before continuing.';
-      if (!isValidUsername(draft.username)) return 'Choose a username with 3-24 lowercase letters, numbers, or underscores.';
-      if (!draft.bio.trim()) return 'Add a one-line bio so people know who\u2019s linking up.';
-      if (draft.bio.trim().length > 50) return 'Keep your one-liner bio to 50 characters.';
-      if (!photo && !profile?.photoUrl) return 'Add a photo. Every Echoo profile has a face.';
-    }
-    if (current.type === 'city' && !draft.city.trim()) return 'Choose where Echoo should start.';
-    if (current.type === 'identity' && draft.dob && !/^\d{4}-\d{2}-\d{2}$/.test(draft.dob)) {
-      return 'Enter your date of birth as YYYY-MM-DD, or leave it empty.';
-    }
-    return null;
-  }
-
-  function nextStep() {
-    const validation = validateStep(step);
-    if (validation) {
-      setError(validation);
-      return;
-    }
-    setError(null);
-    setStep((current) => Math.min(current + 1, OB_STEPS.length - 1));
-  }
-
-  async function completeProfile() {
-    if (!user || !draft || busy) return;
-    const validation = validateStep(0);
-    if (validation) {
-      setError(validation);
-      setStep(0);
-      return;
-    }
-    if (!draft.hasPipedaConsent) {
-      setError('Agree to the Privacy Policy and Terms of Service to finish your profile.');
-      return;
-    }
-    if (draft.cityIntelConsent === null || draft.caslPushConsent === null) {
-      setError('Answer both consent questions to finish your profile.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const photoUrl = photo ? await uploadProfilePhoto(photo, user.id) : profile?.photoUrl;
-      if (!photoUrl) throw new Error('Add a profile photo before finishing.');
-      await saveOnboardingProfile(user, draft, photoUrl);
-      await refreshProfile();
-      const access = await subscription.refresh();
-      router.replace(access?.active ? '/(tabs)' : '/subscription');
-    } catch (nextError) {
-      setError(nextError instanceof Error ? nextError.message : 'Echoo could not finish your profile.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!draft) return null;
-  const photoUri = photo?.uri || profile?.photoUrl || null;
-  const current = OB_STEPS[step];
-  const isLast = step === OB_STEPS.length - 1;
-  const filteredCities = [
-    ...searchFeatured(country, citySearch).map(m => ({ label:m.name, key:m.country + ':' + m.name })),
-    ...(country === 'CA' ? searchMunicipalities(citySearch).map(m => ({ label:m.name, key:m.name })) : []),
-  ];
-
+function Toggle({
+  label,
+  detail,
+  value,
+  onChange,
+}: {
+  label: string;
+  detail?: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+}) {
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="never"
-      contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6, paddingBottom: insets.bottom + 32 }]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.topBar}>
-        <BrandMark />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Sign out"
-          onPress={() => {
-            void signOut().then(() => router.replace('/')).catch(() => {});
-          }}
-          style={styles.signOut}
-        >
-          <LogOut size={17} color={Colors.textSecondary} />
-        </Pressable>
+    <View style={s.row}>
+      <View style={s.copy}>
+        <Text style={s.label}>{label}</Text>
+        {detail ? <Text style={s.detail}>{detail}</Text> : null}
       </View>
-
-      <View style={styles.progress} accessibilityLabel={`Step ${step + 1} of ${OB_STEPS.length}`}>
-        {OB_STEPS.map((_, index) => (
-          <View key={index} style={[styles.progressBar, index <= step && styles.progressBarActive]} />
-        ))}
-      </View>
-
-      <View style={styles.heading}>
-        <Text style={styles.title}>{current.title}</Text>
-        <Text style={styles.sub}>{current.sub}</Text>
-      </View>
-
-      {current.type === 'profile' ? (
-        <View style={styles.section}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Choose profile photo" onPress={pickPhoto} style={styles.photoButton}>
-            {photoUri ? (
-              <Image source={{ uri: photoUri }} style={{ width: 92, height: 92, borderRadius: 46 }} />
-            ) : (
-              <Camera size={27} color={Colors.peach} />
-            )}
-            <View style={styles.photoBadge}>
-              <ImagePlus size={13} color={Colors.background} />
-            </View>
-          </Pressable>
-
-          <TextField
-            label="Name"
-            value={draft.displayName}
-            onChangeText={(value) => setDraft({ ...draft, displayName: value })}
-            autoCapitalize="words"
-            placeholder="How should Echoo call you?"
-          />
-          <TextField
-            label="Username"
-            value={draft.username}
-            onChangeText={(value) => setDraft({ ...draft, username: normalizeUsername(value) })}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="lowercase only"
-          />
-          <TextField
-            label="One line about you"
-            value={draft.bio}
-            onChangeText={(value) => setDraft({ ...draft, bio: value })}
-            maxLength={50}
-            placeholder="Photographer, usually at jazz shows."
-            hint={`Shown when Echoo suggests a link-up. Keep it to 50 characters. ${draft.bio.length}/50`}
-          />
-        </View>
-      ) : null}
-
-      {current.type === 'interest-map' ? (
-        <View style={styles.section}>
-          <ScrollView nestedScrollEnabled>
-            {INTEREST_SECTIONS.map((section) => (
-              <View key={section.title} style={styles.interestSection}>
-                <Text style={styles.interestSectionTitle}>{section.title}</Text>
-                <View style={styles.chips}>
-                  {section.options.map((option) => (
-                    <ChoiceChip
-                      key={option}
-                      label={option}
-                      emoji={activityEmojis[option]}
-                      selected={draft.interests.includes(option)}
-                      onPress={() => setDraft({ ...draft, interests: toggle(draft.interests, option) })}
-                    />
-                  ))}
-                </View>
-              </View>
-            ))}
-            <AddCustomInput label="Add another interest" onAdd={(value) => setDraft({ ...draft, interests: toggle(draft.interests, value) })} />
-          </ScrollView>
-        </View>
-      ) : null}
-
-      {current.type === 'multi' ? (
-        <View style={styles.section}>
-          <View style={styles.chips}>
-            {current.options.map((option) => (
-              <ChoiceChip
-                key={option}
-                label={option}
-                emoji={activityEmojis[option]}
-                selected={draft[current.key].includes(option)}
-                onPress={() => setDraft({ ...draft, [current.key]: toggle(draft[current.key], option) } as OnboardingDraft)}
-              />
-            ))}
-          </View>
-          <AddCustomInput
-            label={current.customLabel}
-            onAdd={(value) => setDraft({ ...draft, [current.key]: toggle(draft[current.key], value) } as OnboardingDraft)}
-          />
-        </View>
-      ) : null}
-
-      {current.type === 'cards' ? (
-        <View style={styles.cardGrid}>
-          {current.options.map((option) => {
-            const selected =
-              current.key === 'budget'
-                ? draft.budget === option.value
-                : current.key === 'energy'
-                  ? draft.energy === option.value
-                  : draft.tone === option.value;
-            return (
-              <SelectCard
-                key={option.value}
-                name={option.name}
-                desc={option.desc}
-                selected={selected}
-                onPress={() =>
-                  setDraft({
-                    ...draft,
-                    [current.key]: option.value,
-                  } as unknown as OnboardingDraft)
-                }
-              />
-            );
-          })}
-        </View>
-      ) : null}
-
-      {current.type === 'city' ? (
-        <View style={styles.section}>
-          <View style={styles.chips}>
-            {(['CA','GB'] as const).map(code => <ChoiceChip key={code}
-              label={code === 'CA' ? 'Canada' : 'United Kingdom'} selected={country === code}
-              onPress={() => {
-                if (country === code) return;
-                setCountry(code);
-                setCitySearch('');
-                setDraft({...draft, city:''});
-              }}/>)}
-          </View>
-          <TextField label="Starting city" value={citySearch} onChangeText={setCitySearch}
-            placeholder="Search featured cities" autoCapitalize="words" />
-          <View style={styles.chips}>
-            {filteredCities.map(city => <ChoiceChip key={city.key} label={city.label}
-              selected={draft.city === city.label}
-              onPress={() => {
-                if (chooseMunicipality(city.key)) setDraft({...draft, city:city.label});
-              }}/>)}
-          </View>
-          {!filteredCities.length ? <Text style={styles.hint}>Choose a nearby city to start. Search your town in Discover after joining.</Text> : null}
-          {draft.city ? <Text style={styles.hint}>Starting in {draft.city}.</Text> : null}
-        </View>
-      ) : null}
-
-      {current.type === 'identity' ? (
-        <View style={styles.section}>
-          <Text style={styles.hint}>Use this only for personalization. Avoiding the question is always valid.</Text>
-          <View style={styles.cardGrid}>
-            {GENDERS.map((option) => (
-              <SelectCard
-                key={option}
-                name={option}
-                desc=""
-                selected={draft.gender === option}
-                onPress={() => setDraft({ ...draft, gender: option })}
-              />
-            ))}
-          </View>
-          <TextField
-            label="Date of birth"
-            value={draft.dob}
-            onChangeText={(value) => setDraft({ ...draft, dob: value })}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            hint="Optional. Used for age-compatible Link Up matching."
-          />
-          <TextField
-            label="Nationality or cultural background"
-            value={draft.nationalities.join(', ')}
-            onChangeText={(value) =>
-              setDraft({
-                ...draft,
-                nationalities: value
-                  .split(',')
-                  .map((item) => item.trim())
-                  .filter(Boolean)
-                  .slice(0, 8),
-              })
-            }
-            placeholder="Optional — for example, Canadian"
-            autoCapitalize="words"
-            hint="Optional. This is never used to restrict places, prices, or access."
-          />
-        </View>
-      ) : null}
-
-      {current.type === 'consent' ? (
-        <View style={styles.cardGrid}>
-          {current.options.map((option) => {
-            const selected = draft[current.key] === option.value;
-            return (
-              <SelectCard
-                key={option.value}
-                name={option.name}
-                desc={option.desc}
-                selected={selected}
-                onPress={() =>
-                  setDraft({
-                    ...draft,
-                    [current.key]: option.value as ConsentChoice,
-                  } as OnboardingDraft)
-                }
-              />
-            );
-          })}
-        </View>
-      ) : null}
-
-      {current.type === 'consent' && current.key === 'cityIntelConsent' ? (
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: draft.hasPipedaConsent }}
-          onPress={() => setDraft({ ...draft, hasPipedaConsent: !draft.hasPipedaConsent })}
-          style={styles.consent}
-        >
-          <View style={[styles.checkbox, draft.hasPipedaConsent && styles.checkboxChecked]}>
-            {draft.hasPipedaConsent ? <Check size={14} color={Colors.background} /> : null}
-          </View>
-          <Text style={styles.consentCopy}>
-            I agree to Echoo’s Privacy Policy and Terms of Service. Echoo uses these profile signals to personalize discovery.
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <View style={styles.actions}>
-        {step > 0 ? (
-          <PrimaryButton
-            label="Back"
-            variant="secondary"
-            fullWidth={false}
-            onPress={() => {
-              setError(null);
-              setStep((currentStep) => currentStep - 1);
-            }}
-            icon={<ChevronLeft size={18} color={Colors.ink} />}
-          />
-        ) : null}
-        <View style={styles.primaryAction}>
-          <PrimaryButton
-            label={isLast ? 'Finish profile' : current.btn}
-            onPress={isLast ? completeProfile : nextStep}
-            loading={busy}
-            icon={
-              isLast ? (
-                <Check size={18} color={Colors.background} />
-              ) : (
-                <ChevronRight size={18} color={Colors.background} />
-              )
-            }
-          />
-        </View>
-      </View>
-    </ScrollView>
-  );
-}
-
-function AddCustomInput({ label, onAdd }: { label: string; onAdd: (value: string) => void }) {
-  const [value, setValue] = useState('');
-  return (
-    <View style={styles.customField}>
-      <Text style={styles.customLabel}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={setValue}
-        placeholder="Type here"
-        placeholderTextColor={Colors.textMuted}
-        style={styles.customInput}
-        returnKeyType="done"
-        onSubmitEditing={() => {
-          if (value.trim()) onAdd(value.trim());
-          setValue('');
-        }}
-      />
-      {value.trim() ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Add custom entry"
-          onPress={() => {
-            onAdd(value.trim());
-            setValue('');
-          }}
-          style={styles.customAdd}
-        >
-          <Text style={styles.customAddText}>Add</Text>
-        </Pressable>
-      ) : null}
+      <Switch accessibilityLabel={label} accessibilityHint={detail} value={value} onValueChange={onChange} />
     </View>
   );
 }
 
-function SelectCard({
-  name,
-  desc,
-  selected,
-  onPress,
-}: {
-  name: string;
-  desc: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
+export default function OnboardingScreen() {
+  const { user, profile, ready } = useAuth();
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  if (!ready || !user) return null;
+  if (profile?.completedAt && edit !== '1') return <Redirect href="/(tabs)" />;
+  return <Setup key={user.id} />;
+}
+
+function Setup() {
+  const router = useRouter();
+  const { user, profile, signOut, acceptSavedProfile } = useAuth();
+  const { location } = useEchooLocation();
+  const subscription = useSubscription();
+  const insets = useSafeAreaInsets();
+  const editing = !!profile?.completedAt;
+  const [draft, set] = useState(() => defaultOnboardingDraft(user!, profile));
+  const [step, move] = useState(0);
+  const [photo, pick] = useState<PickedImage | null>(null);
+  const [showPicker, showCity] = useState(false);
+  const [details, expand] = useState(false);
+  const [preferences, more] = useState(false);
+  const [cultures, setCultures] = useState(draft.nationalities.join(', '));
+  const [custom, setCustom] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState('');
+  const saving = useRef(false);
+  const [changedCity, changeCity] = useState(false);
+  const city = editing && !changedCity ? draft.city : location.city;
+  const photoUri = photo?.uri || profile?.photoUrl;
+  const title = [editing ? 'Edit profile' : 'Welcome to Echoo', 'What do you enjoy?', 'Your choices'][step];
+
+  function go(index: number) {
+    Keyboard.dismiss();
+    fail('');
+    move(index);
+  }
+
+  async function choosePhoto() {
+    fail('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets[0]) pick(result.assets[0]);
+    } catch {
+      fail('Couldn’t open your photos. Try again or add one later.');
+    }
+  }
+
+  async function proceed() {
+    if (!user || saving.current) return;
+    Keyboard.dismiss();
+    fail('');
+    if (!draft.displayName.trim() || !isValidUsername(draft.username) || (draft.dob && !validBirthDate(draft.dob))) {
+      move(0);
+      if (!draft.displayName.trim()) return fail('Enter your name.');
+      if (!isValidUsername(draft.username))
+        return fail('Use 3–24 letters, numbers or underscores for your username.');
+      expand(true);
+      return fail('Use a valid birth date in YYYY-MM-DD format.');
+    }
+    if (!editing && step < 2) return go(step + 1);
+    if (!draft.hasPipedaConsent) return fail('Please accept the terms and privacy policy to continue.');
+    saving.current = true;
+    setBusy(true);
+    try {
+      const url = photo ? await uploadProfilePhoto(photo, user.id) : (profile?.photoUrl ?? null);
+      const saved = await saveOnboardingProfile(
+        user,
+        {
+          ...draft,
+          city,
+          interests: custom.trim() ? Array.from(new Set([...draft.interests, custom.trim()])) : draft.interests,
+          nationalities: cultures
+            .split(',')
+            .map((item) => item.trim())
+            .filter(Boolean)
+            .slice(0, 8),
+        },
+        url,
+        profile
+      );
+      if (!acceptSavedProfile(saved)) return;
+      if (editing && router.canGoBack()) router.back();
+      else router.replace('/(tabs)');
+    } catch (reason) {
+      const message = profileSaveError(reason).message;
+      if (/username|photo|birth date/i.test(message)) move(0);
+      fail(message);
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  function chips(key: 'interests' | 'eventStyles' | 'audiences' | 'motivations', options: string[]) {
+    const selected = draft[key];
+    return (
+      <View style={s.chips}>
+        {Array.from(new Set([...options, ...selected])).map((value) => (
+          <ChoiceChip
+            key={value}
+            label={value}
+            selected={selected.includes(value)}
+            onPress={() =>
+              set({
+                ...draft,
+                [key]: selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value],
+              })
+            }
+          />
+        ))}
+      </View>
+    );
+  }
+
   return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={({ pressed }) => [styles.selectCard, selected && styles.selectCardSelected, pressed && styles.pressed]}
+    <KeyboardAvoidingView
+      style={[s.screen, { paddingTop: insets.top }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <Text style={[styles.selectCardName, selected && styles.selectCardNameSelected]}>{name}</Text>
-      {desc ? <Text style={styles.selectCardDesc}>{desc}</Text> : null}
-    </Pressable>
+      <View style={s.bar}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          style={s.back}
+          onPress={() => (editing ? router.back() : step ? go(step - 1) : void signOut())}
+        >
+          {!editing && step > 0 && <ChevronLeft size={18} color={C.ink} />}
+          <Text style={s.detail}>{editing ? 'Cancel' : step ? 'Back' : 'Sign out'}</Text>
+        </Pressable>
+        {editing ? (
+          <Pressable accessibilityRole="button" disabled={busy} style={s.back} onPress={() => go(step ? 0 : 1)}>
+            <Text style={s.link}>{step ? 'Profile' : 'Edit interests'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={s.detail}>
+            {steps[step]} · {step + 1} of 3
+          </Text>
+        )}
+      </View>
+      {!editing && (
+        <View style={s.progress}>
+          <View style={[s.fill, { width: (((step + 1) * 100) / 3 + '%') as `${number}%` }]} />
+        </View>
+      )}
+      <ScrollView
+        key={step}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={s.body}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text accessibilityRole="header" style={s.title}>
+          {title}
+        </Text>
+        {step === 0 && (
+          <>
+            <Pressable accessibilityRole="button" onPress={() => showCity(true)} style={[s.row, s.card]}>
+              <MapPin size={20} color={C.peach} />
+              <View style={s.copy}>
+                <Text style={s.detail}>Starting city</Text>
+                <Text style={s.label}>{editing && !changedCity ? city : location.label}</Text>
+              </View>
+              <ChevronRight size={18} color={C.textSecondary} />
+            </Pressable>
+            <TextField
+              label="Name"
+              value={draft.displayName}
+              onChangeText={(displayName) => set({ ...draft, displayName })}
+              autoComplete="name"
+              placeholder="Your name"
+              maxLength={80}
+            />
+            <TextField
+              label="Username"
+              value={draft.username}
+              autoCapitalize="none"
+              autoCorrect={false}
+              onChangeText={(v) => set({ ...draft, username: normalizeUsername(v) })}
+              placeholder="Choose a username"
+            />
+            <Pressable accessibilityRole="button" onPress={choosePhoto} style={s.back}>
+              {photoUri ? <Image source={{ uri: photoUri }} style={s.avatar} /> : null}
+              <Text style={s.link}>{photoUri ? 'Change photo' : 'Add a photo (optional)'}</Text>
+            </Pressable>
+            {photo && (
+              <Pressable
+                accessibilityRole="button"
+                style={s.back}
+                onPress={() => {
+                  pick(null);
+                  fail('');
+                }}
+              >
+                <Text style={s.detail}>Undo photo change</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: details }}
+              style={s.row}
+              onPress={() => expand(!details)}
+            >
+              <Text style={s.label}>More about you (optional)</Text>
+              <ChevronDown size={18} color={C.ink} />
+            </Pressable>
+            {details && (
+              <>
+                <TextField
+                  label="Bio"
+                  maxLength={80}
+                  value={draft.bio}
+                  onChangeText={(bio) => set({ ...draft, bio })}
+                />
+                <TextField
+                  label="Date of birth"
+                  value={draft.dob}
+                  onChangeText={(dob) => set({ ...draft, dob })}
+                  placeholder="YYYY-MM-DD"
+                />
+                <TextField label="Gender" value={draft.gender} onChangeText={(gender) => set({ ...draft, gender })} />
+                <TextField
+                  label="Cultural background"
+                  value={cultures}
+                  onChangeText={setCultures}
+                  placeholder="Up to eight, separated by commas"
+                />
+              </>
+            )}
+          </>
+        )}
+        {step === 1 && (
+          <>
+            <Text style={s.detail}>
+              Pick any favourites. You can explore everything in {city} and change these later.
+            </Text>
+            {chips('interests', interests)}
+            <Text style={s.label}>Usual budget</Text>
+            <View style={s.chips}>
+              {(['$', '$$', '$$$'] as const).map((budget, i) => (
+                <ChoiceChip
+                  key={budget}
+                  label={['Low cost', 'Moderate', 'Treat myself'][i]}
+                  selected={draft.budget === budget}
+                  onPress={() => set({ ...draft, budget })}
+                />
+              ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: preferences }}
+              style={s.row}
+              onPress={() => more(!preferences)}
+            >
+              <Text style={s.link}>Fine-tune my suggestions</Text>
+              <ChevronDown size={18} color={C.peach} />
+            </Pressable>
+            {preferences && (
+              <>
+                <TextField
+                  label="Add another interest"
+                  placeholder="Type an interest and press Done"
+                  value={custom}
+                  onChangeText={setCustom}
+                  maxLength={48}
+                  returnKeyType="done"
+                  onSubmitEditing={() => {
+                    if (custom.trim())
+                      set({ ...draft, interests: Array.from(new Set([...draft.interests, custom.trim()])) });
+                    setCustom('');
+                  }}
+                />
+                <Text style={s.label}>Pace</Text>
+                <View style={s.chips}>
+                  {(['chill', 'curious', 'hype'] as const).map((energy, i) => (
+                    <ChoiceChip
+                      key={energy}
+                      label={['Relaxed', 'Curious', 'Lively'][i]}
+                      selected={draft.energy === energy}
+                      onPress={() => set({ ...draft, energy })}
+                    />
+                  ))}
+                </View>
+                <Text style={s.label}>Events</Text>
+                {chips('eventStyles', ['Small gatherings', 'Big events', 'Quiet events', 'Food & drinks', 'Talks'])}
+                <Text style={s.label}>Company</Text>
+                {chips('audiences', ['People my age', 'Students', 'Professionals', 'Other parents', 'Other expats'])}
+                <Text style={s.label}>Goals</Text>
+                {chips('motivations', [
+                  'Meet new people',
+                  'Try new things',
+                  'Find a date',
+                  'Get more active',
+                  'Learn something new',
+                ])}
+                <Toggle
+                  label="Detailed itineraries"
+                  value={draft.tone === 'detailed'}
+                  onChange={(v) => set({ ...draft, tone: v ? 'detailed' : 'direct' })}
+                />
+              </>
+            )}
+          </>
+        )}
+        {step === 2 && (
+          <>
+            <Text style={s.detail}>
+              Both options are voluntary. You can leave them off and still get local recommendations.
+            </Text>
+            <View style={[s.card, { gap: 20 }]}>
+              <Toggle
+                label="Weekend plans"
+                detail="Receive a weekly suggestion by push notification. Unsubscribe anytime."
+                value={draft.caslPushConsent === 'yes'}
+                onChange={(v) => set({ ...draft, caslPushConsent: v ? 'yes' : 'no' })}
+              />
+              <Toggle
+                label="City research"
+                detail="Include my anonymised check-ins in aggregate city reports."
+                value={draft.cityIntelConsent === 'yes'}
+                onChange={(v) => set({ ...draft, cityIntelConsent: v ? 'yes' : 'no' })}
+              />
+            </View>
+            <Toggle
+              label="I agree to the Terms of Service and Privacy Policy."
+              value={draft.hasPipedaConsent}
+              onChange={(hasPipedaConsent) => set({ ...draft, hasPipedaConsent })}
+            />
+            <LegalLinks />
+          </>
+        )}
+      </ScrollView>
+      <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {error ? (
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={s.error}>
+            {error}
+          </Text>
+        ) : null}
+        <PrimaryButton
+          label={editing ? 'Save changes' : step === 2 ? 'Finish setup' : 'Continue'}
+          loading={busy}
+          onPress={proceed}
+        />
+      </View>
+      <LocationPicker
+        visible={showPicker}
+        featuredOnly={!subscription.access?.active}
+        onSelected={() => changeCity(true)}
+        onClose={() => showCity(false)}
+      />
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    flexGrow: 1,
-    width: '100%',
-    maxWidth: 640,
-    alignSelf: 'center',
-    backgroundColor: Colors.background,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
-    paddingBottom: 44,
-    gap: Spacing.xl,
-  },
-  topBar: {
+const s = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.background, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  bar: {
+    paddingHorizontal: 22,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 44,
-  },
-  signOut: {
-    width: 40,
-    height: 40,
     alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 52,
+  },
+  back: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, alignSelf: 'flex-start' },
+  progress: { marginHorizontal: 22, height: 3, backgroundColor: C.border, borderRadius: 2 },
+  fill: { backgroundColor: C.peach, height: 3, borderRadius: 2 },
+  body: { paddingHorizontal: 22, paddingVertical: 24, gap: 18 },
+  title: { color: C.ink, fontFamily: Fonts.uiSemiBold, fontSize: 32, letterSpacing: -1 },
+  label: { color: C.ink, fontFamily: Fonts.uiSemiBold, fontSize: 16, flexShrink: 1 },
+  detail: { color: C.textSecondary, fontFamily: Fonts.ui, fontSize: 15, lineHeight: 21 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, minHeight: 44 },
+  copy: { flex: 1, gap: 4 },
+  link: { color: C.peach, fontFamily: Fonts.uiSemiBold, fontSize: 15 },
+  card: {
+    backgroundColor: C.card,
     borderRadius: 20,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    padding: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.borderLight,
   },
-  progress: {
-    flexDirection: 'row',
-    gap: 3,
-  },
-  progressBar: {
-    flex: 1,
-    height: 3,
-    borderRadius: 99,
-    backgroundColor: Colors.surfaceElevated,
-  },
-  progressBarActive: {
-    backgroundColor: Colors.peach,
-  },
-  heading: {
-    gap: 6,
-  },
-  title: {
-    color: Colors.ink,
-    fontFamily: Fonts.displayMediumItalic,
-    fontSize: 36,
-    letterSpacing: -1,
-    lineHeight: 44,
-  },
-  sub: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    lineHeight: 20,
-    maxWidth: 330,
-  },
-  section: {
-    gap: Spacing.lg,
-  },
-  interestSection: {
-    gap: 9,
-    marginBottom: Spacing.lg,
-  },
-  interestSectionTitle: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  customField: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    backgroundColor: Colors.card,
-    paddingHorizontal: 14,
-  },
-  customLabel: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  customInput: {
-    flex: 1,
-    color: Colors.ink,
-    fontFamily: Fonts.ui,
-    fontSize: 14,
-    paddingVertical: 10,
-    minWidth: 0,
-  },
-  customAdd: {
-    paddingHorizontal: 8,
-  },
-  customAddText: {
-    color: Colors.peach,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  cardGrid: {
-    gap: 10,
-  },
-  selectCard: {
-    minHeight: 84,
-    justifyContent: 'center',
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    backgroundColor: Colors.card,
-    padding: Spacing.md,
-    gap: 5,
-  },
-  selectCardSelected: {
-    borderColor: Colors.peach,
-    backgroundColor: 'rgba(247, 213, 178, 0.12)',
-  },
-  selectCardName: {
-    color: Colors.ink,
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  selectCardNameSelected: {
-    color: Colors.peach,
-  },
-  selectCardDesc: {
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  hint: {
-    color: Colors.textMuted,
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  photoButton: {
-    width: 96,
-    height: 96,
-    alignSelf: 'center',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 48,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: 1,
-    borderColor: Colors.peachBorder,
-  },
-  photoBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: Colors.cardAccent,
-    borderWidth: 3,
-    borderColor: Colors.background,
-  },
-  consent: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    paddingTop: Spacing.sm,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.borderLight,
-    backgroundColor: Colors.surface,
-  },
-  checkboxChecked: {
-    backgroundColor: Colors.cardAccent,
-    borderColor: Colors.cardAccentBorder,
-  },
-  consentCopy: {
-    flex: 1,
-    color: Colors.textSecondary,
-    fontFamily: Fonts.ui,
-    fontSize: 12,
-    lineHeight: 18,
-  },
-  error: {
-    color: Colors.error,
-    fontFamily: Fonts.ui,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(239,68,68,0.1)',
-    borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.35)',
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  primaryAction: {
-    flex: 1,
-  },
-  pressed: {
-    opacity: 0.78,
-  },
+  avatar: { width: 46, height: 46, borderRadius: 23 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  footer: { paddingHorizontal: 22, paddingTop: 10, gap: 10 },
+  error: { color: C.error, fontFamily: Fonts.uiMedium, fontSize: 15 },
 });

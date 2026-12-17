@@ -69,7 +69,7 @@ export default function ProfileScreen() {
             <Text style={styles.profileMeta} numberOfLines={1}>
               {profile?.homeCity ?? 'Greater Toronto Area'}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push('/onboarding')} style={styles.editButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} style={styles.editButton}>
               <Pencil size={14} color={'#FFE8D1'} />
               <Text style={styles.editLabel}>Edit profile</Text>
             </Pressable>

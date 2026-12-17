@@ -46,11 +46,35 @@ function cardText(card: DiscoveryCard): string {
   )}`.toLowerCase();
 }
 
+// Expand broad preferences into the venue categories our providers return.
+const interestPatterns: Record<string, RegExp> = {
+  food: /restaurant|dining|bistro|brunch|bakery|food|cuisine/,
+  coffee: /coffee|caf[eé]|espresso|roaster/,
+  'live music': /live music|concert|jazz|gig venue|music hall|music venue/,
+  art: /\barts?\b|galler|exhibition|sculpture/,
+  outdoors: /\bpark\b|trail|nature|garden|hiking|beach|outdoor/,
+  nightlife: /nightclub|cocktail|\b(pub|bar)\b|nightlife/,
+  theatre: /theat(re|er)|performing arts|playhouse/,
+  cinema: /cinema|film|movie/,
+  museums: /museum|musée|heritage/,
+  sport: /sport|rink|stadium|football|hockey|climbing|cycling/,
+  markets: /market|farmers|food hall/,
+  comedy: /comedy|stand up/,
+  wellness: /wellness|yoga|\bspa\b|pilates/,
+  family: /family|children|kids|zoo|aquarium|playground/,
+  'hidden gems': /hidden gem|independent|local favourite/,
+};
+
 export function surpriseProfileAffinity(profile: EchooProfile, card: DiscoveryCard): number {
-  const terms = profileTerms(profile);
-  if (!terms.length) return 0.35;
-  const text = cardText(card);
-  return Math.min(1, terms.filter((term) => text.includes(term)).length / Math.min(terms.length, 3));
+  const terms = new Set(profileTerms(profile));
+  if (!terms.size) return 0.35;
+  const text = cardText(card).replace(/[_-]/g, ' ');
+  let hits = 0;
+  for (const term of terms) {
+    const pattern = Object.hasOwn(interestPatterns, term) ? interestPatterns[term] : undefined;
+    if (pattern ? pattern.test(text) : text.includes(term)) hits++;
+  }
+  return hits ? Math.min(1, 0.65 + (hits - 1) * 0.2) : 0;
 }
 
 function hotScoreFor(card: DiscoveryCard): number {
