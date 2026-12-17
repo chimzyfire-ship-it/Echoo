@@ -110,8 +110,11 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     let mounted = true;
     const initialRequest = locationRequest.current;
     void AsyncStorage.getItem(STORAGE_KEY).then(city => {
-      if (!mounted || locationRequest.current !== initialRequest || !city) return;
-      const saved = manualMunicipalityLocation(city);
+      if (!mounted || locationRequest.current !== initialRequest) return;
+      // A starting suggestion only. Never request device location on launch.
+      const initialCity = city || (Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/London' ? 'GB:London' : null);
+      if (!initialCity) return;
+      const saved = manualMunicipalityLocation(initialCity);
       if (saved) { fallback.current = saved; setLocation(saved); }
     }).catch(() => {});
     let wasBackground = AppState.currentState === 'background';

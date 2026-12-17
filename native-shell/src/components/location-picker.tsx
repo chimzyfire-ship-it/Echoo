@@ -9,7 +9,16 @@ import { MUNICIPALITY_GROUPS, searchFeatured, searchMunicipalities } from '@/src
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 import { useEchooLocation } from '@/src/providers/location-provider';
 
-export function LocationPicker({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function LocationPicker({ visible, onClose, onSelected, featuredOnly = false }: {
+  visible: boolean;
+  onClose: () => void;
+  onSelected?: () => void;
+  featuredOnly?: boolean;
+}) {
+  function selectedCity() {
+    onSelected?.();
+    onClose();
+  }
   const { location, chooseMunicipality, isResolving, useDeviceLocation, error, needsSettings } = useEchooLocation();
   const [search, setSearch] = useState('');
   const [country, setCountry] = useState<Market['country']>(location.market?.country ?? 'CA');
@@ -18,7 +27,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
   const featured = searchFeatured(country, search);
   const lookup = useQuery({
     queryKey: ['location-lookup', country, submitted],
-    enabled: visible && Boolean(submitted),
+    enabled: visible && !featuredOnly && Boolean(submitted),
     queryFn: async ({ signal }) => {
       const data = await edgeRequest<{ choices: Market[] }>('location-context', {
         body: { lookup: submitted, country }, signal,
@@ -33,7 +42,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
     refetchOnWindowFocus: false,
   });
   function submit() {
-    if (search.trim().length < 2) return;
+    if (featuredOnly || search.trim().length < 2) return;
     if (submitted === search.trim()) void lookup.refetch();
     else setSubmitted(search.trim());
   }
@@ -41,7 +50,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
     const selected = location.mode === 'manual' && location.market?.country === m.country &&
       location.market.lat === m.lat && location.market.lng === m.lng;
     return <Pressable key={m.country + m.name + m.lat + m.lng} accessibilityRole="button"
-      accessibilityState={{ selected }} onPress={() => { if (chooseMunicipality(m)) onClose(); }}
+      accessibilityState={{ selected }} onPress={() => { if (chooseMunicipality(m)) selectedCity(); }}
       style={({ pressed }) => [styles.city, selected && styles.citySelected, pressed && styles.pressed]}>
       <Text style={[styles.cityName, selected && styles.cityNameSelected]}>{m.name}</Text>
       <Text style={styles.region}>{selected ? 'Selected' : m.region}</Text>
@@ -50,7 +59,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
 
   async function handleDeviceLocation() {
     try {
-      if (await useDeviceLocation()) onClose();
+      if (await useDeviceLocation()) selectedCity();
     } catch {
       // The provider exposes a clear, actionable error in this sheet.
     }
@@ -87,7 +96,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
               maxLength={100}
               onSubmitEditing={submit}
               accessibilityLabel="Search cities, towns or postal codes"
-              placeholder={country === 'CA' ? 'City, town or postal code' : 'City, town or postcode'}
+              placeholder={featuredOnly ? 'Search featured cities' : country === 'CA' ? 'City, town or postal code' : 'City, town or postcode'}
               placeholderTextColor={Colors.textMuted}
               autoCorrect={false}
               autoCapitalize="none"
@@ -96,6 +105,9 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
             />
             {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear municipality search" onPress={() => { setSubmitted(''); setSearch(''); }} style={styles.close}><X size={18} color={Colors.ink} /></Pressable> : null}
           </View>
+          {featuredOnly ? (
+            <Text style={styles.deviceBody}>Choose a starting city. Members can search any town or postcode in Canada or the UK.</Text>
+          ) : <>
           {search.trim().length >= 2 ? <Pressable accessibilityRole="button" onPress={submit}
             disabled={lookup.isFetching} style={styles.deviceRow}>
             {lookup.isFetching ? <ActivityIndicator color={Colors.peach} /> : null}
@@ -129,6 +141,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
 
           {needsSettings ? <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }} style={styles.deviceRow}><Text style={styles.deviceTitle}>Open Settings</Text></Pressable> : null}
 
+          </>}
           {featured.length ? <View>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Featured cities</Text>
             {featured.map(row)}
@@ -146,7 +159,7 @@ export function LocationPicker({ visible, onClose }: { visible: boolean; onClose
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPress={() => {
-                    if (chooseMunicipality(municipality.name)) onClose();
+                    if (chooseMunicipality(municipality.name)) selectedCity();
                   }}
                   style={({ pressed }) => [styles.city, selected && styles.citySelected, pressed && styles.pressed]}
                 >

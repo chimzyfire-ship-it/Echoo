@@ -282,3 +282,41 @@ test('auth restoration defers profile I/O, ignores stale loads and keeps token r
   assert.equal(context.profileError, null);
   cleanups.forEach((cleanup) => cleanup?.());
 });
+
+test('onboarding supports a private profile, preserves consent on edit and explains username conflicts', async () => {
+  let payload, owner, failure;
+  const table = {
+    upsert(row) { payload = row; return this; },
+    update(row) { payload = row; return this; },
+    eq(column, id) { assert.equal(column, 'user_id'); owner = id; return this; },
+    select() { return this; },
+    single() { return { data: payload, error: failure }; },
+  };
+  const auth = load('../src/services/auth.ts', {
+    '@/src/services/supabase': { supabase: { from: () => table } },
+  });
+  const user = { id: 'member', user_metadata: { display_name: 'Amara', username: 'amara_1' } };
+  const draft = { ...auth.defaultOnboardingDraft(user), city: 'Belfast', hasPipedaConsent: true };
+  const profile = await auth.saveOnboardingProfile(user, draft, null);
+  assert.equal(profile.username, 'amara_1');
+  assert.equal(profile.homeCity, 'Belfast');
+  assert.equal(profile.photoUrl, null);
+  assert.equal(payload.metadata.casl_push_consent_at, null);
+  const previous = { ...profile, completedAt: '2026-01-10T00:00:00Z' };
+  await auth.saveOnboardingProfile(user, { ...draft, city: 'Calgary' }, null, previous);
+  assert.equal(owner, user.id);
+  assert.equal(payload.completed_at, previous.completedAt);
+  assert.equal('metadata' in payload, false);
+  failure = { code: '23505', message: 'sensitive database details' };
+  await assert.rejects(auth.saveOnboardingProfile(user, draft, null, previous), /username is taken/);
+  assert.equal(auth.validBirthDate('2001-02-29'), false);
+  assert.equal(auth.validBirthDate('2000-02-29'), true);
+});
+
+test('taste matching uses venue categories and avoids accidental art matches', () => {
+  const { surpriseProfileAffinity: match } = load('../src/services/surprise.ts', {});
+  for (const [term, category] of [['Food','Italian restaurant'], ['Coffee','Café'], ['Live music','concert_hall'], ['Art','Gallery']]) {
+    assert.ok(match({ interests: [term] }, { category }) > 0);
+  }
+  assert.equal(match({ interests: ['Art'] }, { category: 'Martial school' }), 0);
+});

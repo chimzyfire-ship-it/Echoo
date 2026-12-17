@@ -83,6 +83,8 @@ export const mapProfile = (row: ProfileRow, user: User): EchooProfile => ({
   gender: text(row.gender) || 'Prefer not to say',
   dob: /^\d{4}-\d{2}-\d{2}$/.test(text(row.date_of_birth)) ? text(row.date_of_birth) : null,
   nationalities: strings(row.nationalities),
+  cityIntelConsent: !!(row.metadata as ProfileRow | null)?.city_intel_consent_at,
+  weekendConsent: !!(row.metadata as ProfileRow | null)?.casl_push_consent_at,
   completedAt: text(row.completed_at) || null,
   linkUpStatus: text(row.linkup_status) || null,
 });
@@ -96,10 +98,11 @@ export const defaultOnboardingDraft = (user: User, profile?: EchooProfile | null
     user.email && !user.email.endsWith('@privaterelay.appleid.com')
       ? user.email.split('@')[0]
       : '';
-  const displayName = profile?.displayName || metaName || emailPrefix || '';
+  // The signup trigger can seed the username into display_name.
+  const displayName = (!profile?.completedAt && metaName) || profile?.displayName || emailPrefix || '';
   const defaultUsername =
     profile?.username ||
-    normalizeUsername(metaName || emailPrefix || '');
+    normalizeUsername(text(user.user_metadata?.username) || metaName || emailPrefix || '');
 
   return {
     displayName,
@@ -116,9 +119,9 @@ export const defaultOnboardingDraft = (user: User, profile?: EchooProfile | null
     gender: profile?.gender || 'Prefer not to say',
     dob: profile?.dob || '',
     nationalities: profile?.nationalities || [],
-    hasPipedaConsent: false,
-    cityIntelConsent: null,
-    caslPushConsent: null,
+    hasPipedaConsent: !!profile?.completedAt,
+    cityIntelConsent: profile?.cityIntelConsent ? 'yes' : 'no',
+    caslPushConsent: profile?.weekendConsent ? 'yes' : 'no',
   };
 };
 
@@ -147,7 +150,7 @@ export async function uploadProfilePhoto(image: PickedImage, userId: string): Pr
       upsert: true,
       contentType: mimeType,
     });
-  if (error) throw error;
+  if (error) throw new Error('Photo upload failed. Choose a smaller JPEG or PNG, or continue without a new photo.');
 
   const { data } = supabase.storage.from('profile-photos').getPublicUrl(`${userId}/avatar.${extension}`);
   if (!data.publicUrl) throw new Error('Echoo could not publish that profile photo.');
@@ -157,23 +160,25 @@ export async function uploadProfilePhoto(image: PickedImage, userId: string): Pr
 export async function saveOnboardingProfile(
   user: User,
   draft: OnboardingDraft,
-  photoUrl: string
+  photoUrl: string | null,
+  previous?: EchooProfile | null,
 ): Promise<EchooProfile> {
   const username = normalizeUsername(draft.username);
   if (!isValidUsername(username)) {
     throw new Error('Choose a username with 3-24 lowercase letters, numbers, or underscores.');
   }
-  if (!draft.displayName.trim() || !draft.bio.trim() || !photoUrl || !draft.hasPipedaConsent) {
-    throw new Error('Add your name, a photo, a short bio, and consent to finish your profile.');
+  if (!draft.displayName.trim() || !draft.hasPipedaConsent) {
+    throw new Error('Add your name and accept the terms to continue.');
   }
-  if (draft.bio.trim().length > 50) {
-    throw new Error('Keep your one-liner bio to 50 characters.');
+  if (draft.bio.trim().length > 80) {
+    throw new Error('Keep your one-liner bio to 80 characters.');
   }
   if (draft.cityIntelConsent === null || draft.caslPushConsent === null) {
     throw new Error('Answer both consent questions to finish your profile.');
   }
 
   const now = new Date().toISOString();
+  if (draft.dob && !validBirthDate(draft.dob)) throw new Error('Check your date of birth.');
   const payload = {
     user_id: user.id,
     username,
@@ -194,7 +199,7 @@ export async function saveOnboardingProfile(
     profile_photo_url: photoUrl,
     bio: draft.bio.trim(),
     profile_version: 1,
-    completed_at: now,
+    completed_at: previous?.completedAt || now,
     personality_signals: {
       interests: draft.interests,
       eventStyles: draft.eventStyles,
@@ -205,19 +210,41 @@ export async function saveOnboardingProfile(
       tone: draft.tone,
       nationalities: draft.nationalities,
     },
-    metadata: {
+    // An edit must preserve the original consent record and any other metadata.
+    ...(previous?.completedAt ? {} : { metadata: {
       source: 'native_onboarding',
       pipeda_consent_at: now,
       city_intel_consent_at: draft.cityIntelConsent === 'yes' ? now : null,
       casl_push_consent_at: draft.caslPushConsent === 'yes' ? now : null,
-    },
+    } }),
   };
 
-  const { data, error } = await supabase
-    .from('user_onboarding_profiles')
-    .upsert(payload, { onConflict: 'user_id' })
+  const table = supabase.from('user_onboarding_profiles');
+  const write = previous?.userId === user.id
+    ? table.update(payload).eq('user_id', user.id)
+    : table.upsert(payload, { onConflict: 'user_id' });
+  const { data, error } = await write
     .select('*')
     .single();
-  if (error) throw error;
+  if (error) throw profileSaveError(error);
   return mapProfile(data, user);
+}
+
+
+export function validBirthDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value &&
+    value >= '1900-01-01' && date.getTime() <= Date.now();
+}
+
+export function profileSaveError(error: unknown): Error {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === '23505') return new Error('That username is taken. Choose another one.');
+  if (code === '42501' || code === 'PGRST301') return new Error('Your session needs refreshing. Sign in again to save.');
+  if (code === '22007' || code === '22008') return new Error('Check your date of birth.');
+  if (code === '23514') return new Error('Check your profile details and try saving again.');
+  if (error instanceof Error && !code) return error;
+  const reference = code && /^[A-Z0-9]{5,12}$/.test(code) ? ' (' + code + ')' : '';
+  return new Error('Couldn’t save your changes. Check your connection and try again.' + reference);
 }

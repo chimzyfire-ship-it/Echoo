@@ -295,7 +295,7 @@ function Hub({ owner }: { owner: string }) {
                 A photo, short bio and date of birth are required. Your birthday stays private.
               </Text>
               {!profile?.bio?.trim() || !profile.photoUrl ? (
-                <Button label="Complete profile" onPress={() => router.push('/onboarding')} />
+                <Button label="Complete profile" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} />
               ) : !profile.dob ? (
                 <>
                   <TextInput

@@ -270,6 +270,8 @@ export interface EchooProfile {
   dob: string | null;
   nationalities: string[];
   completedAt: string | null;
+  cityIntelConsent?: boolean;
+  weekendConsent?: boolean;
   linkUpStatus: string | null;
 }
 

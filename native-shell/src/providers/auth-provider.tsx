@@ -20,6 +20,7 @@ type AuthContextValue = {
   user: User | null;
   profile: EchooProfile | null;
   profileError: string | null;
+  acceptSavedProfile: (profile: EchooProfile) => boolean;
   refreshProfile: () => Promise<EchooProfile | null>;
   signOut: () => Promise<void>;
 };
@@ -219,6 +220,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user: session?.user ?? null,
         profile,
         profileError,
+        acceptSavedProfile: (saved) => {
+          if (!mounted.current || signingOut.current || sessionRef.current?.user.id !== saved.userId) return false;
+          generation.current++;
+          failed.current = false;
+          setProfile(saved);
+          setProfileError(null);
+          setReady(true);
+          return true;
+        },
         refreshProfile,
         signOut,
       }}
