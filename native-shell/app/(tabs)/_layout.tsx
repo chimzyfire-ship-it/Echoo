@@ -1,7 +1,6 @@
 import { FirstUseWalkthrough, TourTarget } from '@/src/components/first-use/walkthrough';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
-import { View } from 'react-native';
 import { triggerHaptic } from '@/src/utils/haptics';
 import { Compass, House, MapPinned, Radio, UserRound } from 'lucide-react-native';
 
@@ -58,13 +57,7 @@ export default function TabLayout() {
         options={{
           title: 'Maps',
           headerShown: false,
-          tabBarIcon: ({ focused }) => (
-            <TourTarget name="maps">
-              <View style={{ borderRadius: 18, paddingVertical: 4, paddingHorizontal: 10, backgroundColor: focused ? Colors.peach : Colors.peachSubtle }}>
-                <MapPinned size={21} color={focused ? Colors.inkDark : Colors.peach} strokeWidth={2} />
-              </View>
-            </TourTarget>
-          ),
+          tabBarIcon: ({ color }) => <TourTarget name="maps"><MapPinned size={21} color={color} strokeWidth={2} /></TourTarget>,
         }}
       />
       <Tabs.Screen

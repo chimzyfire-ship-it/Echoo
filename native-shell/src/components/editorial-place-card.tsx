@@ -16,7 +16,7 @@ export function EditorialPlaceCard({
   place,
   onPress,
   featured = false,
-  listRow = false,
+  discoveryLayout,
   compact = false,
   textOnly = false,
   onUnavailable,
@@ -24,7 +24,7 @@ export function EditorialPlaceCard({
   place: DiscoveryCard;
   onPress: () => void;
   featured?: boolean;
-  listRow?: boolean;
+  discoveryLayout?: 'spotlight' | 'row';
   compact?: boolean;
   textOnly?: boolean;
   onUnavailable?: (url: string) => void;
@@ -40,41 +40,68 @@ export function EditorialPlaceCard({
   const near = distanceText(distance, place.country);
   const location = near ? near + ' away' : place.city;
   const rating = place.providerRating ?? place.community?.ratingAverage;
-  if (listRow) {
-    const price = priceHint(place);
-    const meta = [rating && rating > 0 ? '★ ' + rating.toFixed(1) : '', category, price, near]
-      .filter(Boolean)
-      .join('  ·  ');
-    const street = place.address?.split(',')[0];
+  if (discoveryLayout) {
+    const spotlight = discoveryLayout === 'spotlight' && !!url;
+    const street = place.address?.split(',')[0]?.trim();
+    const address = street && street !== place.title ? street : place.city;
+    const meta = [priceHint(place), near].filter(Boolean).join(' · ');
+    const score = rating != null && Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : null;
+    const ratingLabel = score ? (
+      <View style={[styles.score, spotlight && styles.scoreBadge]}>
+        <Star size={spotlight ? 15 : 13} fill={Colors.star} color={Colors.star} />
+        <Text style={[styles.scoreText, spotlight && styles.spotlightScore]}>{score}</Text>
+      </View>
+    ) : null;
     return (
-      <View style={styles.row}>
+      <View style={[styles.result, !spotlight && styles.row]}>
         <Pressable
           accessibilityRole="button"
           onPress={() => {
             void triggerHaptic.light();
             onPress();
           }}
-          style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
+          style={({ pressed }) => [spotlight ? styles.spotlight : styles.rowMain, pressed && styles.pressed]}
         >
-          {url ? <Image source={{ uri: url }} style={styles.thumbnail} onError={() => fail(url)} /> : null}
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={styles.rowName} numberOfLines={2}>
-              {place.title}
-            </Text>
-            <Text style={styles.rowMeta} numberOfLines={2}>
-              {meta}
-            </Text>
-            {street && street !== place.title ? (
-              <Text style={styles.meta} numberOfLines={1}>
-                {street}
+          {url ? (
+            <View style={spotlight ? styles.cover : styles.thumbnail}>
+              <Image source={{ uri: url }} resizeMode="cover" style={StyleSheet.absoluteFill} onError={() => fail(url)} />
+              {spotlight && credit ? (
+                <LinearGradient
+                  colors={['transparent', 'rgba(0,0,0,0.65)', 'rgba(0,0,0,0.8)']}
+                  locations={[0, 0.55, 1]}
+                  style={styles.creditFade}
+                >
+                  <Text style={styles.photoCredit}>{credit}</Text>
+                </LinearGradient>
+              ) : null}
+            </View>
+          ) : null}
+          <View style={spotlight ? styles.spotlightCopy : styles.rowCopy}>
+            <View style={styles.titleLine}>
+              <Text style={spotlight ? styles.spotlightTitle : styles.rowName} numberOfLines={spotlight ? 2 : 3}>
+                {place.title}
               </Text>
+              {spotlight && ratingLabel}
+            </View>
+            <View style={styles.details}>
+              {!spotlight && ratingLabel}
+              <Text style={styles.rowMeta} numberOfLines={2}>
+                <Text style={styles.categoryName}>{category}</Text>
+                {meta ? ' · ' + meta : ''}
+              </Text>
+            </View>
+            {address ? (
+              <View style={styles.address}>
+                {spotlight ? <MapPin size={14} color={Colors.textSecondary} /> : null}
+                <Text style={styles.street} numberOfLines={1}>{address}</Text>
+              </View>
             ) : null}
-            {credit ? <Text style={styles.rowCredit}>{credit}</Text> : null}
+            {!spotlight && credit ? <Text style={styles.rowCredit}>{credit}</Text> : null}
           </View>
         </Pressable>
-        <View>
-          <LikePlace place={place} compact />
-          <SavePlace place={place} compact />
+        <View style={spotlight ? styles.save : undefined} pointerEvents="box-none">
+          <LikePlace place={place} compact={!spotlight} />
+          <SavePlace place={place} compact={!spotlight} />
         </View>
       </View>
     );
@@ -197,21 +224,44 @@ export function EditorialPlaceCard({
   );
 }
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingLeft: 10,
-    paddingRight: 3,
-    paddingVertical: 6,
-    borderRadius: 21,
-    backgroundColor: '#252320',
+  result: {
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    borderColor: Colors.border,
+    borderWidth: 1,
+    backgroundColor: Colors.cardSolid,
   },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11 },
-  thumbnail: { width: 70, height: 70, borderRadius: 16, borderCurve: 'continuous' },
-  rowName: { fontWeight: '600', fontSize: 16, color: Colors.ink, letterSpacing: -0.25 },
-  rowMeta: { fontWeight: '500', fontSize: 13, color: Colors.peach, textTransform: 'capitalize' },
-  rowCredit: { fontSize: 11, color: Colors.textMuted },
+  spotlight: { width: '100%' },
+  cover: { width: '100%', aspectRatio: 2.1, backgroundColor: Colors.surfaceSubtle },
+  creditFade: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingTop: 34, paddingHorizontal: 15, paddingBottom: 9 },
+  photoCredit: { fontFamily: Fonts.ui, fontSize: 11, color: 'white', textShadowColor: '#000', textShadowRadius: 3 },
+  spotlightCopy: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 15, gap: 5 },
+  titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  spotlightTitle: { flex: 1, fontFamily: Fonts.uiSemiBold, fontSize: 21, color: Colors.ink, letterSpacing: -0.45 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 3, gap: 4 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  thumbnail: {
+    width: '25%',
+    maxWidth: 92,
+    aspectRatio: 1,
+    borderRadius: 15,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  rowCopy: { flex: 1, gap: 3 },
+  rowName: { flex: 1, fontFamily: Fonts.uiSemiBold, fontSize: 16, color: Colors.ink, letterSpacing: -0.25 },
+  details: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  score: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  scoreBadge: { borderRadius: 14, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: Colors.goldSubtle, gap: 5 },
+  spotlightScore: { fontSize: 14 },
+  scoreText: { fontFamily: Fonts.uiSemiBold, fontSize: 13, color: Colors.ink },
+  rowMeta: { flexShrink: 1, fontFamily: Fonts.uiMedium, fontSize: 13, color: Colors.peach },
+  categoryName: { textTransform: 'capitalize' },
+  address: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  street: { flexShrink: 1, fontFamily: Fonts.ui, fontSize: 13, color: Colors.textSecondary },
+  rowCredit: { fontFamily: Fonts.ui, fontSize: 11, color: Colors.textMuted },
   tile: { aspectRatio: 1.06, borderRadius: 14, maxHeight: 190 },
   smallCategory: { textTransform: 'capitalize', fontSize: 12, letterSpacing: 0 },
   smallTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 14, lineHeight: 18, letterSpacing: -0.2 },
@@ -225,7 +275,7 @@ const styles = StyleSheet.create({
     borderRadius: 17,
     borderCurve: 'continuous',
     overflow: 'hidden',
-    backgroundColor: '#34302b',
+    backgroundColor: Colors.surfaceSubtle,
   },
   hero: { minHeight: 255, borderRadius: 25, justifyContent: 'flex-end' },
   listing: {

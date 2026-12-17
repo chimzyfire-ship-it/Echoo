@@ -19,7 +19,7 @@ export function ActivityStrip({ country, active, onSelect, home = false }: {
   if (current && !options.includes(current)) options.splice(1, 0, current);
   return (
     <ScrollView key={country} horizontal showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -20 }} contentContainerStyle={s.rail}>
+      keyboardShouldPersistTaps="handled" style={home && { marginHorizontal: -20 }} contentContainerStyle={[s.rail, home && { paddingLeft: 20 }]}>
       {options.map(({ key, label }) => {
         const Icon = icons[key] ?? Compass;
         const selected = active === key;
@@ -36,8 +36,8 @@ export function ActivityStrip({ country, active, onSelect, home = false }: {
   );
 }
 const s = StyleSheet.create({
-  rail: { gap: 8, paddingHorizontal: 20 },
-  pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 15, backgroundColor: C.glassPill, flexDirection: 'row', alignItems: 'center', gap: 7 },
-  active: { backgroundColor: C.peach },
+  rail: { gap: 8, paddingRight: 20 },
+  pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 13, borderWidth: 1, borderColor: C.border, backgroundColor: C.glassPill, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  active: { backgroundColor: C.peach, borderColor: C.peach },
   label: { color: C.ink, fontSize: 14, fontFamily: F.uiMedium },
 });

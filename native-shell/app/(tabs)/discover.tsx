@@ -15,6 +15,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -153,6 +154,8 @@ export default function DiscoverScreen() {
   }
 
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const showLocationPin = !culture && width / fontScale >= 375;
 
   const isSearch = Boolean(deferredSearch);
   const feed = discovery.data?.pages[0];
@@ -214,10 +217,10 @@ export default function DiscoverScreen() {
     const remaining = mainCards.filter((c) => !picks.includes(c) && !rated.includes(c));
     return { picks, rated, remaining };
   }, [mainCards, overview, profile, location.city, broken]);
-  const renderPlace = (place: DiscoveryCard) => (
+  const renderPlace = (place: DiscoveryCard, spotlight = false) => (
     <EditorialPlaceCard
       place={place}
-      listRow
+      discoveryLayout={spotlight ? 'spotlight' : 'row'}
       textOnly={!hasPhoto(place, broken)}
       onUnavailable={onUnavailable}
       onPress={() => openPlace(place)}
@@ -246,7 +249,7 @@ export default function DiscoverScreen() {
       <LinearGradient
         pointerEvents="none"
         colors={[Colors.glow, Colors.background, Colors.background]}
-        locations={[0, 0.4, 1]}
+        locations={[0, 0.3, 1]}
         style={StyleSheet.absoluteFill}
       />
       <FlatList
@@ -274,7 +277,7 @@ export default function DiscoverScreen() {
         }
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => renderPlace(item)}
-        ItemSeparatorComponent={() => <View style={{ height: 7 }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListHeaderComponent={
           <View style={{ gap: 10, paddingBottom: 10 }}>
             <View style={styles.filterRow}>
@@ -284,12 +287,14 @@ export default function DiscoverScreen() {
                 onPress={() => setLocationOpen(true)}
                 style={styles.locationButton}
               >
-                <View style={styles.pin}>
-                  <MapPin size={18} color={Colors.peach} />
-                </View>
+                {showLocationPin ? (
+                  <View style={styles.pin}>
+                    <MapPin size={18} color={Colors.peach} />
+                  </View>
+                ) : null}
                 <View style={{ flexShrink: 1, gap: 2 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                    <Text numberOfLines={1} style={styles.locationText}>
+                    <Text numberOfLines={2} style={styles.locationText}>
                       {location.city}
                     </Text>
                     <ChevronDown size={15} color={Colors.ink} />
@@ -388,7 +393,7 @@ export default function DiscoverScreen() {
                     <SlidersHorizontal size={16} color={Colors.peach} />
                     <Text style={styles.cultureText}>Filters</Text>
                   </Pressable>
-                  <View style={{ flex: 1, overflow: 'hidden' }}>
+                  <View style={{ flex: 1, marginRight: -20, overflow: 'hidden' }}>
                     <ActivityStrip country={country} active="discover" onSelect={choose} />
                   </View>
                 </View>
@@ -399,6 +404,7 @@ export default function DiscoverScreen() {
               <PlaceShelf
                 key={'picks' + lensKey}
                 title="Picked for you"
+                highlightFirst
                 places={shelves.picks}
                 renderPlace={renderPlace}
               />
@@ -440,9 +446,7 @@ export default function DiscoverScreen() {
                             style={StyleSheet.absoluteFill}
                             resizeMode="cover"
                           />
-                        ) : (
-                          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#282622' }]} />
-                        )}
+                        ) : null}
                       </View>
                       <View style={styles.ticketDropCopy}>
                         <View style={styles.ticketDropMetaRow}>
@@ -591,9 +595,7 @@ export default function DiscoverScreen() {
                             style={StyleSheet.absoluteFill}
                             resizeMode="cover"
                           />
-                        ) : (
-                          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#262420' }]} />
-                        )}
+                        ) : null}
                         <View style={styles.cinemaPlayGlyph}>
                           <Play size={11} color="white" fill="white" />
                         </View>
@@ -711,19 +713,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   locationButton: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 6 },
-  locationText: { color: Colors.ink, fontWeight: '700', fontSize: 18, flexShrink: 1 },
+  locationText: { color: Colors.ink, fontFamily: Fonts.uiBold, fontSize: 20, flexShrink: 1 },
   filterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chip: {
     paddingHorizontal: 14,
     minHeight: 44,
     backgroundColor: Colors.glassPill,
+    borderColor: Colors.border,
+    borderWidth: 1,
     borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
     flexShrink: 1,
   },
-  cultureText: { color: Colors.peach, fontSize: 14, fontWeight: '500', flexShrink: 1 },
+  cultureText: { color: Colors.peach, fontSize: 14, fontFamily: Fonts.uiSemiBold, flexShrink: 1 },
   categoryLabel: { fontWeight: '500', fontSize: 14, color: Colors.textPrimary },
   categoryLabelActive: { color: Colors.inkDark, fontFamily: Fonts.uiSemiBold },
   section: {
@@ -734,9 +738,9 @@ const styles = StyleSheet.create({
   sectionTitle: {
     flexShrink: 1,
     color: Colors.ink,
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.4,
+    fontFamily: Fonts.display,
+    fontSize: 23,
+    letterSpacing: -0.65,
   },
   sectionSub: {
     color: Colors.textSecondary,
@@ -765,7 +769,7 @@ const styles = StyleSheet.create({
   ticketDropArt: {
     height: 125,
     position: 'relative',
-    backgroundColor: '#262420',
+    backgroundColor: Colors.surfaceSubtle,
   },
   ticketDropCopy: {
     padding: 12,
@@ -809,7 +813,7 @@ const styles = StyleSheet.create({
     height: 180,
     borderRadius: 16,
     overflow: 'hidden',
-    backgroundColor: '#262420',
+    backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: Colors.border,
     position: 'relative',

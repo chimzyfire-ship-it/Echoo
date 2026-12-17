@@ -41,7 +41,7 @@ export default function Library(){
       <Text style={{fontFamily:F.uiSemiBold,color:active?C.inkDark:C.ink}}>{label}</Text>
     </Pressable>;
   const row = {flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8} as const;
-  return <View style={{flex:1,paddingTop:insets.top+10,paddingHorizontal:20,backgroundColor:'#171513'}}>
+  return <View style={{flex:1,paddingTop:insets.top+10,paddingHorizontal:20,backgroundColor:C.background}}>
     <View style={[row,{marginBottom:16}]}>
       <Text style={{flex:1,fontFamily:F.display,fontSize:28,color:C.ink}}>Your places</Text>
       <Pressable accessibilityLabel="Close your places" accessibilityRole="button" style={{padding:12}} onPress={()=>router.canGoBack()?router.back():router.replace('/(tabs)')}><X color={C.ink}/></Pressable>
