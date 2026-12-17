@@ -34,20 +34,23 @@ import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
 import type { Ticket, TicketSaleItem } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
+import { areaZone } from '@/src/services/browse';
 import { getMyTickets, getTicketsForSale } from '@/src/services/api';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
 
-function formatEventDate(value: string | null | undefined): string {
+function formatEventDate(value: string | null | undefined, zone: string): string {
   if (!value) return 'Dates to be announced';
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return 'Dates to be announced';
-  return new Intl.DateTimeFormat('en-CA', {
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);
+  return new Intl.DateTimeFormat(zone === 'Europe/London' ? 'en-GB' : 'en-CA', {
+    timeZone: dateOnly ? 'UTC' : zone,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
+    hour: dateOnly ? undefined : 'numeric',
+    minute: dateOnly ? undefined : '2-digit',
   }).format(date);
 }
 
@@ -71,6 +74,8 @@ export default function TicketsScreen() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   const onSaleQuery = useQuery({
+    staleTime: 120_000,
+    enabled: tab === 'on_sale',
     queryKey: ['tickets-for-sale', location.market, location.city],
     queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
   });
@@ -226,7 +231,7 @@ export default function TicketsScreen() {
                       {item.title}
                     </Text>
                     <Text style={styles.saleMeta} numberOfLines={1}>
-                      {formatEventDate(item.startsAt)}
+                      {formatEventDate(item.startsAt, areaZone(location))}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </Text>
                     <View style={styles.saleActionRow}>

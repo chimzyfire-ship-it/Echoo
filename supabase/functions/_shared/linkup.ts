@@ -12,6 +12,8 @@ import { jsonResponse } from "./location.ts";
 // Feature flag — default OFF. Set LINKUP_ENABLED=1 in the project secrets to
 // turn the module on (per environment / per city rollout).
 // ─────────────────────────────────────────────────────────────────────────
+// Remove this hold only when the provider verifies both members server-side.
+export const INTRODUCTIONS_PAUSED = true;
 export const LINKUP_ENABLED = Deno.env.get("LINKUP_ENABLED") === "1";
 
 // ─────────────────────────────────────────────────────────────────────────

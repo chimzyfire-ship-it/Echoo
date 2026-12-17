@@ -159,6 +159,14 @@ function normalizeEventCard(item: any): FeedCard {
   };
 }
 
+function ticketPrice(price: { min?: number; max?: number; currency?: string } | undefined, country: string) {
+  if (typeof price?.min !== 'number' || !Number.isFinite(price.min)) return 'See tickets';
+  const currency = price.currency || (country === 'GB' ? 'GBP' : 'CAD');
+  if (typeof price.max !== 'number' || !Number.isFinite(price.max)) return `From ${currency} ${price.min}`;
+  if (price.min === price.max) return `${currency} ${price.min}`;
+  return `${currency} ${price.min}–${price.max}`;
+}
+
 function normalizeTicketmasterCard(event: any, city: string, country = "CA"): FeedCard {
   const venue = event?._embedded?.venues?.[0] || {};
   const image =
@@ -176,7 +184,7 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
   return {
     id: cleanText(event.id || event.url || event.name),
     type: "event",
-    title: cleanText(event.name, "GTA event"),
+    title: cleanText(event.name, "Live event"),
     subtitle: cleanText(venue.name || event.info || city),
     city: cleanText(venue?.city?.name || city || "Greater Toronto Area"),
     imageUrl: cleanText(image?.url) || fallbackImageFor("event", category),
@@ -185,11 +193,7 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
     detailUrl: cleanText(event.url),
     source: "ticketmaster",
     startsAt,
-    priceLabel: price
-      ? `${price.currency || (country === "GB" ? "GBP" : "CAD")} ${Math.round(price.min)}-${Math.round(
-          price.max,
-        )}`
-      : "Selling now",
+    priceLabel: ticketPrice(price, country),
     category,
     distanceMeters: optionalNumber(event.distance),
     score: 0.82,
@@ -297,6 +301,9 @@ async function loadEventLane(input: {
     lng: input.lng,
     limit: input.limit,
     mode: input.mode,
+  }).catch((error) => {
+    if (!storedEvents.length) throw error;
+    return [];
   });
   const merged = [...storedEvents, ...ticketmasterEvents];
   return Array.from(new Map(merged.map((event) => [event.id, event])).values())
@@ -317,7 +324,7 @@ async function loadTicketmasterEventLane(input: {
   mode?: string;
 }) {
   const key = Deno.env.get("TICKETMASTER_API_KEY");
-  if (!key) return [];
+  if (!key) throw new Error("Ticket listings unavailable");
 
   const url = new URL("https://app.ticketmaster.com/discovery/v2/events.json");
   const dateWindow = ticketmasterDateWindow(input.mode);
@@ -327,10 +334,6 @@ async function loadTicketmasterEventLane(input: {
   url.searchParams.set("countryCode", input.country || "CA");
   url.searchParams.set("startDateTime", dateWindow.startDateTime);
   url.searchParams.set("endDateTime", dateWindow.endDateTime);
-  url.searchParams.set(
-    "classificationName",
-    "music,arts,theatre,comedy,sports,family",
-  );
   if (Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
     url.searchParams.set("latlong", `${input.lat},${input.lng}`);
     url.searchParams.set("radius", "35");
@@ -339,17 +342,20 @@ async function loadTicketmasterEventLane(input: {
     url.searchParams.set("city", ticketmasterCity(input.city));
   }
 
-  const response = await fetch(url);
-  if (!response.ok) {
-    console.warn(
-      "discover-feed Ticketmaster lane skipped:",
-      await response.text(),
-    );
-    return [];
-  }
+  const response = await fetch(url, { signal: AbortSignal.timeout(7000) }).catch(() => null);
+  if (!response?.ok) throw new Error('Event provider unavailable');
 
   const payload = await response.json();
+  const seen = new Set<string>();
   return (payload?._embedded?.events || [])
+    .filter((event: any) => {
+      const country = event._embedded?.venues?.[0]?.country?.countryCode;
+      if (country && country !== (input.country || 'CA')) return false;
+      if (!event.id || seen.has(event.id) || !event.url?.startsWith('https://')) return false;
+      if (['cancelled', 'canceled', 'postponed'].includes(event.dates?.status?.code)) return false;
+      seen.add(event.id);
+      return true;
+    })
     .map((event: any) =>
       normalizeTicketmasterCard(event, ticketmasterCity(input.city), input.country),
     )

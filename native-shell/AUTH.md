@@ -32,8 +32,8 @@ inline. A restored, onboarded member can use Surprise or Open Echoo directly.
    accounts as test users; publish/verify the consent screen as Google requires.
 
 Provider configuration, mail delivery, and live Apple/Google credentials have
-not been verified against the hosted project. Username login also requires the existing
-`lookup_email_by_username` RPC; profile loading requires the existing
+not been verified against the hosted project. Username login uses the `username-login` Edge Function and its service-only
+`lookup_email_by_username_secure` RPC. Profile loading requires the existing
 `user_onboarding_profiles` table and authenticated RLS policies.
 
 ## Runtime Limitations

@@ -13,6 +13,7 @@ export type Connection = {
 };
 export type Inbox = {
   enabled: boolean;
+  introductionsPaused?: boolean;
   mode: 'active' | 'paused' | 'ghost' | 'opted_out';
   presence: { id: string; placeId: string; placeName: string | null; expiresAt: string } | null;
   items: Connection[];

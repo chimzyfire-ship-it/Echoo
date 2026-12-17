@@ -103,6 +103,8 @@ test('live city feed checks membership, scopes country and time, filters cancele
       _embedded: {
         events: [
           sample,
+          sample,
+          { ...sample, id: 'other-country', _embedded: { venues: [{ country: { countryCode: 'CA' } }] } },
           { ...sample, id: 'canceled', dates: { ...sample.dates, status: { code: 'canceled' } } },
         ],
       },
@@ -117,12 +119,12 @@ test('live city feed checks membership, scopes country and time, filters cancele
     { serve: (f) => (handler = f), env: { get: () => 'test' } },
     fetch,
   );
-  const call = (country) =>
+  const call = (country, city = 'London') =>
     handler(
       new Request(
         'https://test.invalid/?' +
           new URLSearchParams({
-            city: 'London',
+            city,
             country,
             from: new Date(start - 10000).toISOString(),
             until: new Date(start + 10000).toISOString(),
@@ -140,4 +142,8 @@ test('live city feed checks membership, scopes country and time, filters cancele
     );
   }
   assert.equal(requests, 1);
+  for (const city of ['Glasgow', 'Cardiff', 'Belfast']) {
+    assert.equal((await (await call('GB', city)).json()).events.length, 1);
+  }
+  assert.equal(requests, 4);
 });

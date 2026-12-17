@@ -121,7 +121,7 @@ export default function DiscoverScreen() {
 
   const ticketsQuery = useQuery({
     enabled: showEvents,
-    queryKey: ['discover-tickets-for-sale', location.market, location.city],
+    queryKey: ['tickets-for-sale', location.market, location.city],
     queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
     staleTime: 120_000,
   });

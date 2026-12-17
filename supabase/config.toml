@@ -518,3 +518,7 @@ verify_jwt = false
 
 [functions.outing-visit]
 verify_jwt = false
+
+# Password sign-in starts before the member has a session.
+[functions.username-login]
+verify_jwt = false
