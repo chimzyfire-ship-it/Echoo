@@ -459,42 +459,40 @@ export async function callLinkUp<T>(name: string, body: Record<string, unknown>,
 }
 
 export async function getTicketsForSale(city?: string, signal?: AbortSignal, market?: EchooLocation['market']): Promise<TicketSaleItem[]> {
-  try {
-    const payload = await edgeRequest<{
-      data?: {
-        location?: { country?: string };
-        lanes?: Array<{
-          id: string;
-          cards?: Array<Record<string, unknown>>;
-        }>;
-      };
-    }>('discover-feed', {
-      body: { city: city || 'Toronto', market, limit: 12 },
-      signal,
-    });
-    if (market && payload?.data?.location?.country !== market.country) return [];
-    const lane = payload?.data?.lanes?.find((l) => l.id === 'shows-tickets');
-    if (!lane?.cards) return [];
-    return lane.cards.map((card) => ({
-      id: text(card.id),
-      type: text(card.type) || 'event',
-      title: text(card.title) || 'Live Event',
-      subtitle: text(card.subtitle) || '',
-      city: text(card.city) || city || 'Toronto',
-      imageUrl: text(card.imageUrl) || '',
-      statusLabel: text(card.statusLabel) || 'Selling now',
-      actionLabel: text(card.actionLabel) || 'See tickets',
-      detailUrl: /^event\.html\?id=/.test(text(card.detailUrl))
-        ? 'https://echoocity.com/' + text(card.detailUrl)
-        : /^https:\/\//i.test(text(card.detailUrl)) ? text(card.detailUrl) : '',
-      source: text(card.source) || 'ticketmaster',
-      startsAt: text(card.startsAt) || null,
-      priceLabel: text(card.priceLabel) || 'See tickets',
-      category: text(card.category) || 'Live Event',
-    }));
-  } catch {
-    return [];
+  const payload = await edgeRequest<{
+    data?: {
+      location?: { country?: string };
+      lanes?: Array<{
+        id: string;
+        cards?: Array<Record<string, unknown>>;
+      }>;
+    };
+  }>('discover-feed', {
+    body: { city: market?.name || city || 'Toronto', market, limit: 12 },
+    signal,
+  });
+  if (market && payload?.data?.location?.country !== market.country) {
+    throw new Error('Could not confirm the event location.');
   }
+  const lane = payload?.data?.lanes?.find((l) => l.id === 'shows-tickets');
+  if (!lane?.cards) throw new Error('Event listings are temporarily unavailable.');
+  return lane.cards.map((card) => ({
+    id: text(card.id),
+    type: text(card.type) || 'event',
+    title: text(card.title) || 'Live Event',
+    subtitle: text(card.subtitle) || '',
+    city: text(card.city) || city || 'Toronto',
+    imageUrl: text(card.imageUrl) || '',
+    statusLabel: text(card.statusLabel) || 'Selling now',
+    actionLabel: text(card.actionLabel) || 'See tickets',
+    detailUrl: /^event\.html\?id=/.test(text(card.detailUrl))
+      ? 'https://echoocity.com/' + text(card.detailUrl)
+      : /^https:\/\//i.test(text(card.detailUrl)) ? text(card.detailUrl) : '',
+    source: text(card.source) || 'ticketmaster',
+    startsAt: text(card.startsAt) || null,
+    priceLabel: text(card.priceLabel) || 'See tickets',
+    category: text(card.category) || 'Live Event',
+  }));
 }
 
 export async function getMoviesFeed(signal?: AbortSignal): Promise<CinemaRails> {

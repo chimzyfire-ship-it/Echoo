@@ -36,17 +36,27 @@ export const normalizeUsername = (value: string) =>
 export const isValidUsername = (value: string) =>
   /^[a-z0-9_]{3,24}$/.test(value) && value === normalizeUsername(value);
 
-export async function resolveLoginEmail(login: string) {
+export async function signInWithLogin(login: string, password: string) {
   const value = login.trim();
-  if (value.includes('@')) return value;
+  const invalid = 'Invalid username or password.';
+  if (value.includes('@')) {
+    const { error } = await supabase.auth.signInWithPassword({ email: value, password });
+    if (error) throw new Error(invalid);
+    return;
+  }
   const username = normalizeUsername(value);
-  if (!username) throw new Error('Enter your username or email.');
-  const { data, error } = await supabase.rpc('lookup_email_by_username', {
-    p_username: username,
+  if (!isValidUsername(username)) throw new Error(invalid);
+  const { data, error } = await supabase.functions.invoke('username-login', {
+    body: { username, password },
   });
-  if (error) throw new Error('Invalid username or password.');
-  if (typeof data !== 'string' || !data.trim()) throw new Error('Invalid username or password.');
-  return data.trim();
+  if (error?.context?.status === 429) throw new Error('Too many attempts. Try again later.');
+  if (error?.context?.status === 401) throw new Error(invalid);
+  const session = data?.session;
+  if (error || !session?.access_token || !session.refresh_token) {
+    throw new Error('Username sign-in is temporarily unavailable. Try your email.');
+  }
+  const result = await supabase.auth.setSession(session);
+  if (result.error) throw new Error('Please sign in again.');
 }
 
 export const mapProfile = (row: ProfileRow, user: User): EchooProfile => ({

@@ -82,7 +82,12 @@ function Hub({ owner }: { owner: string }) {
     queryKey: ['linkup-snapshot', owner],
     enabled: focused,
     queryFn: ({ signal }) => inbox(signal),
-    refetchInterval: focused ? 20000 : false,
+    refetchInterval: (query) => {
+      const inbox = query.state.data;
+      if (!focused || inbox?.enabled === false) return false;
+      if (inbox?.introductionsPaused && !inbox.presence && !inbox.items.length) return false;
+      return 20000;
+    },
     retry: (count, error) => count === 0 && refreshFailure(error).retry,
     gcTime: 0,
   });
@@ -91,7 +96,7 @@ function Hub({ owner }: { owner: string }) {
   const selected = chats.find((c) => c.matchId === open);
   const active = tab || (!intros.length && chats.length ? 'chats' : 'meet');
   const ready = !!(profile?.completedAt && profile.photoUrl && profile.bio?.trim() && adult(profile.dob));
-  const available = !snapshot.isError && ready && data?.enabled && data.mode === 'active' && !presence;
+  const available = !snapshot.isError && ready && data?.enabled && !data.introductionsPaused && data.mode === 'active' && !presence;
   useEffect(() => {
     if (!focused) return;
     tick(Date.now());
@@ -276,6 +281,13 @@ function Hub({ owner }: { owner: string }) {
                 }
               />
             </LinearGradient>
+          ) : data.introductionsPaused ? (
+            <View style={s.panel}>
+              <ShieldCheck size={28} color={C.success} />
+              <Text style={s.name}>Meetups are on pause</Text>
+              <Text style={s.body}>New introductions will open when identity verification is ready.</Text>
+              <Button label="Explore places" onPress={() => router.push('/(tabs)/discover')} />
+            </View>
           ) : !ready ? (
             <View style={s.panel}>
               <Text style={s.name}>Link Up is for adults</Text>

@@ -8,7 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { TextField } from '@/src/components/text-field';
 import { useAuth } from '@/src/providers/auth-provider';
-import { isValidUsername, normalizeUsername, resolveLoginEmail } from '@/src/services/auth';
+import { isValidUsername, normalizeUsername, signInWithLogin } from '@/src/services/auth';
 import { supabase } from '@/src/services/supabase';
 import { googleSetupLimitation, signInWithGoogle } from '@/src/services/google-auth';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -110,12 +110,7 @@ export function LandingAuth({ open, initialMode = 'signin', onOpen, onClose }: {
     pending.current = true;
     setBusy(true);
     try {
-      const signInEmail = await resolveLoginEmail(login);
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: signInEmail,
-        password,
-      });
-      if (signInError) throw new Error('Invalid username or password.');
+      await signInWithLogin(login, password);
       const nextProfile = await refreshProfile();
       router.replace(nextProfile?.completedAt ? '/(tabs)' : '/onboarding');
     } catch (nextError) {

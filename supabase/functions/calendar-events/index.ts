@@ -9,6 +9,7 @@ type Show = {
     venues?: {
       name?: string;
       city?: { name?: string };
+      country?: { countryCode?: string };
       location?: { latitude?: string; longitude?: string };
     }[];
   };
@@ -53,10 +54,12 @@ Deno.serve(async (req) => {
     const response = await fetch(url, { signal: AbortSignal.timeout(7000) });
     if (!response.ok) throw new Error();
     const shows: Show[] = (await response.json())._embedded?.events || [];
+    const seen = new Set<string>();
     const events = shows.flatMap((show) => {
       const start = Date.parse(show.dates?.start?.dateTime || '');
       if (
         !show.id ||
+        seen.has(show.id) ||
         !show.name ||
         !Number.isFinite(start) ||
         start < from ||
@@ -65,6 +68,8 @@ Deno.serve(async (req) => {
       )
         return [];
       const venue = show._embedded?.venues?.[0];
+      if (venue?.country?.countryCode && venue.country.countryCode !== country) return [];
+      seen.add(show.id);
       const latitude = Number(venue?.location?.latitude),
         longitude = Number(venue?.location?.longitude);
       const location = [venue?.name, venue?.city?.name || city].filter(Boolean).join(', ');

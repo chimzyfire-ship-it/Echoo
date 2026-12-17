@@ -1,5 +1,6 @@
 import { CORS_HEADERS, getSupabaseAdmin, jsonResponse } from '../_shared/location.ts';
 import {
+  INTRODUCTIONS_PAUSED,
   LINKUP_ENABLED,
   bearerToken,
   isUuid,
@@ -37,6 +38,9 @@ Deno.serve(async (req) => {
 
     const choice = action === 'end' ? 'end' : String(body.response || '');
     if (!['end', 'accepted', 'declined'].includes(choice)) return jsonResponse({ error: 'Invalid response' }, 422);
+    if (INTRODUCTIONS_PAUSED && choice === 'accepted') {
+      return jsonResponse({ error: 'New introductions are paused until identity verification is available.' }, 403);
+    }
     const event = choice === 'end' ? 'end' : choice === 'accepted' ? 'match_accept' : 'match_decline';
     if (!(await checkRateLimit(supabase, userId, event)))
       return jsonResponse({ error: 'Please try again later.' }, 429);

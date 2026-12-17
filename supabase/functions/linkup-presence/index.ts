@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, jsonResponse } from '../_shared/location.ts';
 import { requireMobileAccess, mobileUser } from '../_shared/mobile-access.ts';
 import {
+  INTRODUCTIONS_PAUSED,
   LINKUP_ENABLED,
   MAX_CANDIDATES_PER_CHECKIN,
   AFFINITY_THRESHOLD,
@@ -72,6 +73,9 @@ Deno.serve(async (req) => {
       if (action === 'snapshot') return jsonResponse({ enabled: false, items: [] });
       return disabledResponse();
     }
+    if (INTRODUCTIONS_PAUSED && action === 'checkin') {
+      return jsonResponse({ error: 'New check-ins are paused until identity verification is available.' }, 403);
+    }
     if (action === 'probe') return jsonResponse({ ok: true, probe: true });
     const user = await mobileUser(req);
     if (!user) return jsonResponse({ error: 'Sign in to use Link Up.' }, 401);
@@ -79,7 +83,8 @@ Deno.serve(async (req) => {
     if (action === 'snapshot') {
       const { data, error } = await db.rpc('linkup_inbox', { p_user: user.id });
       if (error) throw error;
-      return jsonResponse({ ...data, enabled: true });
+      const items = INTRODUCTIONS_PAUSED ? data.items.filter((item: { conversationId?: string }) => item.conversationId) : data.items;
+      return jsonResponse({ ...data, items, enabled: true, introductionsPaused: INTRODUCTIONS_PAUSED });
     }
     if (action === 'checkout') {
       const { error } = await db.rpc('linkup_session', {
