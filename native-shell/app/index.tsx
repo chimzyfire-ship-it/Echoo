@@ -24,7 +24,7 @@ import { useAuth } from '@/src/providers/auth-provider';
 import { LocationPicker } from '@/src/components/location-picker';
 import { isDark } from '@/src/theme/appearance';
 import { useEchooLocation } from '@/src/providers/location-provider';
-import { Colors, Fonts } from '@/src/theme/tokens';
+import { Colors } from '@/src/theme/tokens';
 
 export default function LandingScreen() {
   const router = useRouter();
@@ -36,10 +36,16 @@ export default function LandingScreen() {
   const [choosing, choose] = useState(false);
   const signedIn = !!user && !authFlow;
   const open = auth === 'open' && !signedIn;
-  const size = Math.min(width * 0.135, 60);
-  // Soho, London by Marcel Heil. https://unsplash.com/photos/j_PZJiA9gE4
+  const size = Math.min(width * 0.112, 52);
   const canada = location.market?.country === 'CA' || !location.market;
-  const cover = canada ? require('../assets/new-use1.jpg') : require('../assets/soho.jpg');
+  // Editorial photography is independent of the selected search location.
+  const [cover] = useState(() => {
+    const british = Math.random() < 0.5;
+    // Marcel Heil (j_PZJiA9gE4), Veronica Dudarev (k7wb6G991Aw), Unsplash.
+    if (isDark) return british ? require('../assets/soho.jpg') : require('../assets/harbour-dusk.jpg');
+    // Life's Captured Sparks (4MS8Xhik-Eo), Parsa Mivehchi (rmHcG8mDtz0), Unsplash.
+    return british ? require('../assets/notting-hill.jpg') : require('../assets/victoria-day.jpg');
+  });
 
   return (
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -63,7 +69,7 @@ export default function LandingScreen() {
             imageStyle={s.photo}
           >
             <LinearGradient
-              colors={['#0c0b10a6', '#08080a05', '#09080cdd']}
+              colors={isDark ? ['#090910aa', '#08080a0a', '#08080bec'] : ['#10162499', '#10162400', '#101624eb']}
               locations={[0, 0.38, 1]}
               style={[s.hero, { paddingTop: insets.top + 14 }]}
             >
@@ -73,12 +79,11 @@ export default function LandingScreen() {
               </View>
               <View>
                 <Text accessibilityRole="header" style={[s.title, { fontSize: size, lineHeight: size * 1.08 }]}>
-                  Your city,{'\n'}
-                  <Text style={s.accent}>alive.</Text>
+                  Where should{'\n'}we go today?
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Choose a city in Canada or the United Kingdom"
+                  accessibilityLabel={'Change city, currently ' + location.label}
                   onPress={() => choose(true)}
                   style={({ pressed }) => [s.preview, pressed && s.pressed]}
                 >
@@ -119,9 +124,8 @@ const s = StyleSheet.create({
   photo: { backgroundColor: '#211d21' },
   hero: { flex: 1, justifyContent: 'space-between', gap: 56, paddingHorizontal: 26, paddingBottom: 48 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  wordmark: { fontSize: 21, letterSpacing: -0.6, color: '#fff', fontFamily: Fonts.uiSemiBold },
-  title: { fontFamily: Fonts.display, color: 'white', letterSpacing: -1.9 },
-  accent: { fontFamily: Fonts.displayMediumItalic, color: '#ffdfbb' },
+  wordmark: { fontSize: 21, letterSpacing: -0.6, color: '#fff', fontWeight: '600' },
+  title: { fontWeight: '700', color: 'white', letterSpacing: -1.6 },
   preview: {
     flexDirection: 'row',
     alignSelf: 'flex-start',
@@ -130,7 +134,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
-  previewText: { flexShrink: 1, fontSize: 16, fontFamily: Fonts.uiSemiBold, color: 'white' },
+  previewText: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: 'white' },
   pressed: { opacity: 0.7 },
   panel: {
     width: '100%',
@@ -144,5 +148,5 @@ const s = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   formHeading: { width: '100%', maxWidth: 560, alignSelf: 'center', paddingHorizontal: 28, paddingBottom: 16 },
-  formTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 31, letterSpacing: -1, color: Colors.ink },
+  formTitle: { fontWeight: '600', fontSize: 31, letterSpacing: -1, color: Colors.ink },
 });
