@@ -36,6 +36,13 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  activitySummary?: string;
+  website?: string;
+  phone?: string;
+  bookingUrl?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  endsAt?: string;
   gallery?: DiscoveryImage[];
   providerRatingCount?: number;
   weekdayHours?: string[];
@@ -202,6 +209,12 @@ export interface Ticket {
 }
 
 export interface TicketSaleItem {
+  activityId?: string;
+  endsAt?: string;
+  venueTimeZone?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  distanceMeters?: number;
   id: string;
   type: string;
   title: string;

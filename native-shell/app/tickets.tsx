@@ -34,6 +34,7 @@ import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
 import type { Ticket, TicketSaleItem } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
+import { activeEvent } from '@/src/services/activities';
 import { areaZone } from '@/src/services/browse';
 import { getMyTickets, getTicketsForSale } from '@/src/services/api';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -79,6 +80,15 @@ export default function TicketsScreen() {
     queryKey: ['tickets-for-sale', location.market, location.city],
     queryFn: ({ signal }) => getTicketsForSale(location.city, signal, location.market),
   });
+
+  const [now, setNow] = useState(Date.now);
+  React.useEffect(() => {
+    if (tab !== 'on_sale') return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, [tab]);
+  const upcoming = onSaleQuery.data?.filter(item => activeEvent(item, now, item.venueTimeZone || areaZone(location)));
 
   const myTicketsQuery = useQuery({
     queryKey: ['my-tickets', user?.id],
@@ -201,9 +211,9 @@ export default function TicketsScreen() {
               body="Unable to fetch live event drops. Pull to refresh."
               action={<PrimaryButton label="Try again" onPress={() => onSaleQuery.refetch()} />}
             />
-          ) : onSaleQuery.data?.length ? (
+          ) : upcoming?.length ? (
             <View style={styles.salesList}>
-              {onSaleQuery.data.map((item) => (
+              {upcoming.map((item) => (
                 <Pressable
                   key={item.id}
                   accessibilityRole="button"
@@ -231,7 +241,7 @@ export default function TicketsScreen() {
                       {item.title}
                     </Text>
                     <Text style={styles.saleMeta} numberOfLines={1}>
-                      {formatEventDate(item.startsAt, areaZone(location))}
+                      {formatEventDate(item.startsAt, item.venueTimeZone || areaZone(location))}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </Text>
                     <View style={styles.saleActionRow}>
