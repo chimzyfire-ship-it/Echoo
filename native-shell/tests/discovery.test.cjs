@@ -416,3 +416,25 @@ test('all map moods check venue evidence and never infer free or open from a sea
   assert.equal(moodMap.suggestedMood(14,true),'rain');
   assert.equal(moodMap.suggestedMood(23,false),'late');
 });
+
+const flows = load('../src/maps/flow.ts', {
+  './model':geo, '../services/outing-draft':load('../src/services/outing-draft.ts',{}),
+});
+test('map Flow keeps tap order, toggles a stop, rejects cross-border, fourth and event stops and builds a calendar entry', () => {
+  const make = (id, extra={}) => itemFor({id,country:'GB',latitude:51.5+id*.001,...extra});
+  const stops = [make(1),make(2),make(3)].reduce(flows.toggleStop,[]);
+  assert.equal(flows.toggleStop(stops,make(4)),stops);
+  const two = flows.toggleStop(stops,make(2));
+  assert.equal(flows.toggleStop(two,make(4,{type:'event'})),two);
+  assert.equal(flows.toggleStop(two,make(4,{country:'CA'})),two);
+  const entry = flows.flowEntry(two, 'London');
+  assert.equal(entry.kind, 'Flow');
+  assert.equal(entry.stops.map(s => s.placeId).join(','),'1,3');
+  assert.ok(entry.minutes > 120);
+  assert.match(flows.leg(two[0],two[1]).distance, / mi$/);
+  assert.equal(flows.leg(two[0],make(100)).walk,0);
+  assert.match(flows.leg(make(1,{country:'CA'}),two[1]).distance, / km$/);
+  const uber = new URL(flows.uberUrl(make(1, {title:'Tea & Cake'})));
+  assert.equal(uber.searchParams.get('dropoff[nickname]'),'Tea & Cake');
+  assert.equal(uber.searchParams.get('dropoff[longitude]'),String(london.longitude));
+});
