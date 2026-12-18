@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Heart } from 'lucide-react-native';
 import { Alert, View, Pressable, Text } from 'react-native';
@@ -58,7 +59,8 @@ export function useLibrary() {
 
 export function useSavedPlaces() {
   const library = useLibrary();
-  return { ...library, data: library.data?.rows.filter((r) => r.kind === 'saved').map((r) => r.place_id) };
+  const data = useMemo(() => library.data?.rows.filter((r) => r.kind === 'saved').map((r) => r.place_id), [library.data]);
+  return { ...library, data };
 }
 
 type ButtonProps = { place: DiscoveryCard; compact?: boolean };

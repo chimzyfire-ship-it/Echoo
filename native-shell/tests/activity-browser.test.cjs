@@ -115,7 +115,7 @@ test('UK and Canadian event searches expand sparse areas, preserve country, dedu
       name: 'Concert',
       url: 'https://tickets.example/1',
       dates: { start: { dateTime: '2099-01-01T00:00:00Z' } },
-      _embedded: { venues: [{ name: 'Hall', country: { countryCode: country } }] },
+      _embedded: { venues: [{ name: 'Hall', location: {latitude: String(market.lat), longitude: String(market.lng)}, country: { countryCode: country } }] },
       priceRanges: [{ min: 25, max: 40 }],
     };
     load(
@@ -175,5 +175,12 @@ test('UK and Canadian event searches expand sparse areas, preserve country, dedu
     const cards = payload.data.lanes[0].cards;
     assert.equal(cards.length, 1);
     assert.equal(cards[0].minPrice, 25);
+    assert.equal(cards[0].latitude, market.lat);
+    assert.equal(cards[0].longitude, market.lng);
+    const repeat = await handler(new Request('https://test.invalid', {
+      method: 'POST', body: JSON.stringify({ market, topic: '@Music', activity: 'concerts' }),
+    }));
+    assert.equal(repeat.status, 200);
+    assert.equal(requests.length, 2, 'nearby requests are shared for the same area and topic');
   }
 });

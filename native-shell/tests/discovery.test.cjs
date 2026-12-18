@@ -315,3 +315,141 @@ test('merge duplicate listings without hiding other branches', () => {
   const results = filteredPlaces([card,{...card,id:'2',title:'CAFE'},{...card,id:'3',address:'2 High Street'}],'discover');
   assert.equal(results.map(c=>c.id).join(','),'1,3');
 });
+
+const mapActivities = load('../src/services/activities.ts', {});
+const bubbles = load('../src/maps/bubbles.ts', {
+  './model': geo,
+  '../services/activities': mapActivities,
+  '../services/browse': load('../src/services/browse.ts', {}),
+  '../services/surprise': load('../src/services/surprise.ts', {}),
+});
+const moment = Date.parse('2026-12-18T19:00:00Z');
+const zone = 'Europe/London';
+const itemFor = (p) => geo.uniquePlaces([{ ...place, type: 'place', category: 'cafe', features: [], ...p }])[0];
+test('map badges distinguish actual trends, saved places, free admission and a matching interest', () => {
+  const reason = (p, profile) => bubbles.highlight(itemFor(p), moment, zone, new Set(), profile);
+  assert.equal(reason({ popular: true, providerRating: 5 }), undefined);
+  assert.equal(reason({ trending: true }), 'trending');
+  assert.equal(reason({ trending: true, placement: { sponsored: true } }), undefined);
+  assert.equal(reason({ minPrice: 0, maxPrice: 50 }), undefined);
+  assert.equal(reason({ features: ['free_entry'] }), 'free');
+  assert.equal(reason({}, { interests: [] }), undefined);
+  assert.equal(reason({}, { interests: ['coffee'] }), 'personal');
+  assert.equal(bubbles.highlight(itemFor({}), moment, zone, new Set([place.id])), 'saved');
+});
+test('map events use the selected local evening and require confirmed start and end times for live status', () => {
+  const event = { type: 'event', startsAt: '2026-12-18T20:00:00Z' };
+  const reason = (p, z = zone) => bubbles.highlight(itemFor(p), moment, z, new Set());
+  assert.equal(reason(event), 'tonight');
+  assert.equal(reason(event, 'America/Vancouver'), undefined);
+  assert.equal(reason({ ...event, startsAt: '2026-12-19T02:00:00Z' }, 'America/Vancouver'), 'tonight');
+  const live = { ...event, startsAt: '2026-12-18T18:00:00Z', endsAt: event.startsAt };
+  assert.equal(reason(live), 'live');
+  assert.equal(reason({ ...live, endsAt: undefined }), undefined);
+  assert.equal(reason({ ...live, startsAt: '2026-12-18' }), undefined);
+  assert.equal(mapActivities.activeEvent(live, Date.parse(live.endsAt), zone), false);
+});
+test('dense areas have a bounded photo budget, prioritise trends and preserve clusters', () => {
+  const size = { width: 1000, height: 1000 };
+  const items = Array.from({ length: 36 }, (_, i) => itemFor({ id: String(i),
+    latitude: 51.48 + Math.floor(i / 6) * .008, longitude: -.14 + (i % 6) * .008,
+    image: { url: 'https://example.invalid/' + i }, trending: i === 35 }));
+  const groups = geo.clusters(items, london, size.width, size.height);
+  const result = bubbles.mapBubbles(groups, london, size, '34', moment, zone, new Set());
+  assert.equal(result.size, 8);
+  assert.equal(result.get('35').reason, 'trending');
+  assert.ok(result.has('34'));
+  const clustered = geo.clusters([items[0], { ...items[0], id: 'duplicate' }], london, 400, 380);
+  assert.equal(bubbles.mapBubbles(clustered, london, size, '0', moment, zone, new Set()).size, 0);
+  assert.equal(bubbles.mapBubbles(groups, london, { width: 0, height: 0 }, '0', moment, zone, new Set()).size, 0);
+});
+test('bubbles protect contributor credits and Apple previews cannot pick a Google fallback image', () => {
+  const photo = { source: 'google_places', url: 'https://example.invalid/photo', authors: [{displayName:'Credit'}] };
+  const item = itemFor({ image: photo, gallery: [photo], trending: true });
+  const fromMap = (google, id) => bubbles.mapBubbles(geo.clusters(geo.plotItems([item],google), london, 400, 440),
+    london, { width: 400, height: 440 }, id, moment, zone, new Set()).get(item.id);
+  assert.equal(fromMap(true).photo, undefined);
+  assert.equal(fromMap(true,item.id).photo, photo.url);
+  assert.equal(fromMap(false,item.id).photo, undefined);
+  assert.equal(geo.plotItems([item],false)[0].place.gallery.length, 0);
+  assert.equal(geo.canPlot(itemFor({source:'openstreetmap'}), false), true);
+  assert.equal(geo.canPlot(itemFor({source:'google_places'}), false), false);
+});
+test('10,000 coordinates resolve to bounded tap targets without losing places', () => {
+  const items = Array.from({length:10000}, (_,i) => itemFor({ id:String(i), trending:true,
+    latitude:51.48+Math.floor(i/100)*.0004, longitude:-.14+(i%100)*.0004 }));
+  const groups = geo.clusters(items,london,390,420);
+  assert.equal(groups.reduce((n,g) => n+g.items.length,0),10000);
+  assert.ok(groups.length < 100);
+  assert.equal(bubbles.mapBubbles(groups,london,{width:390,height:420},undefined,moment,zone,new Set()).size,0);
+});
+test('map gestures collapse controls, a tap restores them, and Back always exits immersive mode', () => {
+  const { displayAfter } = load('../src/maps/display.ts', {});
+  assert.equal(displayAfter('browse','pan'),'browse');
+  assert.equal(displayAfter('browse','expand'),'full');
+  assert.equal(displayAfter('full','pan'),'quiet');
+  assert.equal(displayAfter('quiet','tap'),'full');
+  assert.equal(displayAfter('quiet','select'),'full');
+  assert.equal(displayAfter('full','search'),'search');
+  assert.equal(displayAfter('search','back'),'full');
+  for (const mode of ['full','quiet']) assert.equal(displayAfter(mode,'back'),'browse');
+  for (const mode of ['full','quiet','search']) assert.equal(displayAfter(mode,'exit'),'browse');
+});
+const moodMap = load('../src/maps/moods.ts', {'../services/activities': mapActivities, './model':geo});
+test('all map moods check venue evidence and never infer free or open from a search term', () => {
+  const match = (key, data) => moodMap.matchesMood(itemFor(data).place, key, moment);
+  const eligible = {romantic:'wine_bar',adventure:'rock_climbing',hungry:'restaurant',peaceful:'botanical_garden',
+    social:'live_music_venue',rain:'musée',friends:'karaoke',family:'playground',solo:'librairie'};
+  for (const [key, category] of Object.entries(eligible)) {
+    assert.ok(match(key,{category}),key);
+    assert.equal(match(key,{category:'shop',address:category,description:category}),false,key);
+  }
+  assert.equal(moodMap.moods.length,12);
+  assert.equal(match('budget',{}),false);
+  assert.ok(match('budget',{priceLevel:'PRICE_LEVEL_FREE'}));
+  assert.equal(match('peaceful',{category:'car_park'}),false);
+  assert.equal(match('rain',{category:'outdoor_cinema'}),false);
+  const open = { openNow:true,checkedAt:moment,closesAt:'2026-12-18T23:00:00Z',utcOffset:0 };
+  assert.ok(match('late',open));
+  assert.equal(match('late',{...open,utcOffset:-480}),false);
+  assert.equal(match('spontaneous',{...open,checkedAt:moment-360000}),false);
+  assert.equal(moodMap.suggestedMood(14,true),'rain');
+  assert.equal(moodMap.suggestedMood(23,false),'late');
+});
+
+const flows = load('../src/maps/flow.ts', {
+  './model':geo, '../services/outing-draft':load('../src/services/outing-draft.ts',{}),
+});
+test('map Flow keeps tap order, toggles a stop, rejects cross-border, fourth and event stops and builds a calendar entry', () => {
+  const make = (id, extra={}) => itemFor({id,country:'GB',latitude:51.5+id*.001,...extra});
+  const stops = [make(1),make(2),make(3)].reduce(flows.toggleStop,[]);
+  assert.equal(flows.toggleStop(stops,make(4)),stops);
+  const two = flows.toggleStop(stops,make(2));
+  assert.equal(flows.toggleStop(two,make(4,{type:'event'})),two);
+  assert.equal(flows.toggleStop(two,make(4,{country:'CA'})),two);
+  const entry = flows.flowEntry(two, 'London');
+  assert.equal(entry.kind, 'Flow');
+  assert.equal(entry.stops.map(s => s.placeId).join(','),'1,3');
+  assert.ok(entry.minutes > 120);
+  assert.match(flows.leg(two[0],two[1]).distance, / mi$/);
+  assert.equal(flows.leg(two[0],make(100)).walk,0);
+  assert.match(flows.leg(make(1,{country:'CA'}),two[1]).distance, / km$/);
+  const uber = new URL(flows.uberUrl(make(1, {title:'Tea & Cake'})));
+  assert.equal(uber.searchParams.get('dropoff[nickname]'),'Tea & Cake');
+  assert.equal(uber.searchParams.get('dropoff[longitude]'),String(london.longitude));
+});
+
+const mapPicks = load('../src/maps/picks.ts', { './model':geo });
+test('event pins require actual venue coordinates in the selected country and a secure ticket link', () => {
+  const show={id:'abc',title:'Show',startsAt:'2026-12-19T02:00:00Z',detailUrl:'https://example.invalid/tickets',latitude:51.5,longitude:-.12};
+  assert.equal(mapPicks.eventPins([show], 'GB').length,1);
+  assert.equal(mapPicks.eventPins([show], 'CA').length,0);
+  assert.equal(mapPicks.eventPins([{...show, latitude:49.28,longitude:-123.1}], 'CA').length,1);
+  assert.equal(mapPicks.eventPins([{...show,latitude:null},{...show,detailUrl:'javascript:bad'}],'GB').length,0);
+});
+test('area popularity counts only verified organic trends and surprise respects closures and selection', () => {
+  const picks=[itemFor({id:'a',trending:true}),itemFor({id:'b',trending:true}),itemFor({id:'c',popular:true,openNow:false,checkedAt:moment}),
+    itemFor({id:'d',trending:true,placement:{sponsored:true}})];
+  assert.equal(mapPicks.trendingCount({items:picks}),2);
+  assert.equal(mapPicks.surprisePool(picks,moment,'a').map(i=>i.id).join(','),'b');
+});

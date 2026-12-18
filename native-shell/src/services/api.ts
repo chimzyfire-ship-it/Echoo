@@ -508,6 +508,8 @@ export async function getTicketsForSale(city: string, signal?: AbortSignal, mark
     source: text(card.source) || 'ticketmaster',
     startsAt: text(card.startsAt) || null,
     activityId: text(card.activityId),
+    latitude: numberOrNull(card.latitude) ?? undefined,
+    longitude: numberOrNull(card.longitude) ?? undefined,
     endsAt: text(card.endsAt),
     venueTimeZone: text(card.venueTimeZone),
     minPrice: numberOrNull(card.minPrice) ?? undefined,

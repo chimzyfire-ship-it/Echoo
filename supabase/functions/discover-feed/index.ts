@@ -35,6 +35,8 @@ type FeedCard = {
   minPrice?: number;
   maxPrice?: number;
   venueTimeZone?: string;
+  latitude?: number;
+  longitude?: number;
   priceLabel?: string;
   category?: string;
   distanceMeters?: number;
@@ -159,6 +161,8 @@ function normalizeEventCard(item: any): FeedCard {
       metadata.ticket_url ||
       `event.html?id=${encodeURIComponent(cleanText(item.entity_id || item.id))}`,
     source: cleanText(item.source_provider || "echoo"),
+    latitude: optionalNumber(item.latitude),
+    longitude: optionalNumber(item.longitude),
     startsAt,
     endsAt: item.ends_at || metadata.ends_at,
     minPrice: optionalNumber(metadata.min_price),
@@ -197,6 +201,8 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
     subtitle: [venue.name, venue.address?.line1, venue.city?.name || city].filter(Boolean).join(', '),
     endsAt: event.dates?.end?.dateTime,
     venueTimeZone: venue.timezone,
+    latitude: optionalNumber(venue.location?.latitude),
+    longitude: optionalNumber(venue.location?.longitude),
     minPrice: optionalNumber(price?.min),
     maxPrice: optionalNumber(price?.max),
     city: cleanText(venue?.city?.name || city || "Greater Toronto Area"),
@@ -400,6 +406,23 @@ async function loadTicketmasterEventLane(input: {
   return [...new Map([...local, ...nearby].map(item => [item.id, item])).values()].slice(0, input.limit);
 }
 
+// Share only public event listings for the same search in this worker.
+// Recheck event expiry on every response below. Never memoise failures.
+const eventSearches = new Map<string, { until: number; listings: Promise<FeedCard[]> }>();
+function sharedEvents(input: Parameters<typeof loadTicketmasterEventLane>[0]) {
+  const key = JSON.stringify(input);
+  const hit = eventSearches.get(key);
+  if (hit && hit.until > Date.now()) return hit.listings;
+  if (eventSearches.size >= 48) eventSearches.delete(eventSearches.keys().next().value!);
+  const listings = loadTicketmasterEventLane(input);
+  eventSearches.set(key, { until: Date.now() + 120000, listings });
+  function forget() {
+    if (eventSearches.get(key)?.listings === listings) eventSearches.delete(key);
+  }
+  listings.then(rows => { if (!rows.length) forget(); }, forget);
+  return listings;
+}
+
 async function loadPlaceLane(input: {
   supabase: ReturnType<typeof getSupabaseAdmin>;
   city: string;
@@ -552,7 +575,7 @@ Deno.serve(async (req) => {
       const range = ticketmasterDateWindow(window);
       let failed = false;
       const [live, community] = await Promise.all([
-        loadTicketmasterEventLane({ ...params, topic, mode:window }).catch(() => {
+        sharedEvents({ ...params, topic, mode:window }).catch(() => {
           failed = true;
           return [] as FeedCard[];
         }),
