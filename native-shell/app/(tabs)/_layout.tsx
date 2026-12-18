@@ -1,3 +1,4 @@
+import { tabBarStyle } from '@/src/theme/tab-bar';
 import { Platform } from 'react-native';
 import { TourTarget } from '@/src/components/first-use/walkthrough';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,13 +23,7 @@ export default function TabLayout() {
         headerLeft: () => <BrandMark style={{ marginLeft: 4 }} />,
         headerLeftContainerStyle: { paddingLeft: 16 },
         sceneStyle: { backgroundColor: Colors.background },
-        tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
-          height: 60 + Math.max(insets.bottom, 8),
-          paddingTop: 7,
-          paddingBottom: Math.max(insets.bottom, 8),
-        },
+        tabBarStyle: tabBarStyle(insets.bottom),
         tabBarActiveTintColor: Colors.peach,
         tabBarInactiveTintColor: Colors.textSecondary,
         tabBarLabelStyle: {

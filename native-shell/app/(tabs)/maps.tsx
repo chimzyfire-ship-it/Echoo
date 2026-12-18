@@ -1,21 +1,23 @@
-import { TourPressable } from '@/src/components/first-use/walkthrough';
+import { TourPressable, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { isDark } from '@/src/theme/appearance';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
-import { useIsFocused, useLocalSearchParams } from 'expo-router';
+import { Tabs, useIsFocused, useLocalSearchParams } from 'expo-router';
 import {
-  SlidersHorizontal, Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
+  Maximize2, Minimize2, SlidersHorizontal, Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
   LocateFixed, Map as MapIcon, MapPin, Martini, Moon, Music2, Search, Sun, Trees, Utensils, X,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Keyboard, Platform, Pressable, ScrollView,
+  ActivityIndicator, BackHandler, FlatList, Keyboard, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import MapView, { Polyline, Marker, PROVIDER_GOOGLE, type LatLng, type Region } from 'react-native-maps';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { displayAfter, type Display } from '@/src/maps/display';
+import { tabBarStyle } from '@/src/theme/tab-bar';
 import { mapBubbles, descriptions } from '@/src/maps/bubbles';
 import { areaZone } from '@/src/services/browse';
 import { activeEvent } from '@/src/services/activities';
@@ -97,6 +99,14 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const [area, setArea] = useState<SearchArea>();
   const [cityOpen, setCityOpen] = useState(false);
   const [expanded, setExpanded] = useState(!hasMap || !!(target && !canPlot(target, google)));
+  const touring = !!useWalkthrough()?.step;
+  const [display, setDisplay] = useState<Display>('browse');
+  const full = !touring && hasMap && display !== 'browse';
+  const quiet = full && display === 'quiet';
+  const header = !full || display === 'search' || expanded;
+  const tabOptions = useMemo(() => ({
+    tabBarStyle: full ? { display: 'none' as const } : tabBarStyle(insets.bottom),
+  }), [full, insets.bottom]);
   const [dark, setDark] = useState(isDark);
   const style = useMemo(() => mapStyle(dark), [dark]);
   const [layer, setLayer] = useState(category);
@@ -151,7 +161,17 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const groups = useMemo(() => clusters(pins, region, size.width, size.height), [pins, region, size]);
   const current = bounds(region);
   const visible = pins.filter(item => inside(item, current));
-  const choice = pin && inside(pin, current) ? pin : visible.find(item => item.id === selected) ?? visible[0];
+  const choice = pin && inside(pin, current) ? pin : visible.find(item => item.id === selected) ?? (full ? undefined : visible[0]);
+  useEffect(() => {
+    if (!active || !full) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (expanded) showList(false);
+      else if (choice) { setPin(undefined); setSelected(undefined); }
+      else setDisplay(d => displayAfter(d,'back'));
+      return true;
+    });
+    return () => back.remove();
+  }, [active, full, expanded, choice]);
   const bubbles = useMemo(() => mapBubbles(groups, region, size, choice?.id, now, zone, savedIds, profile),
     [groups, region, size, choice?.id, now, zone, savedIds, profile]);
   const reason = choice && bubbles.get(choice.id)?.reason;
@@ -179,10 +199,19 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     setPin(undefined);
     setGroup(undefined);
   }
+  function setMode(action: Parameters<typeof displayAfter>[1]) {
+    Keyboard.dismiss();
+    setDisplay(d => displayAfter(d, action));
+    if (action === 'tap' || action === 'pan' || action === 'expand') {
+      setPin(undefined);
+      setSelected(undefined);
+    }
+  }
   function changeLayer(key: string, query = '') {
     void triggerHaptic.selection();
     Keyboard.dismiss();
     clearSelection();
+    setMode('select');
     setLayer(key);
     setFilters({});
     setDraft(query);
@@ -194,6 +223,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   }
   function showList(value: boolean) {
     setGroup(undefined);
+    setMode('select');
     setExpanded(value || !hasMap);
   }
   function choose(item: MapItem, center: boolean) {
@@ -213,6 +243,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   function drop(point: LatLng) {
     if (!hasPoint(point)) return;
     void triggerHaptic.light();
+    setMode('select');
     setPin({ ...point, id: 'pin', title: 'Pinned spot', address: point.latitude.toFixed(5) + ', ' + point.longitude.toFixed(5) });
   }
   function fit() {
@@ -238,7 +269,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     const next = bounds(region);
     if (JSON.stringify(next) === JSON.stringify(area)) void feed.refetch();
     else setArea(next);
-    if (!google) setExpanded(true);
+    if (!google && !full) setExpanded(true);
   }
 
   const message = result.isLoading ? 'Finding places…' : error
@@ -263,7 +294,10 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     : notice;
 
   return (
-    <View style={[s.screen, { paddingTop: Math.max(insets.top, 8) }]}>
+    <View style={[s.screen, { paddingTop: header ? Math.max(insets.top, 8) : 0, paddingBottom:full ? insets.bottom : 0 }]}>
+      <Tabs.Screen options={tabOptions} />
+      {header && <>
+
       <View style={s.header}>
         <Pressable accessibilityRole="button" accessibilityLabel={'Change location, currently ' + location.label}
           onPress={() => setCityOpen(true)} style={s.city}>
@@ -272,6 +306,10 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
           <ChevronDown color={Colors.peach} size={17} />
         </Pressable>
         {area ? <Pressable onPress={resetCity} accessibilityRole="button" style={s.button}><Text style={s.retry}>Reset area</Text></Pressable> : null}
+        {hasMap && !expanded && <Pressable accessibilityLabel={full ? 'Exit full screen' : 'Enter full screen'} accessibilityRole="button"
+          style={s.button} onPress={() => setMode(full ? 'exit' : 'expand')}>
+          {full ? <Minimize2 size={20} color={Colors.ink}/> : <Maximize2 size={20} color={Colors.ink}/>}
+        </Pressable>}
         {hasMap ? <Pressable onPress={() => showList(!expanded)} accessibilityRole="button" style={s.toggle}>
           {expanded ? <MapIcon size={17} color={Colors.ink} /> : <List size={18} color={Colors.ink} />}
           <Text style={s.text}>{expanded ? 'Map' : 'List'}</Text>
@@ -279,7 +317,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
       </View>
       <View style={s.search}>
         <Search size={19} color={Colors.textSecondary} />
-        <TextInput style={s.input} value={draft} onChangeText={setDraft} returnKeyType="search" maxLength={160}
+        <TextInput autoFocus={full && !expanded} style={s.input} value={draft} onChangeText={setDraft} returnKeyType="search" maxLength={160}
           accessibilityLabel="Search places" autoCorrect={false} placeholderTextColor={Colors.textSecondary}
           onSubmitEditing={() => changeLayer('discover', draft.trim())}
           placeholder={area ? 'Search this area' : 'Find a place or activity'} />
@@ -308,6 +346,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
           setDay(d);clearSelection();const fit=fitRegion(allItems.filter(i=>dayKey(i.plan!.start)===d)); if(fit)animate(fit);
         }}><Text style={[s.text,d===currentDay && {color:Colors.inkDark}]}>{new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</Text></Pressable>)}
       </ScrollView></View>:null}
+      </>}
       {filterOpen ? <FilterSheet value={filters} change={f=>{setFilters(f);setGroup(undefined);setPin(undefined)}} close={()=>setFilterOpen(false)}
         uk={country==='GB'} count={items.length} origin={area?'area centre':location.mode==='gps'?'your location':'city centre'}/> : null}
       <ResultsSheet expanded={expanded} fixed={!hasMap} setExpanded={showList} title={title}
@@ -319,7 +358,12 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
               customMapStyle={google ? style : undefined} toolbarEnabled={false} moveOnMarkerPress={false}
               pitchEnabled={false} rotateEnabled={false} showsPointsOfInterests={!google}
               onLongPress={e => drop(e.nativeEvent.coordinate)}
-              onPress={() => setPin(undefined)} onRegionChangeComplete={setRegion}>
+              onPanDrag={full && !quiet ? () => setMode('pan') : undefined}
+              onPress={e => {
+                if (e.nativeEvent.action === 'marker-press') return;
+                if (full) setMode(choice ? 'pan' : 'tap');
+                else setPin(undefined);
+              }} onRegionChangeComplete={setRegion}>
               {location.mode === 'gps' && hasPoint(location) ?
                 <Marker coordinate={{ latitude: location.latitude, longitude: location.longitude }} title="Your last location" pinColor="#478DEF" /> : null}
               {plans && pins.length>1 ? <Polyline coordinates={pins.map(({latitude,longitude})=>({latitude,longitude}))}
@@ -329,10 +373,20 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
                 selected={cluster.items.some(i => i.id === choice?.id)} onPress={() => selectCluster(cluster)} />)}
               {pin ? <Marker coordinate={{ latitude: pin.latitude, longitude: pin.longitude }} title={pin.title} pinColor="#F77F6A" /> : null}
             </MapView>
-            {browsing ? <View pointerEvents="box-none" style={s.areaRow}>
+            {full && !header && <Pressable accessibilityRole="button" accessibilityLabel="Exit full screen"
+              style={[s.tool, s.exit, {top:insets.top+8}]} onPress={() => setMode('exit')}>
+              <Minimize2 color={Colors.ink} size={20}/>
+            </Pressable>}
+            {!quiet && <Animated.View pointerEvents="box-none" style={StyleSheet.absoluteFill}
+              entering={reduced ? undefined : FadeIn.duration(160)} exiting={reduced ? undefined : FadeOut.duration(140)}>
+            {full && !header && <Pressable accessibilityRole="button" accessibilityLabel="Search and change category"
+              style={[s.tool,s.find,{top:insets.top+8}]} onPress={() => setMode('search')}>
+              <Search size={20} color={Colors.peach}/>
+            </Pressable>}
+            {browsing ? <View pointerEvents="box-none" style={[s.areaRow, !header && {top:insets.top+9,left:62,right:62}]}>
               <Pressable accessibilityRole="button" style={s.area} onPress={submitArea} disabled={feed.isFetching}>
                 <Search size={15} color={Colors.inkDark} />
-                <Text style={[s.text, { color: Colors.inkDark }]}>{issue || 'Search this area'}</Text>
+                <Text numberOfLines={1} style={[s.text, { color: Colors.inkDark, flexShrink:1 }]}>{issue || 'Search this area'}</Text>
               </Pressable>
             </View> : null}
             {pins.length > visible.length && size.height > 170 ? (
@@ -350,11 +404,12 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
                 {isResolving ? <ActivityIndicator color={Colors.ink} /> : <LocateFixed color={Colors.info} size={22} />}
               </Pressable>
             </View>
+            </Animated.View>}
           </View>
           {openData && <PlaceCredit source="openstreetmap" style={{paddingHorizontal: 16, paddingVertical: 3}} />}
           </>
         ) : null}
-        preview={choice ? <SwipeCard highlight={reason && descriptions[reason]} item={choice} items={pins} select={i=>choose(i,true)} distance={distance} /> : empty}>
+        preview={choice ? <SwipeCard highlight={reason && descriptions[reason]} item={choice} items={pins} select={i=>choose(i,true)} distance={distance} /> : full && !error && items.length ? null : empty}>
         <FlatList data={rows} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
           key={[layer, term, group?.[0], area?.north, area?.west].join('-')} initialNumToRender={4} windowSize={5}
           ListHeaderComponent={<>
@@ -391,6 +446,8 @@ const s = StyleSheet.create({
   active: { backgroundColor: Colors.peach },
   areaRow: { position: 'absolute', top: 12, left: 0, right: 0, alignItems: 'center' },
   area: { minHeight: 42, borderRadius: 23, paddingHorizontal: 16, gap: 7, backgroundColor: Colors.ink, flexDirection: 'row', alignItems: 'center', elevation: 3 },
+  exit: { position: 'absolute', right: 14, backgroundColor: Colors.cardSolid },
+  find: { position: 'absolute', left: 14, backgroundColor: Colors.cardSolid },
   fit: { position: 'absolute', left: 12, bottom: 38, paddingHorizontal: 13, width: 'auto', flexDirection: 'row', gap: 6 },
   tools: { position: 'absolute', bottom: 32, right: 12, gap: 9 },
   tool: { width: 45, height: 45, borderRadius: 23, backgroundColor: Colors.surface, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.borderLight, elevation: 3 },

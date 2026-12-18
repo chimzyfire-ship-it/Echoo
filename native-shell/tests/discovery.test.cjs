@@ -383,3 +383,15 @@ test('10,000 coordinates resolve to bounded tap targets without losing places', 
   assert.ok(groups.length < 100);
   assert.equal(bubbles.mapBubbles(groups,london,{width:390,height:420},undefined,moment,zone,new Set()).size,0);
 });
+test('map gestures collapse controls, a tap restores them, and Back always exits immersive mode', () => {
+  const { displayAfter } = load('../src/maps/display.ts', {});
+  assert.equal(displayAfter('browse','pan'),'browse');
+  assert.equal(displayAfter('browse','expand'),'full');
+  assert.equal(displayAfter('full','pan'),'quiet');
+  assert.equal(displayAfter('quiet','tap'),'full');
+  assert.equal(displayAfter('quiet','select'),'full');
+  assert.equal(displayAfter('full','search'),'search');
+  assert.equal(displayAfter('search','back'),'full');
+  for (const mode of ['full','quiet']) assert.equal(displayAfter(mode,'back'),'browse');
+  for (const mode of ['full','quiet','search']) assert.equal(displayAfter(mode,'exit'),'browse');
+});
