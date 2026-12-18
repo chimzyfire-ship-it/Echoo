@@ -44,6 +44,7 @@ type ExplorePayload = {
   cursor?: unknown;
   livePageToken?: unknown;
   includeLiveFallback?: unknown;
+  activity?: string;
   expandNearby?: boolean;
   requireImages?: unknown;
   photoCards?: unknown;
@@ -94,11 +95,17 @@ function ownedCard(item: OwnedResult) {
     category: item.category || item.entity_type,
     description: item.description || "",
     city: item.city || "",
-    address: null,
+    address: item.metadata?.address || null,
     latitude: optionalDiscoveryNumber(item.latitude),
     longitude: optionalDiscoveryNumber(item.longitude),
     distanceMeters: optionalDiscoveryNumber(item.distance_meters),
     startsAt: item.starts_at || null,
+    endsAt: item.ends_at,
+    website: item.website_url || item.metadata?.website,
+    phone: item.phone || item.metadata?.phone,
+    bookingUrl: item.metadata?.booking_url || item.metadata?.ticket_url,
+    minPrice: optionalDiscoveryNumber(item.metadata?.min_price),
+    maxPrice: optionalDiscoveryNumber(item.metadata?.max_price),
     image: /^https:\/\//i.test(coverUrl)
       ? {
           url: coverUrl,
@@ -560,6 +567,11 @@ async function googleCard(place: any, country: string, input: {req: Request; cit
         source: "google_places",
         providerRating: ratingAverage,
         priceLevel: place.priceLevel,
+        activitySummary: place.editorialSummary?.text,
+        website: place.websiteUri,
+        phone: place.internationalPhoneNumber,
+        minPrice: optionalDiscoveryNumber(place.priceRange?.startPrice?.units),
+        maxPrice: optionalDiscoveryNumber(place.priceRange?.endPrice?.units),
         openNow: place.currentOpeningHours?.openNow,
         closesAt: place.currentOpeningHours?.nextCloseTime,
         utcOffset: place.utcOffsetMinutes,
@@ -586,7 +598,9 @@ async function googleCard(place: any, country: string, input: {req: Request; cit
         gallery: gallery.slice(1),
         providerRatingCount: ratingCount,
         weekdayHours: place.currentOpeningHours?.weekdayDescriptions,
-        features: (place.types || []).map((type: string) => type.replaceAll("_", " ")),
+        features: [...(place.types || []).map((type: string) => type.replaceAll("_", " ")),
+          ...(place.outdoorSeating ? ['outdoor seating'] : []),
+          ...(place.servesBrunch ? ['brunch'] : []), ...(place.liveMusic ? ['live music'] : [])],
         community:
           ratingAverage === undefined
             ? null
@@ -645,6 +659,7 @@ async function googleLiveSearch(input: {
   category: string | null;
   city: string;
   area?: Record<string, any>;
+  activity?: string;
   expandNearby?: boolean;
   mapArea?: SearchArea;
   lat?: number;
@@ -706,7 +721,7 @@ async function googleLiveSearch(input: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": key,
           "X-Goog-FieldMask":
-            'nextPageToken,' + placeFields.split(',').map(f => 'places.' + f).join(','),
+            'nextPageToken,' + (placeFields + (input.activity ? ',priceRange,websiteUri,internationalPhoneNumber,editorialSummary,outdoorSeating,servesBrunch,liveMusic' : '')).split(',').map(f => 'places.' + f).join(','),
         },
         body: JSON.stringify(body),
       },
@@ -733,7 +748,7 @@ async function googleLiveSearch(input: {
       const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
       return centerLat === undefined || (distance !== undefined && distance <= 50000);
     }).map(async (place: any) => {
-      return googleCard(place, country, input);
+      return googleCard(place, country, {...input, lat:centerLat, lng:centerLng});
     }),
   );
   results.sort(
@@ -970,6 +985,7 @@ async function v2ExploreResponse(input: {
   cursor: { score: number; id: string } | null;
   livePageToken?: string;
   resumeOwned?: string;
+  activity?: string;
   expandNearby?: boolean;
   mapArea?: SearchArea;
   includeLiveFallback: boolean;
@@ -1147,6 +1163,7 @@ async function v2ExploreResponse(input: {
             city: city.name,
             area: city,
             mapArea: box,
+            activity: input.activity,
             expandNearby: input.expandNearby,
             lat,
             lng,
@@ -1203,6 +1220,17 @@ async function v2ExploreResponse(input: {
     allCards = await hydrateOwnedCardPhotos(req, supabase, allCards);
   }
 
+  if (input.activity && input.activity !== 'all-places' && isInitialPage && !box) {
+    const { data } = await supabase.rpc('discovery_tagged_nearby', {
+      p_tag: input.activity, p_lat: city.lat, p_lng: city.lng, p_country: country, p_events: false
+    });
+    if (data?.length) {
+      const tagged = data.map((row: OwnedResult) => ownedCard({
+        ...row, cover_url: row.image_url, feature_slugs: ['activity:' + input.activity]
+      }));
+      allCards = uniqueDiscoveryResults([...tagged, ...allCards]);
+    }
+  }
   if (cultureSlug && !catalogueFailure) {
     const cards = [...nearby,...recommended,...allCards].filter(c => c.source === 'echoo');
     if (cards.length) {
@@ -1417,7 +1445,7 @@ Deno.serve(async (req) => {
         ? city.name
         : null;
     if (apiVersion === 2) {
-      const expandNearby = body.expandNearby === true && !box && !!market && intent.id === 'search';
+      const expandNearby = body.expandNearby === true && !box && (!!market || !!body.activity) && intent.id === 'search';
       return jsonResponse(
         { ...await v2ExploreResponse({
           req,
@@ -1438,6 +1466,7 @@ Deno.serve(async (req) => {
           preferenceFeatureSlugs,
           limit,
           cursor,
+          activity: typeof body.activity === 'string' && /^[a-z0-9-]{1,80}$/.test(body.activity) ? body.activity : undefined,
           livePageToken: pageToken,
           resumeOwned,
           includeLiveFallback: asBoolean(get("includeLiveFallback"), true),

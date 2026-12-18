@@ -78,10 +78,11 @@ export function cityEntry(t: TicketSaleItem): Entry {
   return {
     id: 'event-' + t.id,
     title: t.title,
-    location: [t.subtitle, t.city].filter(Boolean).join(', '),
+    location: t.subtitle?.endsWith(t.city) ? t.subtitle : [t.subtitle, t.city].filter(Boolean).join(', '),
     start: startOf(t.startsAt),
     kind: 'Event',
-    minutes: 90,
+    minutes: t.endsAt && Date.parse(t.endsAt)>startOf(t.startsAt)
+      ? Math.ceil((Date.parse(t.endsAt)-startOf(t.startsAt))/60000) : 90,
     url: /^https:\/\//i.test(t.detailUrl) ? t.detailUrl : undefined,
   };
 }

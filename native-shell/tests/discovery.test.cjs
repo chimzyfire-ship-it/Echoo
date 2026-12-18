@@ -46,7 +46,8 @@ test('Discover forwards page cursors and stops on exhausted or repeated cursors'
   const stop = new Error('capture query options');
   const screen = load('../app/(tabs)/discover.tsx', {
     react: { useRef: () => ({current: null}), useState: (value) => [value, () => {}], useDeferredValue: (value) => value, useEffect: () => {} },
-    'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) },
+    'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}), useIsFocused: () => true },
+    '@/src/components/activity-browser': { useCatalog: () => [] },
     'react-native': { StyleSheet: { create: (value) => value } },
     '@tanstack/react-query': { useInfiniteQuery: (value) => { options = value; throw stop; } },
     '@/src/providers/location-provider': { useEchooLocation: () => ({ location: { city: 'Toronto' } }) },

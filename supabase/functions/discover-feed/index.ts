@@ -1,3 +1,4 @@
+import { eventArea } from '../_shared/event-area.ts';
 import {
   CORS_HEADERS,
   clampLimit,
@@ -28,6 +29,11 @@ type FeedCard = {
   detailUrl?: string;
   source?: string;
   startsAt?: string;
+  activityId?: string;
+  endsAt?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  venueTimeZone?: string;
   priceLabel?: string;
   category?: string;
   distanceMeters?: number;
@@ -96,11 +102,12 @@ function ticketmasterDateWindow(mode = "") {
     end.setDate(end.getDate() + daysUntilMonday);
     end.setHours(8, 0, 0, 0);
   } else {
-    end.setDate(end.getDate() + 14);
+    end.setDate(end.getDate() + 60);
   }
   const toApiDate = (date: Date) =>
     date.toISOString().replace(/\.\d{3}Z$/, "Z");
-  return { startDateTime: toApiDate(now), endDateTime: toApiDate(end) };
+  // Include recently started shows only when a published end still lies ahead.
+  return { startDateTime: toApiDate(new Date(now.getTime()-3*3600000)), endDateTime: toApiDate(end) };
 }
 
 function ticketmasterCity(city = "") {
@@ -142,7 +149,7 @@ function normalizeEventCard(item: any): FeedCard {
     id: cleanText(item.entity_id || item.id || item.source_provider_id),
     type: "event",
     title: cleanText(item.title, "GTA event"),
-    subtitle: cleanText(metadata.venue_name || item.description || item.city),
+    subtitle: [metadata.venue_name || item.description,metadata.address,item.city].filter(Boolean).join(', '),
     city: cleanText(item.city, "Greater Toronto Area"),
     imageUrl: cleanText(item.image_url) || fallbackImageFor("event", category),
     statusLabel: isToday(startsAt) ? "Tonight" : formatDateLabel(startsAt),
@@ -152,7 +159,10 @@ function normalizeEventCard(item: any): FeedCard {
       `event.html?id=${encodeURIComponent(cleanText(item.entity_id || item.id))}`,
     source: cleanText(item.source_provider || "echoo"),
     startsAt,
-    priceLabel: cleanText(metadata.price_label),
+    endsAt: item.ends_at || metadata.ends_at,
+    minPrice: optionalNumber(metadata.min_price),
+    maxPrice: optionalNumber(metadata.max_price),
+    priceLabel: cleanText(metadata.price_label) || ticketPrice({min:optionalNumber(metadata.min_price),max:optionalNumber(metadata.max_price)}, item.country_code || 'CA'),
     category,
     distanceMeters: optionalNumber(item.distance_meters),
     score: optionalNumber(item.rank_score || item.popularity_score),
@@ -176,16 +186,18 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
   const startsAt = cleanText(
     event?.dates?.start?.dateTime || event?.dates?.start?.localDate,
   );
-  const category = cleanText(
-    event?.classifications?.[0]?.segment?.name ||
-      event?.classifications?.[0]?.genre?.name ||
-      "event",
-  );
+  const classification = event?.classifications?.[0];
+  const category = [classification?.segment?.name, classification?.genre?.name, classification?.subGenre?.name]
+    .filter(name => name && name !== 'Undefined').join(' · ') || 'event';
   return {
     id: cleanText(event.id || event.url || event.name),
     type: "event",
     title: cleanText(event.name, "Live event"),
-    subtitle: cleanText(venue.name || event.info || city),
+    subtitle: [venue.name, venue.address?.line1, venue.city?.name || city].filter(Boolean).join(', '),
+    endsAt: event.dates?.end?.dateTime,
+    venueTimeZone: venue.timezone,
+    minPrice: optionalNumber(price?.min),
+    maxPrice: optionalNumber(price?.max),
     city: cleanText(venue?.city?.name || city || "Greater Toronto Area"),
     imageUrl: cleanText(image?.url) || fallbackImageFor("event", category),
     statusLabel: isToday(startsAt) ? "Tonight" : formatDateLabel(startsAt),
@@ -193,9 +205,9 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
     detailUrl: cleanText(event.url),
     source: "ticketmaster",
     startsAt,
-    priceLabel: ticketPrice(price, country),
+    priceLabel: price?.min === 0 && !price.max ? 'Free' : ticketPrice(price, country),
     category,
-    distanceMeters: optionalNumber(event.distance),
+    distanceMeters: event.distance != null ? Number(event.distance) * 1000 : undefined,
     score: 0.82,
   };
 }
@@ -250,6 +262,17 @@ function normalizeEntityPlaceCard(place: any): FeedCard {
   };
 }
 
+function mergeEvents(cards: FeedCard[], limit: number) {
+  const seen = new Set<string>();
+  return cards.filter(card => {
+    const key = card.detailUrl || card.id;
+    if (seen.has(key) || seen.has(card.id)) return false;
+    seen.add(key);
+    seen.add(card.id);
+    return true;
+  }).sort((a,b) => Date.parse(a.startsAt!) - Date.parse(b.startsAt!)).slice(0,limit);
+}
+
 async function loadEventLane(input: {
   supabase: ReturnType<typeof getSupabaseAdmin>;
   city: string;
@@ -276,15 +299,14 @@ async function loadEventLane(input: {
         p_category: null,
         p_limit: input.limit * 2,
       });
-  if (error) throw error;
+  if (error) return loadTicketmasterEventLane(input);
 
   const storedEvents = (data || [])
     .map(normalizeEventCard)
     .filter((card: FeedCard) => {
-      if (!card.startsAt) return true;
-      return (
-        new Date(card.startsAt).getTime() >= Date.now() - 1000 * 60 * 60 * 3
-      );
+      if (card.endsAt) return Date.parse(card.endsAt) > Date.now();
+      if (!card.startsAt) return false;
+      return Date.parse(card.startsAt)>Date.now();
     })
     .sort((a: FeedCard, b: FeedCard) => {
       const aTime = a.startsAt ? new Date(a.startsAt).getTime() : Infinity;
@@ -293,7 +315,7 @@ async function loadEventLane(input: {
     })
     .slice(0, input.limit);
 
-  if (storedEvents.length >= Math.min(3, input.limit)) return storedEvents;
+  if (storedEvents.length >= input.limit) return mergeEvents(storedEvents,input.limit);
 
   const ticketmasterEvents = await loadTicketmasterEventLane({
     city: input.city,
@@ -305,49 +327,46 @@ async function loadEventLane(input: {
     if (!storedEvents.length) throw error;
     return [];
   });
-  const merged = [...storedEvents, ...ticketmasterEvents];
-  return Array.from(new Map(merged.map((event) => [event.id, event])).values())
-    .sort((a: FeedCard, b: FeedCard) => {
-      const aTime = a.startsAt ? new Date(a.startsAt).getTime() : Infinity;
-      const bTime = b.startsAt ? new Date(b.startsAt).getTime() : Infinity;
-      return aTime - bTime;
-    })
-    .slice(0, input.limit);
+  return mergeEvents([...storedEvents, ...ticketmasterEvents],input.limit);
 }
 
 async function loadTicketmasterEventLane(input: {
   country?: string;
+  topic?: string;
+  radius?: number;
   city: string;
   lat?: number;
   lng?: number;
   limit: number;
   mode?: string;
-}) {
+}): Promise<FeedCard[]> {
   const key = Deno.env.get("TICKETMASTER_API_KEY");
   if (!key) throw new Error("Ticket listings unavailable");
 
   const url = new URL("https://app.ticketmaster.com/discovery/v2/events.json");
   const dateWindow = ticketmasterDateWindow(input.mode);
   url.searchParams.set("apikey", key);
-  url.searchParams.set("size", String(Math.min(Math.max(input.limit, 6), 20)));
+  url.searchParams.set("size", "100");
   url.searchParams.set("sort", "date,asc");
   url.searchParams.set("countryCode", input.country || "CA");
   url.searchParams.set("startDateTime", dateWindow.startDateTime);
   url.searchParams.set("endDateTime", dateWindow.endDateTime);
   if (Number.isFinite(input.lat) && Number.isFinite(input.lng)) {
-    url.searchParams.set("latlong", `${input.lat},${input.lng}`);
-    url.searchParams.set("radius", "35");
-    url.searchParams.set("unit", "km");
+    for (const [key, value] of Object.entries(eventArea(input.lat!, input.lng!, input.radius))) {
+      url.searchParams.set(key, value);
+    }
   } else {
     url.searchParams.set("city", ticketmasterCity(input.city));
   }
 
-  const response = await fetch(url, { signal: AbortSignal.timeout(7000) }).catch(() => null);
+  if (input.topic?.startsWith('@')) url.searchParams.set('classificationName', input.topic.slice(1));
+  else if (input.topic && input.topic !== "*") url.searchParams.set('keyword', input.topic);
+  const response = await fetch(url, { signal: AbortSignal.timeout(5000) }).catch(() => null);
   if (!response?.ok) throw new Error('Event provider unavailable');
 
   const payload = await response.json();
   const seen = new Set<string>();
-  return (payload?._embedded?.events || [])
+  const local: FeedCard[] = (payload?._embedded?.events || [])
     .filter((event: any) => {
       const country = event._embedded?.venues?.[0]?.country?.countryCode;
       if (country && country !== (input.country || 'CA')) return false;
@@ -360,16 +379,21 @@ async function loadTicketmasterEventLane(input: {
       normalizeTicketmasterCard(event, ticketmasterCity(input.city), input.country),
     )
     .filter((event: FeedCard) => {
-      if (!event.startsAt) return true;
-      return (
-        new Date(event.startsAt).getTime() >= Date.now() - 1000 * 60 * 60 * 3
-      );
+      if (event.endsAt) return Date.parse(event.endsAt) > Date.now();
+      if (!event.startsAt) return false;
+      return event.startsAt.length===10 || Date.parse(event.startsAt)>Date.now();
     })
     .filter(
       (event: FeedCard) =>
         !/combo ticket|weekend pass|parking|add-on|package/i.test(event.title),
     )
     .slice(0, input.limit);
+  if (local.length >= 5 || input.radius || input.lat == null || input.lng == null) return local;
+  const nearby = await loadTicketmasterEventLane({ ...input, radius: 80 }).catch((error) => {
+    if (!local.length) throw error;
+    return [];
+  });
+  return [...new Map([...local, ...nearby].map(item => [item.id, item])).values()].slice(0, input.limit);
 }
 
 async function loadPlaceLane(input: {
@@ -507,10 +531,27 @@ Deno.serve(async (req) => {
     const market = discoveryMarket(body.market);
     if (body.market !== undefined && !market) return jsonResponse({ error: "Invalid area" }, 422);
     const city = market?.name || payload.city || "GTA";
-    if (market?.liveOnly) {
-      const events = await loadTicketmasterEventLane({ city, lat: market.lat, lng: market.lng, country: market.country, limit });
+    const topic = cleanText(body.topic).slice(0, 80);
+    if (market || topic) {
+      const area = market || normalizeCityName(city);
+      if (!area) return jsonResponse({ error: "Invalid area" }, 422);
+      const country = market?.country || "CA";
+      const params = { city, lat: area.lat, lng: area.lng, country, limit: topic ? 40 : limit };
+      const activity = cleanText(body.activity);
+      const tagged: FeedCard[] = topic && /^[a-z0-9-]{1,80}$/.test(activity)
+        ? ((await supabase.rpc('discovery_tagged_nearby', {
+            p_tag: activity, p_country: country, p_lat: area.lat, p_lng: area.lng, p_events: true
+          })).data || []).map((row: any) => ({ ...normalizeEventCard(row), activityId: activity }))
+        : [];
+      const live = topic || market?.liveOnly
+        ? await loadTicketmasterEventLane({ ...params, topic }).catch(error => {
+          if (!tagged.length) throw error;
+          return [];
+        })
+        : await loadEventLane({ ...params, supabase });
+      const events = mergeEvents([...tagged,...live],params.limit);
       return jsonResponse(envelope({
-        location: { city, country: market.country, province: market.provinceName },
+        location: { city, country, province: area.provinceName },
         generatedAt: new Date().toISOString(),
         lanes: [{ id: 'shows-tickets', title: 'Shows near ' + city, label: 'Tickets', cards: events }],
       }, { durationMs: Date.now() - startedAt, source: 'ticketmaster' }));
@@ -521,8 +562,8 @@ Deno.serve(async (req) => {
       loadEventLane({
         supabase,
         city,
-        lat: payload.lat,
-        lng: payload.lng,
+        lat: payload.lat ?? normalizeCityName(city)?.lat,
+        lng: payload.lng ?? normalizeCityName(city)?.lng,
         limit,
         mode: payload.mode,
       }),

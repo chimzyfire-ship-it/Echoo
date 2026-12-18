@@ -1,10 +1,11 @@
+import { eventArea } from '../_shared/event-area.ts';
 import { mobileJson, requireMobileAccess } from '../_shared/mobile-access.ts';
 
 type Show = {
   id?: string;
   name?: string;
   url?: string;
-  dates?: { start?: { dateTime?: string }; status?: { code?: string } };
+  dates?: { start?: { dateTime?: string }; end?: { dateTime?: string }; status?: { code?: string } };
   _embedded?: {
     venues?: {
       name?: string;
@@ -36,7 +37,10 @@ Deno.serve(async (req) => {
     )
       return mobileJson({ error: 'Invalid city or week.' }, 400);
     if (until < Date.now()) return mobileJson({ events: [] });
-    const key = JSON.stringify([country, city.toLowerCase(), from, until]);
+    const lat = Number(params.get('lat') ?? NaN), lng = Number(params.get('lng') ?? NaN);
+    const area = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+      ? eventArea(lat, lng) : { city };
+    const key = JSON.stringify([country, area, from, until]);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return mobileJson({ events: hit.events });
     const apiKey = Deno.env.get('TICKETMASTER_API_KEY');
@@ -44,19 +48,27 @@ Deno.serve(async (req) => {
     const url = new URL('https://app.ticketmaster.com/discovery/v2/events.json');
     url.search = new URLSearchParams({
       apikey: apiKey,
-      city,
+      ...area,
       countryCode: country,
       sort: 'date,asc',
       size: '200',
       startDateTime: stamp(from),
       endDateTime: stamp(until - 1000),
     }).toString();
-    const response = await fetch(url, { signal: AbortSignal.timeout(7000) });
-    if (!response.ok) throw new Error();
-    const shows: Show[] = (await response.json())._embedded?.events || [];
+    async function listings(): Promise<Show[]> {
+      const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error();
+      return (await response.json())._embedded?.events || [];
+    }
+    const shows = await listings();
+    if (shows.length < 5 && 'geoPoint' in area) {
+      url.searchParams.set('radius','80');
+      shows.push(...await listings().catch(() => []));
+    }
     const seen = new Set<string>();
     const events = shows.flatMap((show) => {
       const start = Date.parse(show.dates?.start?.dateTime || '');
+      const end = Date.parse(show.dates?.end?.dateTime || '');
       if (
         !show.id ||
         seen.has(show.id) ||
@@ -79,7 +91,7 @@ Deno.serve(async (req) => {
           title: show.name,
           kind: 'Event',
           start,
-          minutes: 90,
+          minutes: end > start ? Math.ceil((end-start)/60000) : 90,
           location,
           url: show.url?.startsWith('https://') ? show.url : undefined,
           stops:

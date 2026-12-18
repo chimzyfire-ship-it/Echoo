@@ -93,6 +93,13 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
     weekdayHours: Array.isArray(value.weekdayHours) ? value.weekdayHours.filter(h => typeof h === 'string').slice(0, 7) : [],
     providerRating: numberOrNull(value.providerRating) ?? undefined,
     priceLevel: text(value.priceLevel),
+    activitySummary: text(value.activitySummary),
+    minPrice: numberOrNull(value.minPrice) ?? undefined,
+    maxPrice: numberOrNull(value.maxPrice) ?? undefined,
+    endsAt: text(value.endsAt),
+    phone: text(value.phone),
+    website: text(value.website),
+    bookingUrl: text(value.bookingUrl),
     openNow: typeof value.openNow === 'boolean' ? value.openNow : undefined,
     closesAt: text(value.closesAt),
     checkedAt: numberOrNull(value.checkedAt) ?? undefined,
@@ -169,6 +176,7 @@ export async function getDiscovery(
     intent: DiscoveryIntent;
     query: string;
     location: EchooLocation;
+    activity?: string;
     expandNearby?: boolean;
     mapArea?: SearchArea;
     cultureSlug?: string;
@@ -194,6 +202,7 @@ export async function getDiscovery(
         lng: (input.mapArea.west + input.mapArea.east) / 2,
       } : selected,
       mapArea: input.mapArea,
+      activity: input.activity,
       expandNearby: input.expandNearby,
       city: manual?.city ?? input.location.city,
       lat: isGps && !input.mapArea ? input.location.latitude : undefined,
@@ -458,7 +467,7 @@ export async function callLinkUp<T>(name: string, body: Record<string, unknown>,
   return edgeRequest<T>(name, { body, signal });
 }
 
-export async function getTicketsForSale(city?: string, signal?: AbortSignal, market?: EchooLocation['market']): Promise<TicketSaleItem[]> {
+export async function getTicketsForSale(city?: string, signal?: AbortSignal, market?: EchooLocation['market'], topic?: string, activity?: string): Promise<TicketSaleItem[]> {
   const payload = await edgeRequest<{
     data?: {
       location?: { country?: string };
@@ -468,7 +477,7 @@ export async function getTicketsForSale(city?: string, signal?: AbortSignal, mar
       }>;
     };
   }>('discover-feed', {
-    body: { city: market?.name || city || 'Toronto', market, limit: 12 },
+    body: { city: market?.name || city || 'Toronto', market, topic, activity, limit: 12 },
     signal,
   });
   if (market && payload?.data?.location?.country !== market.country) {
@@ -490,6 +499,12 @@ export async function getTicketsForSale(city?: string, signal?: AbortSignal, mar
       : /^https:\/\//i.test(text(card.detailUrl)) ? text(card.detailUrl) : '',
     source: text(card.source) || 'ticketmaster',
     startsAt: text(card.startsAt) || null,
+    activityId: text(card.activityId),
+    endsAt: text(card.endsAt),
+    venueTimeZone: text(card.venueTimeZone),
+    minPrice: numberOrNull(card.minPrice) ?? undefined,
+    maxPrice: numberOrNull(card.maxPrice) ?? undefined,
+    distanceMeters: numberOrNull(card.distanceMeters) ?? undefined,
     priceLabel: text(card.priceLabel) || 'See tickets',
     category: text(card.category) || 'Live Event',
   }));

@@ -242,7 +242,7 @@ const performance: Record<string, RegExp> = {
   music: /\b(?:live music|music|concerts?|jazz|orchestra|symphony|opera|musique)\b/,
   comedy: /\b(?:comedy|stand up|improv|humour|comedian)\b/,
   theatre: /\b(?:theatre|theater|musical|playhouse|ballet)\b/,
-  sports: evidence.sports, football: /\b(?:football|soccer)\b/, hockey: /\bhockey\b/,
+  sports: evidence.sports, hockey: /\bhockey\b/,
 };
 export function showsTicketRail(key:string){
   return key==='events'||Object.prototype.hasOwnProperty.call(performance,key);
