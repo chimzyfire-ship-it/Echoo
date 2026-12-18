@@ -16,6 +16,10 @@ import MapView, { Polyline, Marker, PROVIDER_GOOGLE, type LatLng, type Region } 
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { mapBubbles, descriptions } from '@/src/maps/bubbles';
+import { areaZone } from '@/src/services/browse';
+import { activeEvent } from '@/src/services/activities';
+import { PlaceCredit } from '@/src/components/place-credit';
 import { FilterSheet } from '@/src/maps/filter-sheet';
 import { SwipeCard } from '@/src/maps/swipe-card';
 import { passesFilters, type Filters } from '@/src/maps/model';
@@ -79,7 +83,8 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const insets = useSafeAreaInsets();
   const active = useIsFocused();
   const reduced = useReducedMotion();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const zone = areaZone(location);
   const { active: culture } = useCulture();
   const { useDeviceLocation, isResolving } = useEchooLocation();
   const country = location.market?.country || 'CA';
@@ -101,6 +106,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const [selected, setSelected] = useState<string | undefined>(target?.id);
   const [group, setGroup] = useState<string[]>();
   const saved = useSavedPlaces();
+  const savedIds = useMemo(() => new Set(saved.data), [saved.data]);
   const plans = layer === 'plans';
   const bookmarks = layer === 'saved';
   const browsing = !plans && !bookmarks;
@@ -127,25 +133,29 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     const cards = (feed.data?.pages ?? []).flatMap(page =>
       [...page.all.items, ...page.nearby.items, ...page.recommended.items]);
     if (bookmarks) {
-      const ids = new Set(saved.data);
       const local = bounds({ ...home, latitudeDelta: 0.9, longitudeDelta: 1.5 });
       const known = (saved.data ?? []).map(getCachedPlace).filter((p): p is DiscoveryCard => !!p);
       return uniquePlaces([...cards, ...known]).filter(item =>
-        ids.has(item.id) && item.place?.country === country && inside(item, local));
+        savedIds.has(item.id) && item.place?.country === country && inside(item, local));
     }
     const filtered = filteredPlaces(cards, term ? 'search' : layer, culture);
     return uniquePlaces(target?.place ? [target.place, ...filtered] : filtered, area);
-  }, [now, culture, agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, target, term]);
+  }, [now, culture, agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, savedIds, target, term]);
   const days = plans ? [...new Set(allItems.map(i=>dayKey(i.plan!.start)))] : [];
   const currentDay = days.includes(day) ? day : days[0];
   const origin = area ? {latitude:(area.north+area.south)/2,longitude:(area.east+area.west)/2} : home;
-  const items = plans ? allItems.filter(i=>dayKey(i.plan!.start)===currentDay)
-    : allItems.filter(i=>passesFilters(i,filters,origin,now));
+  const items = useMemo(() => plans ? allItems.filter(i=>dayKey(i.plan!.start)===currentDay)
+    : allItems.filter(i => (i.place?.type !== 'event' || activeEvent(i.place, now, zone))
+      && passesFilters(i, filters, origin, now)), [plans, allItems, currentDay, now, zone, filters, origin.latitude, origin.longitude]);
   const pins = useMemo(() => plotItems(items, google), [items]);
   const groups = useMemo(() => clusters(pins, region, size.width, size.height), [pins, region, size]);
   const current = bounds(region);
   const visible = pins.filter(item => inside(item, current));
   const choice = pin && inside(pin, current) ? pin : visible.find(item => item.id === selected) ?? visible[0];
+  const bubbles = useMemo(() => mapBubbles(groups, region, size, choice?.id, now, zone, savedIds, profile),
+    [groups, region, size, choice?.id, now, zone, savedIds, profile]);
+  const reason = choice && bubbles.get(choice.id)?.reason;
+  const openData = visible.some(i => i.place?.source === 'openstreetmap');
   const rows = group ? items.filter(item => group.includes(item.id)) : items;
   const partial = pins.length < items.length;
   const providerDown = browsing && feed.data?.pages[0]?.liveSearch?.status === 'unavailable';
@@ -302,6 +312,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
         uk={country==='GB'} count={items.length} origin={area?'area centre':location.mode==='gps'?'your location':'city centre'}/> : null}
       <ResultsSheet expanded={expanded} fixed={!hasMap} setExpanded={showList} title={title}
         map={hasMap ? (
+          <>
           <View style={{ flex: 1 }} onLayout={e => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
             <MapView ref={map} provider={google ? PROVIDER_GOOGLE : undefined}
               style={StyleSheet.absoluteFill} initialRegion={initial} userInterfaceStyle={dark ? 'dark' : 'light'}
@@ -313,7 +324,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
                 <Marker coordinate={{ latitude: location.latitude, longitude: location.longitude }} title="Your last location" pinColor="#478DEF" /> : null}
               {plans && pins.length>1 ? <Polyline coordinates={pins.map(({latitude,longitude})=>({latitude,longitude}))}
                 strokeColor={Colors.gold} strokeWidth={3} lineDashPattern={[6,6]}/> : null}
-              {groups.map(cluster => <VenueMarker saved={cluster.items.some(i=>saved.data?.includes(i.id))}
+              {groups.map(cluster => <VenueMarker bubble={bubbles.get(cluster.items[0].id)} saved={cluster.items.some(i=>savedIds.has(i.id))}
                 number={plans?pins.indexOf(cluster.items[0])+1:undefined} key={cluster.items[0].id} group={cluster}
                 selected={cluster.items.some(i => i.id === choice?.id)} onPress={() => selectCluster(cluster)} />)}
               {pin ? <Marker coordinate={{ latitude: pin.latitude, longitude: pin.longitude }} title={pin.title} pinColor="#F77F6A" /> : null}
@@ -340,8 +351,10 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
               </Pressable>
             </View>
           </View>
+          {openData && <PlaceCredit source="openstreetmap" style={{paddingHorizontal: 16, paddingVertical: 3}} />}
+          </>
         ) : null}
-        preview={choice ? <SwipeCard item={choice} items={pins} select={i=>choose(i,true)} distance={distance} /> : empty}>
+        preview={choice ? <SwipeCard highlight={reason && descriptions[reason]} item={choice} items={pins} select={i=>choose(i,true)} distance={distance} /> : empty}>
         <FlatList data={rows} keyExtractor={item => item.id} keyboardShouldPersistTaps="handled"
           key={[layer, term, group?.[0], area?.north, area?.west].join('-')} initialNumToRender={4} windowSize={5}
           ListHeaderComponent={<>

@@ -4,7 +4,7 @@ import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { PlaceRow } from './place-row';
 import type { MapItem } from './model';
 
-export function SwipeCard({item,items,select,distance}:{item:MapItem;items:MapItem[];select:(i:MapItem)=>void;distance:boolean}) {
+export function SwipeCard({item,items,select,distance,highlight}:{highlight?:string;item:MapItem;items:MapItem[];select:(i:MapItem)=>void;distance:boolean}) {
   const handlers=useMemo(()=>{
     const index=items.findIndex(i=>i.id===item.id);
     const move=(step:number)=>select(items[(index+step+items.length)%items.length]);
@@ -16,7 +16,7 @@ export function SwipeCard({item,items,select,distance}:{item:MapItem;items:MapIt
   },[item,items,select]);
   return <View {...handlers}>
     <Animated.View key={item.id} entering={FadeIn.duration(165).reduceMotion(ReduceMotion.System)}>
-      <PlaceRow item={item} distance={distance}/>
+      <PlaceRow highlight={highlight} item={item} distance={distance}/>
     </Animated.View>
   </View>;
 }

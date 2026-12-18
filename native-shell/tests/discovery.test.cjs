@@ -315,3 +315,71 @@ test('merge duplicate listings without hiding other branches', () => {
   const results = filteredPlaces([card,{...card,id:'2',title:'CAFE'},{...card,id:'3',address:'2 High Street'}],'discover');
   assert.equal(results.map(c=>c.id).join(','),'1,3');
 });
+
+const mapActivities = load('../src/services/activities.ts', {});
+const bubbles = load('../src/maps/bubbles.ts', {
+  './model': geo,
+  '../services/activities': mapActivities,
+  '../services/browse': load('../src/services/browse.ts', {}),
+  '../services/surprise': load('../src/services/surprise.ts', {}),
+});
+const moment = Date.parse('2026-12-18T19:00:00Z');
+const zone = 'Europe/London';
+const itemFor = (p) => geo.uniquePlaces([{ ...place, type: 'place', category: 'cafe', features: [], ...p }])[0];
+test('map badges distinguish actual trends, saved places, free admission and a matching interest', () => {
+  const reason = (p, profile) => bubbles.highlight(itemFor(p), moment, zone, new Set(), profile);
+  assert.equal(reason({ popular: true, providerRating: 5 }), undefined);
+  assert.equal(reason({ trending: true }), 'trending');
+  assert.equal(reason({ trending: true, placement: { sponsored: true } }), undefined);
+  assert.equal(reason({ minPrice: 0, maxPrice: 50 }), undefined);
+  assert.equal(reason({ features: ['free_entry'] }), 'free');
+  assert.equal(reason({}, { interests: [] }), undefined);
+  assert.equal(reason({}, { interests: ['coffee'] }), 'personal');
+  assert.equal(bubbles.highlight(itemFor({}), moment, zone, new Set([place.id])), 'saved');
+});
+test('map events use the selected local evening and require confirmed start and end times for live status', () => {
+  const event = { type: 'event', startsAt: '2026-12-18T20:00:00Z' };
+  const reason = (p, z = zone) => bubbles.highlight(itemFor(p), moment, z, new Set());
+  assert.equal(reason(event), 'tonight');
+  assert.equal(reason(event, 'America/Vancouver'), undefined);
+  assert.equal(reason({ ...event, startsAt: '2026-12-19T02:00:00Z' }, 'America/Vancouver'), 'tonight');
+  const live = { ...event, startsAt: '2026-12-18T18:00:00Z', endsAt: event.startsAt };
+  assert.equal(reason(live), 'live');
+  assert.equal(reason({ ...live, endsAt: undefined }), undefined);
+  assert.equal(reason({ ...live, startsAt: '2026-12-18' }), undefined);
+  assert.equal(mapActivities.activeEvent(live, Date.parse(live.endsAt), zone), false);
+});
+test('dense areas have a bounded photo budget, prioritise trends and preserve clusters', () => {
+  const size = { width: 1000, height: 1000 };
+  const items = Array.from({ length: 36 }, (_, i) => itemFor({ id: String(i),
+    latitude: 51.48 + Math.floor(i / 6) * .008, longitude: -.14 + (i % 6) * .008,
+    image: { url: 'https://example.invalid/' + i }, trending: i === 35 }));
+  const groups = geo.clusters(items, london, size.width, size.height);
+  const result = bubbles.mapBubbles(groups, london, size, '34', moment, zone, new Set());
+  assert.equal(result.size, 8);
+  assert.equal(result.get('35').reason, 'trending');
+  assert.ok(result.has('34'));
+  const clustered = geo.clusters([items[0], { ...items[0], id: 'duplicate' }], london, 400, 380);
+  assert.equal(bubbles.mapBubbles(clustered, london, size, '0', moment, zone, new Set()).size, 0);
+  assert.equal(bubbles.mapBubbles(groups, london, { width: 0, height: 0 }, '0', moment, zone, new Set()).size, 0);
+});
+test('bubbles protect contributor credits and Apple previews cannot pick a Google fallback image', () => {
+  const photo = { source: 'google_places', url: 'https://example.invalid/photo', authors: [{displayName:'Credit'}] };
+  const item = itemFor({ image: photo, gallery: [photo], trending: true });
+  const fromMap = (google, id) => bubbles.mapBubbles(geo.clusters(geo.plotItems([item],google), london, 400, 440),
+    london, { width: 400, height: 440 }, id, moment, zone, new Set()).get(item.id);
+  assert.equal(fromMap(true).photo, undefined);
+  assert.equal(fromMap(true,item.id).photo, photo.url);
+  assert.equal(fromMap(false,item.id).photo, undefined);
+  assert.equal(geo.plotItems([item],false)[0].place.gallery.length, 0);
+  assert.equal(geo.canPlot(itemFor({source:'openstreetmap'}), false), true);
+  assert.equal(geo.canPlot(itemFor({source:'google_places'}), false), false);
+});
+test('10,000 coordinates resolve to bounded tap targets without losing places', () => {
+  const items = Array.from({length:10000}, (_,i) => itemFor({ id:String(i), trending:true,
+    latitude:51.48+Math.floor(i/100)*.0004, longitude:-.14+(i%100)*.0004 }));
+  const groups = geo.clusters(items,london,390,420);
+  assert.equal(groups.reduce((n,g) => n+g.items.length,0),10000);
+  assert.ok(groups.length < 100);
+  assert.equal(bubbles.mapBubbles(groups,london,{width:390,height:420},undefined,moment,zone,new Set()).size,0);
+});

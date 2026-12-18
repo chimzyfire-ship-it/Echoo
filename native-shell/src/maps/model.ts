@@ -94,18 +94,22 @@ export function fitRegion(points: LatLng[]): Region | null {
 }
 
 export function canPlot(item: MapItem, google: boolean) {
-  // Keep Google Places content in the standalone list on Apple Maps.
-  return google || (!item.plan && (!item.place || item.place.source === 'echoo'));
+  // Independent open-data coordinates can appear alongside our own places.
+  return google || (!item.plan && (!item.place || item.place.source === 'echoo' || item.place.source === 'openstreetmap'));
 }
 
 // An Echoo listing can use its own coordinates but have a licensed Google
 // photo. Keep the photo available in the list and out of the Apple viewport.
 export function plotItems(items: MapItem[], google: boolean): MapItem[] {
   if (google) return items;
-  return items.filter(item => canPlot(item, false)).map(item =>
-    item.place?.image?.source === 'google_places'
-      ? { ...item, place: { ...item.place, image: null } }
-      : item);
+  return items.filter(item => canPlot(item, false)).map(item => {
+    const p = item.place;
+    if (!p || (p.image?.source !== 'google_places' && !p.gallery?.some(photo => photo.source === 'google_places'))) return item;
+    return { ...item, place: { ...p,
+      image: p.image?.source === 'google_places' ? null : p.image,
+      gallery: p.gallery?.filter(photo => photo.source !== 'google_places'),
+    }};
+  });
 }
 
 // Group only visible items at screen scale. This also handles places sharing

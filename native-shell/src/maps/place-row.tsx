@@ -11,7 +11,7 @@ import { opening,priceBand,directions, type MapItem } from './model';
 import { pinKind } from './markers';
 import { LikePlace, SavePlace } from './saved';
 
-export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: () => void; distance: boolean }) {
+export function PlaceRow({ item, locate, distance, highlight }: { highlight?:string; item: MapItem; locate?: () => void; distance: boolean }) {
   const router = useRouter();
   const calendar = useOpenCalendar();
   const { place, plan, title, address, latitude, longitude } = item;
@@ -25,7 +25,7 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
   const cost = place ? priceBand(place) : -1;
   const facts = place ? [place.providerRating ? '★ '+place.providerRating.toFixed(1) : '',cost===0?'Free':cost>0?(place.country==='GB'?'£':'$').repeat(cost):'',opening(place,Date.now())].filter(Boolean).join(' · ') : '';
   const label = plan ? new Date(plan.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) :
-    [place?.placement?.sponsored ? 'Sponsored' : '', place?.category || 'Dropped pin', far].filter(Boolean).join(' · ');
+    [place?.placement?.sponsored ? 'Sponsored' : highlight, place?.category?.replace(/_/g, ' ') || 'Dropped pin', far].filter(Boolean).join(' · ');
 
   function add() {
     if (plan) return calendar(undefined, dayKey(plan.start));
