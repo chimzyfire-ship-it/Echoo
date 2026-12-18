@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TrailerPlayer } from '@/src/components/trailer-player';
@@ -174,14 +175,14 @@ export default function CinemaScreen() {
 
       {/* Header */}
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 44) + 6 }]}>
-        <Pressable
+        <TourPressable tour="cinema-back"
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <ArrowLeft size={19} color={Colors.ink} />
-        </Pressable>
+        </TourPressable>
         <BrandMark size="small" />
         <View style={{ width: 40 }} />
       </View>

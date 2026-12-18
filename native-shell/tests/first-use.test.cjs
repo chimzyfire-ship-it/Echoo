@@ -52,3 +52,43 @@ test('inserted completed profiles get one claim and direct state reset is forbid
   await assert.rejects(claim(), /permission denied/);
   await db.exec('reset role');
 });
+
+test('guided tour starts after first completion, stays private and resumes until cancelled or finished', async () => {
+  const D = '44444444-4444-4444-8444-444444444444';
+  const E = '55555555-5555-4555-8555-555555555555';
+  const F = '66666666-6666-4666-8666-666666666666';
+  const progress = async (id, chapter = null, result = null) =>
+    (await db.query('select public.native_walkthrough_progress($1,$2,$3) as chapter', [id, chapter, result])).rows[0].chapter;
+  await db.exec(`reset role; insert into auth.users values('${D}'),('${E}'),('${F}');
+    insert into public.user_onboarding_profiles values('${F}',now()),('${D}',null);`);
+  await db.exec(readFileSync(path.join(__dirname, '../../supabase/migrations/202612180003_native_guided_walkthrough.sql'), 'utf8'));
+  await asUser(F);
+  assert.equal(await progress(F), -1, 'previously enrolled but unclaimed');
+  await asUser(A);
+  assert.equal(await progress(A), -1, 'established member');
+  await asUser(D);
+  assert.equal(await progress(D), -1, 'still onboarding');
+  await db.exec(`reset role; update public.user_onboarding_profiles set completed_at=now() where user_id='${D}';
+    insert into public.user_onboarding_profiles values('${E}',now());`);
+  await asUser(D);
+  assert.equal(await progress(D), 0);
+  assert.equal(await claim(), false);
+  assert.equal(await progress(D, 4), 4);
+  assert.equal(await progress(D, 1), 4, 'late checkpoint');
+  await assert.rejects(progress(E, 5, 'cancelled'), /insufficient_privilege|permission denied/);
+  await assert.rejects(progress(D, 10), /invalid_parameter_value/);
+  await asUser(E);
+  assert.equal(await progress(E), 0);
+  assert.equal(await progress(E, 7, 'finished'), -1);
+  await asUser(D);
+  assert.equal(await progress(D), 4);
+  assert.equal(await progress(D, null, 'cancelled'), -1);
+  await db.exec(`reset role; update public.user_onboarding_profiles set completed_at=now() where user_id='${D}'`);
+  await asUser(D);
+  assert.equal(await progress(D, 6), -1);
+  await asUser(E);
+  assert.equal(await progress(E), -1);
+  await db.exec('reset role; set role anon');
+  await assert.rejects(progress(E), /permission denied/);
+  await db.exec('reset role');
+});

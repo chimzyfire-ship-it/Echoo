@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -35,7 +36,7 @@ export default function NotificationsScreen() {
     finally { lock.current = false; setBusy(false); }
   }
   return <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: Math.max(insets.top, 44) + 6, paddingBottom: insets.bottom + 32 }]}>
-    <View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/profile')} style={styles.back}><ArrowLeftIcon size={22} color={Colors.ink} weight="light" /></Pressable><BrandMark size="small" /></View>
+    <View style={styles.header}><TourPressable tour="notifications-back" accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/profile')} style={styles.back}><ArrowLeftIcon size={22} color={Colors.ink} weight="light" /></TourPressable><BrandMark size="small" /></View>
     <View style={styles.intro}><Text style={styles.title}>A word, now{ '\n' }and then.</Text><Text style={styles.body}>The useful things, at the right moment. You choose what gets through.</Text></View>
     {prefs.isPending ? <Text style={styles.body}>Loading your preferences…</Text> : prefs.isError ? <View style={styles.card}><Text style={styles.body}>{prefs.error.message}</Text><Pressable accessibilityRole="button" onPress={() => void prefs.refetch()} style={styles.action}><Text style={styles.actionText}>Try again</Text></Pressable></View> : OPTIONS.map((option) => <View key={option.key} style={styles.card}>
       <Host colorScheme="dark" matchContents><Switch label={option.title} value={prefs.data?.[option.key] || false} disabled={busy} onValueChange={(value) => void change(option.key, value)} /></Host>

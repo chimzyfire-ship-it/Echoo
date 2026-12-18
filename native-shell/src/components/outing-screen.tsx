@@ -69,7 +69,7 @@ export function OutingScreen({ initial, userId }: { initial?: string; userId?: s
     </View> : <>
       <StartOuting entry={flowEntry(outing.plan)} />
       <QuickPlanCard plan={outing.plan} renderProgress={(place) => (
-        <Action label="Directions" quiet disabled={busy} onPress={() => void run(async () => { await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`); })} />
+        <Action label="Go there" quiet disabled={busy} onPress={() => void run(async () => { await Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${place.latitude},${place.longitude}`); })} />
       )} />
       {outing.source!=='companion' ? <View style={styles.section}>
         <Action label={editing ? 'Hide preferences' : 'Change outing preferences'} quiet disabled={busy} onPress={() => setEditing(!editing)} />

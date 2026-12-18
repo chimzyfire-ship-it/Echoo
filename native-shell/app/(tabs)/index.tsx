@@ -1,4 +1,4 @@
-import { HomeTourInvite } from '@/src/components/first-use/walkthrough';
+import { TourPressable, TourScrollView } from '@/src/components/first-use/walkthrough';
 import { ActiveOutingCard } from '@/src/components/outing-actions';
 import { HomeCalendar } from '@/src/calendar/shared';
 import { ActivityStrip } from '@/src/components/activity-strip';
@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { ChevronRight, ChevronDown, ArrowUpRight } from 'lucide-react-native';
-import { Image, useWindowDimensions, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, useWindowDimensions, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PlaceCredit } from '@/src/components/place-credit';
 import { useDiscoveryImage } from '@/src/components/use-discovery-image';
@@ -115,7 +115,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.page}>
-      <ScrollView
+      <TourScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
         showsVerticalScrollIndicator={false}
       >
@@ -125,7 +125,7 @@ export default function HomeScreen() {
               {greetingForNow(areaZone(location))}
               {displayName ? ', ' + displayName : ''}
             </Text>
-            <Pressable
+            <TourPressable tour="city"
               accessibilityRole="button"
               accessibilityLabel={'Change city, currently ' + location.label}
               onPress={() => setLocationOpen(true)}
@@ -135,11 +135,11 @@ export default function HomeScreen() {
                 {location.city}
               </Text>
               <ChevronDown size={21} color={Colors.peach} />
-            </Pressable>
+            </TourPressable>
           </View>
-          <Pressable accessibilityRole="button" style={styles.surprise} onPress={surprise.start}>
+          <TourPressable tour="surprise" accessibilityRole="button" style={styles.surprise} onPress={surprise.start}>
             <Text style={styles.action}>Surprise me</Text>
-          </Pressable>
+          </TourPressable>
         </View>
         <ActiveOutingCard />
         {recommendation ? (
@@ -190,18 +190,17 @@ export default function HomeScreen() {
               ['Cinema', '/cinema'],
             ] as const
           ).map(([label, url], index) => (
-            <Pressable
+            <TourPressable tour={url === '/planner' ? 'planner' : url === '/tickets' ? 'tickets' : 'cinema'}
               key={url}
               accessibilityRole="button"
               onPress={() => router.navigate(url)}
               style={({ pressed }) => [styles.shortcut, index > 0 && styles.divider, pressed && styles.pressed]}
             >
               <Text style={styles.link}>{label}</Text>
-            </Pressable>
+            </TourPressable>
           ))}
         </View>
         <HomeCalendar />
-        <HomeTourInvite />
         <View style={{ gap: 14 }}>
           <Pressable
             accessibilityRole="button"
@@ -241,7 +240,7 @@ export default function HomeScreen() {
           {googleMoods && <PlaceCredit source="google_places" style={{ alignSelf: 'flex-end' }} />}
           <ActivityStrip home country={location.market?.country ?? 'CA'} onSelect={openDiscover} />
         </View>
-      </ScrollView>
+      </TourScrollView>
       <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
     </View>
   );

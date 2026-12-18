@@ -1,3 +1,4 @@
+import { TourPressable, TourScrollView } from '@/src/components/first-use/walkthrough';
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,7 +9,6 @@ import {
   Alert,
   Pressable,
   RefreshControl,
-  ScrollView,
   Text,
   TextInput,
   View,
@@ -193,7 +193,7 @@ function Hub({ owner }: { owner: string }) {
   const list = active === 'chats' ? chats : intros;
   const venueName = presence && (presence.placeName || getCachedPlace(presence.placeId)?.title || 'Your venue');
   return (
-    <ScrollView
+    <TourScrollView
       style={s.page}
       contentContainerStyle={[s.content, { paddingTop: insets.top + 12 }]}
       showsVerticalScrollIndicator={false}
@@ -219,14 +219,14 @@ function Hub({ owner }: { owner: string }) {
             </Pressable>
           )}
         </View>
-        <Pressable
+        <TourPressable tour="privacy"
           accessibilityRole="button"
           accessibilityLabel="Privacy and safety"
           style={s.icon}
           onPress={safety}
         >
           <ShieldCheck color={C.peach} size={22} />
-        </Pressable>
+        </TourPressable>
       </View>
       {initial ? (
         <ActivityIndicator color={C.peach} />
@@ -510,6 +510,6 @@ function Hub({ owner }: { owner: string }) {
           close={() => chat('')}
         />
       )}
-    </ScrollView>
+    </TourScrollView>
   );
 }

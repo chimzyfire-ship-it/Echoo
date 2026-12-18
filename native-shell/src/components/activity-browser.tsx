@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -77,7 +78,7 @@ export function CategoryGrid({ groups, open }: { groups: Category[]; open: (id: 
           const Icon = icons[g.id] ?? Compass;
           const tint = [C.mint, C.peachSubtle, C.rose, C.goldSubtle][i % 4];
           return (
-            <Pressable
+            <TourPressable tour={i === 1 ? 'category' : undefined}
               key={g.id}
               accessibilityRole="button"
               accessibilityLabel={g.label + (i ? ', ' + g.activities.length + ' activities' : '')}
@@ -100,7 +101,7 @@ export function CategoryGrid({ groups, open }: { groups: Category[]; open: (id: 
                 <Icon size={21} color={C.peach} strokeWidth={1.8} />
                 <Text style={{ flex: 1, fontFamily: F.uiSemiBold, fontSize: 15, color: C.ink }}>{g.label}</Text>
               </LinearGradient>
-            </Pressable>
+            </TourPressable>
           );
         })}
       </View>
@@ -108,12 +109,12 @@ export function CategoryGrid({ groups, open }: { groups: Category[]; open: (id: 
   );
 }
 
-export function Back({ label, go }: { label: string; go: () => void }) {
+export function Back({ label, go, tour }: { tour?: 'activity-back' | 'categories-back'; label: string; go: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={go} style={s.row}>
+    <TourPressable tour={tour} accessibilityRole="button" onPress={go} style={s.row}>
       <ChevronLeft size={18} color={C.peach} />
       <Text style={[s.name, { color: C.peach, flexShrink: 1 }]}>{label}</Text>
-    </Pressable>
+    </TourPressable>
   );
 }
 export function ActivityList({
@@ -173,7 +174,7 @@ export function ActivityList({
           {!search && a.group !== results[i - 1]?.group ? (
             <Text style={[s.hint, { marginVertical: 8 }]}>{a.group || 'More to explore'}</Text>
           ) : null}
-          <Pressable
+          <TourPressable tour={i === 0 ? 'activity' : undefined}
             accessibilityRole="button"
             onPress={() => select(a)}
             style={({ pressed }) => [s.row, s.option, pressed && s.pressed]}
@@ -183,7 +184,7 @@ export function ActivityList({
               {a.alias ? <Text style={s.hint}>{a.alias}</Text> : null}
             </View>
             <ChevronRight size={17} color={C.peach} />
-          </Pressable>
+          </TourPressable>
         </View>
       ))}
     </View>
@@ -195,7 +196,7 @@ export function Budgets({ value, change, uk }: { value: Budget; change: (b: Budg
     <View style={{ gap: 8 }}>
       <View style={[s.row, { flexWrap: 'wrap', gap: 6 }]}>
         {(['Any', 'Free', 'Paid', 'Under 25', '25–50', '50+'] as const).map((b) => (
-          <Pressable
+          <TourPressable tour={b === 'Free' ? 'free' : b === 'Any' ? 'any' : undefined}
             key={b}
             accessibilityRole="button"
             accessibilityState={{ selected: value === b }}
@@ -205,7 +206,7 @@ export function Budgets({ value, change, uk }: { value: Budget; change: (b: Budg
             <Text style={[s.small, value === b && { color: C.inkDark }]}>
               {b === 'Any' ? 'Any price' : b.replace(/\d+/, (n) => symbol + n)}
             </Text>
-          </Pressable>
+          </TourPressable>
         ))}
       </View>
       {value !== 'Any' ? (

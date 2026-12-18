@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { PlaceCredit } from './place-credit';
 import { StartOuting } from './outing-actions';
 import { useState } from 'react';
@@ -127,9 +128,9 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
   return (
     <View style={[s.root, { paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(insets.bottom, 16) }]}>
       <View style={s.row}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={cancel} style={s.circle}>
+        <TourPressable tour="plan-close" accessibilityRole="button" accessibilityLabel="Close" onPress={cancel} style={s.circle}>
           <X size={20} color={C.ink} />
-        </Pressable>
+        </TourPressable>
         <Pressable
           disabled={!!stops.length}
           accessibilityRole="button"
@@ -187,7 +188,7 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
                 ].map(([key, label]) => {
                   const on = !search && category === key;
                   return (
-                    <Pressable
+                    <TourPressable tour={key === 'food' ? 'plan-food' : undefined}
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
                       key={key}
@@ -199,7 +200,7 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
                       }}
                     >
                       <Text style={[s.label, on && s.dark]}>{label}</Text>
-                    </Pressable>
+                    </TourPressable>
                   );
                 })}
               </ScrollView>

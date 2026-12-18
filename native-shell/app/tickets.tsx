@@ -1,3 +1,4 @@
+import { TourPressable, TourScrollView } from '@/src/components/first-use/walkthrough';
 import {AddToCalendar,useOpenCalendar} from '@/src/calendar/shared';
 import {cityEntry,ticketEntry} from '@/src/calendar/model';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +22,6 @@ import {
   Image,
   Pressable,
   RefreshControl,
-  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -134,19 +134,19 @@ export default function TicketsScreen() {
         style={StyleSheet.absoluteFill}
       />
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 44) + 6 }]}>
-        <Pressable
+        <TourPressable tour="tickets-back"
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={() => router.back()}
           style={styles.backButton}
         >
           <ArrowLeft size={19} color={Colors.ink} />
-        </Pressable>
+        </TourPressable>
         <BrandMark size="small" />
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView
+      <TourScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
@@ -185,7 +185,7 @@ export default function TicketsScreen() {
               On Sale Now
             </Text>
           </Pressable>
-          <Pressable
+          <TourPressable tour="passes"
             accessibilityRole="button"
             accessibilityState={{ selected: tab === 'my_passes' }}
             onPress={() => {
@@ -198,7 +198,7 @@ export default function TicketsScreen() {
             <Text style={[styles.tabButtonText, tab === 'my_passes' && styles.tabButtonTextActive]}>
               My Passes {myTicketsQuery.data?.length ? `(${myTicketsQuery.data.length})` : ''}
             </Text>
-          </Pressable>
+          </TourPressable>
         </View>
 
         {/* ON SALE TAB */}
@@ -377,7 +377,7 @@ export default function TicketsScreen() {
             )}
           </View>
         ) : null}
-      </ScrollView>
+      </TourScrollView>
     </View>
   );
 }

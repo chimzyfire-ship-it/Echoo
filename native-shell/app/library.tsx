@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -37,14 +38,14 @@ export default function Library(){
     }
   });
   const button = (label:string,press:()=>void,active=false) =>
-    <Pressable key={label} accessibilityRole="button" onPress={press} style={{borderRadius:22,paddingHorizontal:15,minHeight:44,justifyContent:'center',backgroundColor:active?C.peach:C.glassPill}}>
+    <TourPressable tour={label === 'Liked' ? 'liked' : undefined} key={label} accessibilityRole="button" onPress={press} style={{borderRadius:22,paddingHorizontal:15,minHeight:44,justifyContent:'center',backgroundColor:active?C.peach:C.glassPill}}>
       <Text style={{fontFamily:F.uiSemiBold,color:active?C.inkDark:C.ink}}>{label}</Text>
-    </Pressable>;
+    </TourPressable>;
   const row = {flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:8} as const;
   return <View style={{flex:1,paddingTop:insets.top+10,paddingHorizontal:20,backgroundColor:C.background}}>
     <View style={[row,{marginBottom:16}]}>
       <Text style={{flex:1,fontFamily:F.display,fontSize:28,color:C.ink}}>Your places</Text>
-      <Pressable accessibilityLabel="Close your places" accessibilityRole="button" style={{padding:12}} onPress={()=>router.canGoBack()?router.back():router.replace('/(tabs)')}><X color={C.ink}/></Pressable>
+      <TourPressable tour="library-close" accessibilityLabel="Close your places" accessibilityRole="button" style={{padding:12}} onPress={()=>router.canGoBack()?router.back():router.replace('/(tabs)')}><X color={C.ink}/></TourPressable>
     </View>
     <FlatList data={section} keyExtractor={r=>r.kind+r.place_id} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets refreshing={library.isRefetching} onRefresh={()=>void library.refetch()}

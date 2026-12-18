@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
@@ -22,7 +23,7 @@ export function CityScoreSection({ userId }: { userId?: string }) {
     <Text style={styles.title}>Every visit adds up.</Text>
     <Text style={styles.body}>Earn 10 points per distinct verified place per local day. At 100, claim a city milestone badge. Claiming deducts 100; any extra points carry forward.</Text>
     <Text style={styles.note}>City badges are keepsakes, not money, discounts or partner offers. Arrival requires a foreground location check. Planning and pressing next do not earn points.</Text>
-    <Pressable accessibilityRole="button" onPress={() => router.push('/outing')} style={styles.link}><Text style={styles.linkText}>Outings &amp; recaps</Text></Pressable>
+    <TourPressable tour="outings" accessibilityRole="button" onPress={() => router.push('/outing')} style={styles.link}><Text style={styles.linkText}>Outings &amp; recaps</Text></TourPressable>
     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/planner', params: { quickPlan: 'resume' } })} style={styles.link}><Text style={styles.linkText}>Open last suggested plan</Text></Pressable>
     {!userId ? <Text style={styles.body}>Sign in to keep verified visits and city badges.</Text> : scores.isPending ? <Text style={styles.body}>Loading verified city scores...</Text> : scores.isError ? <>
       <Text selectable style={styles.body}>{scores.error.message}</Text>

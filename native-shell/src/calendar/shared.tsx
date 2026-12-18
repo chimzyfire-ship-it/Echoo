@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { randomUUID } from 'expo-crypto';
@@ -194,7 +195,7 @@ export function HomeCalendar() {
   const next = all.find((e) => dayKey(e.start) === key && e.start + e.minutes * 60000 > Date.now());
   return (
     <View style={s.home}>
-      <Pressable
+      <TourPressable tour="calendar"
         accessibilityRole="button"
         onPress={() => open(undefined, key)}
         style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 5, minHeight: 40 }]}
@@ -204,7 +205,7 @@ export function HomeCalendar() {
           <Text style={s.action}>Calendar</Text>
           <ChevronRight size={15} color={C.gold} />
         </View>
-      </Pressable>
+      </TourPressable>
       <View style={{ flexDirection: 'row' }}>
         {Array.from({ length: 7 }, (_, i) => {
           const date = shift(today, i);

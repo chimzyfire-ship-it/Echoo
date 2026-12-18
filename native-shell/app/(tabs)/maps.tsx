@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { isDark } from '@/src/theme/appearance';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
@@ -275,20 +276,20 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
         {draft || term ? <Pressable style={s.button} accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => changeLayer('discover')}>
           <X size={18} color={Colors.ink} />
         </Pressable> : null}
-        {!plans ? <Pressable accessibilityLabel="Filter map results" accessibilityRole="button" style={s.button} onPress={()=>setFilterOpen(true)}>
+        {!plans ? <TourPressable tour="filters" accessibilityLabel="Filter map results" accessibilityRole="button" style={s.button} onPress={()=>setFilterOpen(true)}>
           <SlidersHorizontal size={20} color={Object.values(filters).some(v=>v!=null)?Colors.gold:Colors.ink}/>
-        </Pressable> : null}
+        </TourPressable> : null}
         {result.isFetching ? <ActivityIndicator color={Colors.peach} /> : null}
       </View>
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.layers}>
           {layers.map(([key, label, Icon]) => {
             const on = key === layer && !term;
-            return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }}
+            return <TourPressable tour={key === 'food' ? 'map-food' : key === 'discover' ? 'map-all' : undefined} key={key} accessibilityRole="button" accessibilityState={{ selected: on }}
               style={[s.chip, on && s.active]} onPress={() => changeLayer(key)}>
               <Icon size={16} color={on ? Colors.inkDark : Colors.peach} />
               <Text style={[s.text, on && { color: Colors.inkDark }]}>{label}</Text>
-            </Pressable>;
+            </TourPressable>;
           })}
         </ScrollView>
       </View>

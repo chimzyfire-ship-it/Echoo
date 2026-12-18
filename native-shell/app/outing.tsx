@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useRouter } from 'expo-router';
 import { Check, ChevronRight, Navigation, X } from 'lucide-react-native';
 import { useRef, useState } from 'react';
@@ -134,9 +135,9 @@ export default function Outing() {
     >
       <View style={s.heading}>
         <Text style={s.title}>{recap ? 'Outing recap' : run ? 'On your way' : 'My outings'}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" style={s.icon} onPress={close}>
+        <TourPressable tour="outings-close" accessibilityRole="button" accessibilityLabel="Close" style={s.icon} onPress={close}>
           <X size={23} color={C.ink} />
-        </Pressable>
+        </TourPressable>
       </View>
       {isError && (
         <Pressable accessibilityRole="button" onPress={() => void refetch()} style={s.secondary}>
@@ -173,7 +174,7 @@ export default function Outing() {
                 {!!stop.address && <Text style={s.body}>{stop.address}</Text>}
                 <Pressable style={s.secondary} accessibilityRole="link" onPress={() => directions(stop)}>
                   <Navigation size={17} color={C.peach} />
-                  <Text style={s.link}>Directions</Text>
+                  <Text style={s.link}>Go there</Text>
                 </Pressable>
                 {eligible(stop.placeId) ? (
                   <>

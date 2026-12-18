@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -14,6 +15,7 @@ import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
 import { triggerHaptic } from '@/src/utils/haptics';
 
 type PrimaryButtonProps = {
+  tour?: 'account-back' | 'place-close';
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'outline' | 'quiet' | 'danger';
@@ -26,6 +28,7 @@ type PrimaryButtonProps = {
 };
 
 export function PrimaryButton({
+  tour,
   label,
   onPress,
   variant = 'primary',
@@ -41,7 +44,7 @@ export function PrimaryButton({
   const sizeStyle = sizeStyles[size];
 
   return (
-    <Pressable
+    <TourPressable tour={tour}
       accessibilityRole="button"
       accessibilityState={{ disabled: unavailable, busy: loading }}
       disabled={unavailable}
@@ -65,7 +68,7 @@ export function PrimaryButton({
         <View style={styles.iconWrap}>{icon}</View>
       ) : null}
       <Text style={[styles.label, sizeStyle.label, stylesForVariant.label]}>{label}</Text>
-    </Pressable>
+    </TourPressable>
   );
 }
 

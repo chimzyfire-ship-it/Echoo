@@ -1,9 +1,10 @@
+import { TourPressable, TourScrollView, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { changeAppearance, isDark } from '@/src/theme/appearance';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Tabs, useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Bookmark, ChevronRight, LogOut, Ticket, Pencil, RefreshCw } from 'lucide-react-native';
-import { Alert, Image, Platform, Switch, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Bookmark, ChevronRight, LogOut, Ticket, Pencil, RefreshCw, CirclePlay } from 'lucide-react-native';
+import { Alert, Image, Platform, Switch, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PrimaryButton } from '@/src/components/primary-button';
 import { CityScoreSection } from '@/src/components/city-score-section';
@@ -26,6 +27,7 @@ const formatDate = (value: string | null) => {
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const tour = useWalkthrough();
   const queryClient = useQueryClient();
   const { user, profile, signOut, refreshProfile } = useAuth();
 
@@ -40,7 +42,7 @@ export default function ProfileScreen() {
   return (
     <View style={styles.root}>
     <Tabs.Screen options={{ headerStyle: { backgroundColor: Colors.background } }} />
-    <ScrollView
+    <TourScrollView
       style={styles.root}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.content}
@@ -96,17 +98,17 @@ export default function ProfileScreen() {
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="button" onPress={() => router.push('/library')} style={styles.accountRow}>
+      <TourPressable tour="library" accessibilityRole="button" onPress={() => router.push('/library')} style={styles.accountRow}>
         <Bookmark size={18} color={Colors.peach}/><Text style={styles.accountLabel}>Saved &amp; liked places</Text><ChevronRight size={18} color={Colors.peach}/>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => router.push('/planning-memory')} style={styles.accountRow}>
+      </TourPressable>
+      <TourPressable tour="memory" accessibilityRole="button" onPress={() => router.push('/planning-memory')} style={styles.accountRow}>
         <Pencil size={18} color={Colors.peach}/><Text style={styles.accountLabel}>Planning memory & saved routes</Text><ChevronRight size={18} color={Colors.peach}/>
-      </Pressable>
+      </TourPressable>
 
       <CityScoreSection key={user?.id || 'guest'} userId={user?.id} />
-      <Pressable accessibilityRole="button" onPress={() => router.push('/notifications')} style={styles.accountRow}>
+      <TourPressable tour="notifications" accessibilityRole="button" onPress={() => router.push('/notifications')} style={styles.accountRow}>
         <Text style={styles.accountLabel}>Notifications</Text><ChevronRight size={18} color={Colors.peach}/>
-      </Pressable>
+      </TourPressable>
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>
@@ -195,8 +197,13 @@ export default function ProfileScreen() {
             />
           </View>
         )}
-        <Pressable accessibilityRole="button" onPress={() => router.push('/account')} style={styles.accountRow}>
+        <TourPressable tour="account" accessibilityRole="button" onPress={() => router.push('/account')} style={styles.accountRow}>
           <Text style={styles.accountLabel}>Subscription, account & help</Text><ChevronRight size={16} color={Colors.textMuted} />
+        </TourPressable>
+        <Pressable accessibilityRole="button" onPress={tour?.replay} style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}>
+          <CirclePlay size={18} color={Colors.peach} />
+          <Text style={styles.accountLabel}>Replay walkthrough</Text>
+          <ChevronRight size={16} color={Colors.textMuted} />
         </Pressable>
         <Pressable accessibilityRole="button" onPress={() => { void refreshProfile().then(() => queryClient.invalidateQueries({ queryKey: ['my-tickets'] })); }} style={({ pressed }) => [styles.accountRow, pressed && styles.pressed]}>
           <RefreshCw size={17} color={Colors.textMuted} /><Text style={styles.accountLabel}>Refresh profile</Text><ChevronRight size={16} color={Colors.textMuted} />
@@ -205,7 +212,7 @@ export default function ProfileScreen() {
           <LogOut size={17} color={Colors.error} /><Text style={[styles.accountLabel, { color: Colors.error }]}>Sign out</Text><ChevronRight size={16} color={Colors.textMuted} />
         </Pressable>
       </View>
-    </ScrollView>
+    </TourScrollView>
     </View>
   );
 }

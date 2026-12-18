@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { LikePlace, SavePlace } from '@/src/maps/saved';
 import { directions, hasPoint, priceBand } from '@/src/maps/model';
 import { useOpenCalendar } from '@/src/calendar/shared';
@@ -118,7 +119,7 @@ export default function PlaceDetailScreen() {
   if (!card)
     return (
       <View style={[s.screen, { paddingTop: insets.top }]}>
-        <PrimaryButton label="Back to Discover" variant="quiet" onPress={close} />
+        <PrimaryButton tour="place-close" label="Back to Discover" variant="quiet" onPress={close} />
         {detail.isLoading ? (
           <ScreenLoading label="Loading place…" />
         ) : (
@@ -220,9 +221,9 @@ export default function PlaceDetailScreen() {
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={[s.row, s.bar]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close place" style={s.icon} onPress={close}>
+        <TourPressable tour="place-close" accessibilityRole="button" accessibilityLabel="Close place" style={s.icon} onPress={close}>
           <X color={Colors.ink} size={22} />
-        </Pressable>
+        </TourPressable>
         <View style={{ flex: 1 }} />
         <Pressable
           accessibilityRole="button"
@@ -351,8 +352,7 @@ export default function PlaceDetailScreen() {
           ) : null}
           {destination ? (
             <DetailRow
-              label="Ride there"
-              note="Open Uber"
+              label="Uber"
               onPress={() =>
                 visit(
                   'https://m.uber.com/ul/?action=setPickup&dropoff[latitude]=' +
@@ -454,7 +454,7 @@ export default function PlaceDetailScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <PrimaryButton
-            label={destination ? 'Directions' : 'View map'}
+            label={destination ? 'Go there' : 'View map'}
             size="sm"
             onPress={() => visit(destination ? directions(destination, Platform.OS === 'ios') : url)}
           />

@@ -1,3 +1,4 @@
+import { TourPressable, TourLayer, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import type { Market } from '@/src/models';
 import { edgeRequest } from '@/src/services/api';
 import { useQuery } from '@tanstack/react-query';
@@ -19,6 +20,7 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
     onSelected?.();
     onClose();
   }
+  const touring = !!useWalkthrough()?.step;
   const { location, chooseMunicipality, isResolving, useDeviceLocation, error, needsSettings } = useEchooLocation();
   const [search, setSearch] = useState('');
   const [country, setCountry] = useState<Market['country']>(location.market?.country ?? 'CA');
@@ -66,16 +68,17 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
   }
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} onShow={() => { setSearch(''); setSubmitted(''); setCountry(location.market?.country ?? 'CA'); }}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={touring ? () => {} : onClose} onShow={() => { setSearch(''); setSubmitted(''); setCountry(location.market?.country ?? 'CA'); }}>
+      <TourLayer name="city-sheet">
       <View style={styles.screen}>
         <View style={styles.header}>
           <View style={styles.deviceCopy}>
             <Text style={styles.title}>Explore a city</Text>
             <Text style={styles.deviceBody}>Current: {location.label}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close location picker" onPress={onClose} style={styles.close}>
+          <TourPressable tour="city-close" accessibilityRole="button" accessibilityLabel="Close location picker" onPress={onClose} style={styles.close}>
             <X size={20} color={Colors.ink} />
-          </Pressable>
+          </TourPressable>
         </View>
 
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
@@ -172,6 +175,7 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
           })}
         </ScrollView>
       </View>
+    </TourLayer>
     </Modal>
   );
 }
