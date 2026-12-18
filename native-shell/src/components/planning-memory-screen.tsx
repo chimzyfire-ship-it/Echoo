@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { StartOuting } from './outing-actions';
 import {AddToCalendar} from '@/src/calendar/shared';
 import {flowEntry} from '@/src/calendar/model';
@@ -118,7 +119,7 @@ export function PlanningMemoryScreen() {
       ]}
     >
       <View style={styles.header}>
-        <Pressable
+        <TourPressable tour="memory-back"
           accessibilityRole="button"
           accessibilityLabel="Back"
           onPress={() =>
@@ -129,7 +130,7 @@ export function PlanningMemoryScreen() {
           style={styles.icon}
         >
           <ArrowLeft color={Colors.ink} size={22} />
-        </Pressable>
+        </TourPressable>
         <Text style={styles.headerText}>YOUR ECHOO</Text>
       </View>
       <View style={styles.hero}>

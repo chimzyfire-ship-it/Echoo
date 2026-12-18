@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
@@ -121,7 +122,7 @@ export function Shortcuts({
         ))}
       </ScrollView>
       <View style={s.between}>
-        <Pressable
+        <TourPressable tour="mood"
           style={s.line}
           accessibilityRole="button"
           accessibilityState={{ expanded: more }}
@@ -134,7 +135,7 @@ export function Shortcuts({
             color={C.peach}
             style={{ transform: [{ rotate: more ? '90deg' : '0deg' }] }}
           />
-        </Pressable>
+        </TourPressable>
         {canShuffle && (
           <Pressable accessibilityRole="button" style={s.line} onPress={shuffle}>
             <Shuffle size={16} color={C.peach} />
@@ -145,9 +146,9 @@ export function Shortcuts({
       {more && (
         <View style={{ flexWrap: 'wrap', flexDirection: 'row', gap: 7 }}>
           {moods.map(([name, q]) => (
-            <Pressable key={name} accessibilityRole="button" style={s.chip} onPress={() => search(q)}>
+            <TourPressable tour={name === 'Romantic' ? 'mood-pick' : undefined} key={name} accessibilityRole="button" style={s.chip} onPress={() => search(q)}>
               <Text style={s.label}>{name}</Text>
-            </Pressable>
+            </TourPressable>
           ))}
         </View>
       )}
@@ -200,9 +201,9 @@ export function DailyCover({
             </Pressable>
           </View>
         </View>
-        <Pressable onPress={open} accessibilityRole="button" style={{ gap: 5 }}>
-          <Text style={s.title}>{place.title}</Text>
-          <Text style={s.sub}>
+        <Pressable onPress={open} accessibilityRole="button" style={{ gap: 3 }}>
+          <Text style={s.title} numberOfLines={2}>{place.title}</Text>
+          <Text style={[s.sub, { fontSize: 13 }]}>
             {rating ? <Text style={s.score}>★ {rating.toFixed(1)} </Text> : null}
             {[
               place.category.replace(/[_-]+/g, ' '),
@@ -213,7 +214,7 @@ export function DailyCover({
               .join(' · ')}
           </Text>
         </Pressable>
-        <PlaceCredit source={place.source} image={image} style={{ marginTop: 8 }} />
+        <PlaceCredit source={place.source} image={image} style={{ marginTop: 4 }} />
       </View>
     </View>
   );
@@ -322,7 +323,7 @@ export function PlaceTools({
           ).catch(() => Alert.alert('Directions unavailable'))
         }
       >
-        <Text style={s.action}>Directions</Text>
+        <Text style={s.action}>Go there</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -373,11 +374,11 @@ const s = StyleSheet.create({
   label: { fontFamily: F.uiMedium, fontSize: 15, color: C.ink },
   sub: { fontFamily: F.ui, fontSize: 14, color: C.textSecondary },
   heading: { fontFamily: F.display, fontSize: 24, color: C.ink },
-  photo: { width: '100%', aspectRatio: 1.9, backgroundColor: C.surfaceSubtle },
-  caption: { paddingHorizontal: 16, paddingBottom: 15 },
+  photo: { width: '100%', aspectRatio: 1.25, maxHeight: 460, backgroundColor: C.surfaceSubtle },
+  caption: { paddingHorizontal: 14, paddingBottom: 12 },
   controls: { flexDirection: 'row', alignItems: 'center', marginRight: -9 },
   dismiss: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: F.display, fontSize: 24, color: C.ink, letterSpacing: -0.45 },
+  title: { fontFamily: F.display, fontSize: 19, lineHeight: 23, color: C.ink, letterSpacing: -0.3 },
   score: { fontFamily: F.uiSemiBold, color: C.gold },
-  kicker: { fontFamily: F.uiBold, fontSize: 11, letterSpacing: 1.4, color: C.peach, flexShrink: 1 },
+  kicker: { fontFamily: F.uiBold, fontSize: 10, letterSpacing: 1.15, color: C.peach, flexShrink: 1 },
 });

@@ -1,13 +1,15 @@
+import { TourPressable, TourLayer, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { Modal, View, Text, Pressable, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors as C, Fonts as F } from '../theme/tokens';
 import type { Filters } from './model';
 
 export function FilterSheet({value,change,close,uk,count,origin}:{value:Filters;change:(f:Filters)=>void;close:()=>void;uk:boolean;count:number;origin:string}) {
+  const touring = !!useWalkthrough()?.step;
   const inset = useSafeAreaInsets();
-  const chip = (label:string,press:()=>void,on=false) => <Pressable key={label} accessibilityRole="button" accessibilityState={{selected:on}} onPress={press}
+  const chip = (label:string,press:()=>void,on=false) => <TourPressable tour={label.startsWith('Show ') ? 'filters-close' : undefined} key={label} accessibilityRole="button" accessibilityState={{selected:on}} onPress={press}
     style={{backgroundColor:on?C.peach:C.glassPill,paddingHorizontal:15,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:24}}>
-    <Text style={{fontFamily:F.uiSemiBold,fontSize:15,color:on?C.inkDark:C.ink}}>{label}</Text></Pressable>;
+    <Text style={{fontFamily:F.uiSemiBold,fontSize:15,color:on?C.inkDark:C.ink}}>{label}</Text></TourPressable>;
   function group(title:string,key:keyof Filters,labels:string[],values:(number|string|boolean)[]=labels){
     return <View style={{gap:10}}><Text style={{fontFamily:F.display,fontSize:19,color:C.ink}}>{title}</Text>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{labels.map((label,i)=>{
@@ -16,7 +18,8 @@ export function FilterSheet({value,change,close,uk,count,origin}:{value:Filters;
       })}</View></View>
   }
   const distances=[1,5,10,25];
-  return <Modal transparent animationType="slide" onRequestClose={close}>
+  return <Modal transparent animationType="slide" onRequestClose={touring ? () => {} : close}>
+      <TourLayer name="filters-sheet">
     <View style={{flex:1,backgroundColor:'#0009',justifyContent:'flex-end'}}>
       <Pressable style={{flex:1}} onPress={close} accessibilityLabel="Close filters"/>
       <View style={{maxHeight:'85%',padding:20,paddingBottom:inset.bottom+18,gap:15,backgroundColor:C.background,borderTopLeftRadius:28,borderTopRightRadius:28}}>
@@ -32,5 +35,6 @@ export function FilterSheet({value,change,close,uk,count,origin}:{value:Filters;
         <View style={{flexDirection:'row',gap:12}}>{chip('Reset',()=>change({}))}{chip('Show '+count+' places',close,true)}</View>
       </View>
     </View>
-  </Modal>
+  </TourLayer>
+    </Modal>
 }

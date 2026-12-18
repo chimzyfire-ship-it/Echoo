@@ -1,3 +1,4 @@
+import { TourPressable, TourScroll, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { PlaceCredit } from '@/src/components/place-credit';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { AddToCalendar } from '@/src/calendar/shared';
@@ -399,6 +400,7 @@ export default function DiscoverScreen() {
         : culture
           ? culture.label + ' · ' + mainCards.length + ' matches'
           : '';
+  const touring = !!useWalkthrough()?.step;
   const lensKey = location.label + (request ?? '');
   function navigate(id: string) {
     Keyboard.dismiss();
@@ -414,14 +416,14 @@ export default function DiscoverScreen() {
     setBudget('Any');
   }
   useEffect(() => {
-    if (!focused || (!parent && home)) return;
+    if (touring || !focused || (!parent && home)) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (activity) pick('');
       else navigate('');
       return true;
     });
     return () => handler.remove();
-  }, [focused, parent, home, activity]);
+  }, [touring, focused, parent, home, activity]);
 
   return (
     <View style={styles.screen}>
@@ -431,7 +433,9 @@ export default function DiscoverScreen() {
         locations={[0, 0.3, 1]}
         style={StyleSheet.absoluteFill}
       />
+      <TourScroll.Provider value={() => list.current?.getScrollResponder()}>
       <FlatList
+        removeClippedSubviews={touring ? false : undefined}
         ref={list}
         data={choosing ? [] : shelves.remaining}
         keyExtractor={(row) => row.canonicalId || row.id}
@@ -516,7 +520,7 @@ export default function DiscoverScreen() {
                   </Text>
                 </View>
               </Pressable>
-              <Pressable
+              <TourPressable tour="culture"
                 accessibilityRole="button"
                 accessibilityLabel={culture ? 'Change culture, currently ' + culture.label : 'Choose a culture'}
                 onPress={() => setCultureOpen(true)}
@@ -531,7 +535,7 @@ export default function DiscoverScreen() {
                 <Text numberOfLines={1} style={styles.cultureText}>
                   {culture?.label || 'Culture Lens'}
                 </Text>
-              </Pressable>
+              </TourPressable>
               {culture ? (
                 <Pressable
                   accessibilityRole="button"
@@ -609,6 +613,7 @@ export default function DiscoverScreen() {
               <CategoryGrid groups={groups} open={navigate} />
             ) : (
               <Back
+                tour={activity ? 'activity-back' : 'categories-back'}
                 label={activity && group ? group.label : 'All categories'}
                 go={() => (activity ? pick('') : navigate(''))}
               />
@@ -960,6 +965,7 @@ export default function DiscoverScreen() {
         }
       />
       {playing ? <TrailerPlayer movie={playing} onClose={() => play(null)} /> : null}
+      </TourScroll.Provider>
       <LocationPicker visible={locationOpen} onClose={() => setLocationOpen(false)} />
       <CulturePicker visible={cultureOpen} onClose={() => setCultureOpen(false)} />
     </View>

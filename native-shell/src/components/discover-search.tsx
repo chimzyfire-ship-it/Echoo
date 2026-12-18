@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import type { Market } from '@/src/models';
 import { useEffect, useState } from 'react';
 import { useIsFocused } from 'expo-router';
@@ -99,7 +100,7 @@ export function DiscoverSearch({
           style={styles.input}
         />
         {draft ? (
-          <Pressable
+          <TourPressable tour={smart ? 'clear-search' : undefined}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
             onPress={() => {
@@ -110,7 +111,7 @@ export function DiscoverSearch({
             style={styles.clear}
           >
             <X size={18} color={Colors.textSecondary} />
-          </Pressable>
+          </TourPressable>
         ) : null}
       </View>
       {smart && focused && !draft.trim() ? (

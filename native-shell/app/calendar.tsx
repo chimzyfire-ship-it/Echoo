@@ -1,3 +1,4 @@
+import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useEffect, useState, useMemo } from 'react';
 import {
   RefreshControl,
@@ -171,14 +172,14 @@ export default function CalendarScreen() {
       ) : (
         <>
           <View style={[s.row, { paddingHorizontal: 16, marginBottom: 8 }]}>
-            <Pressable
+            <TourPressable tour="calendar-close"
               accessibilityLabel="Close calendar"
               accessibilityRole="button"
               onPress={close}
               style={s.icon}
             >
               <X size={20} color={C.ink} />
-            </Pressable>
+            </TourPressable>
             <Text style={[s.title, { flex: 1, fontSize: 26, textAlign: 'center' }]}>Calendar</Text>
             <Pressable
               accessibilityLabel="Add activity"
@@ -200,7 +201,7 @@ export default function CalendarScreen() {
           >
             <View style={[s.row, { backgroundColor: C.glassPill, padding: 4, borderRadius: 24 }]}>
               {['My calendar', 'City events'].map((text, i) => (
-                <Pressable
+                <TourPressable tour={i === 1 ? 'calendar-city' : undefined}
                   key={text}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: inCity === !!i }}
@@ -215,7 +216,7 @@ export default function CalendarScreen() {
                   }}
                 >
                   <Text style={[s.action, inCity === !!i ? s.dark : { color: C.textSecondary }]}>{text}</Text>
-                </Pressable>
+                </TourPressable>
               ))}
             </View>
             {inCity && (

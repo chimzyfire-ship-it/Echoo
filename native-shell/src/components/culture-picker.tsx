@@ -1,3 +1,4 @@
+import { TourPressable, TourLayer, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import React, { useMemo, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -28,6 +29,7 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
   const list = React.useRef<FlatList<(typeof COUNTRIES)[number]>>(null);
   const [search, setSearch] = useState('');
 
+  const touring = !!useWalkthrough()?.step;
   const insets = useSafeAreaInsets();
   const results = useMemo(() => {
     const term = normalize(search.trim());
@@ -46,7 +48,8 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onShow={() => setSearch('')} onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onShow={() => setSearch('')} onRequestClose={touring ? () => {} : onClose}>
+      <TourLayer name="culture-sheet">
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <Pressable style={s.scrim} accessibilityLabel="Dismiss culture lens" onPress={onClose} />
         <View style={[s.panel, { marginTop: insets.top + 8 }]}>
@@ -66,14 +69,14 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
                 <Text style={s.action}>Turn off</Text>
               </Pressable>
             ) : null}
-            <Pressable
+            <TourPressable tour="culture-close"
               accessibilityRole="button"
               accessibilityLabel="Close culture lens"
               style={s.button}
               onPress={onClose}
             >
               <X size={19} color={Colors.ink} />
-            </Pressable>
+            </TourPressable>
           </View>
           <View style={s.input}>
             <Search color={Colors.textSecondary} size={17} />
@@ -121,6 +124,7 @@ export function CulturePicker({ visible, onClose }: { visible: boolean; onClose:
           />
         </View>
       </KeyboardAvoidingView>
+    </TourLayer>
     </Modal>
   );
 }

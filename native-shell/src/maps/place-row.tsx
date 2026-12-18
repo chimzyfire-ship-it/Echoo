@@ -60,7 +60,7 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
           onPress={() => void Linking.openURL(directions(item, Platform.OS === 'ios')).catch(() =>
             Alert.alert('Directions unavailable', 'Open your preferred maps app and search for ' + title + '.'))}>
           <Navigation size={15} color={Colors.inkDark} />
-          <Text style={[s.actionText, { color: Colors.inkDark }]}>Directions</Text>
+          <Text style={[s.actionText, { color: Colors.inkDark }]}>Go there</Text>
         </Pressable>
         <Pressable accessibilityRole="button" style={s.action} onPress={add}>
           <CalendarPlus size={16} color={Colors.ink} />

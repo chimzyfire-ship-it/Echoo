@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { FirstUseWalkthrough, TourTarget } from '@/src/components/first-use/walkthrough';
+import { TourTarget } from '@/src/components/first-use/walkthrough';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Tabs } from 'expo-router';
 import { triggerHaptic } from '@/src/utils/haptics';
@@ -11,7 +11,7 @@ import { Colors, Fonts } from '@/src/theme/tokens';
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   return (
-    <FirstUseWalkthrough><Tabs
+    <Tabs
       // iOS Expo Go can lack RNSScreenNavigationContainer. Keep mounted tabs in Views.
       detachInactiveScreens={Platform.OS !== 'ios'}
       screenListeners={{ tabPress: () => { void triggerHaptic.selection(); } }}
@@ -77,6 +77,6 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <TourTarget name="profile"><UserRound size={21} color={color} strokeWidth={2} /></TourTarget>,
         }}
       />
-    </Tabs></FirstUseWalkthrough>
+    </Tabs>
   );
 }

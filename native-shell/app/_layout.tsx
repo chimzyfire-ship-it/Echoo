@@ -1,3 +1,4 @@
+import { FirstUseWalkthrough, TourLayer, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { PlanningNotificationRouter } from '@/src/components/planning-notification-router';
 import { NotificationProvider } from '@/src/providers/notification-provider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -114,8 +115,33 @@ function AppNavigator() {
   return (
     <View style={styles.root}>
       <StatusBar style={isDark || !rootSegment ? 'light' : 'dark'} />
+      <FirstUseWalkthrough
+        member={ready && !authFlow && profile?.completedAt && subscription.access?.active &&
+          (memberRoute || rootSegment === 'account') ? user?.id : undefined}
+        start={memberRoute}
+      >
+        <MemberStack />
+      </FirstUseWalkthrough>
+      {shouldCover ? (
+        <View pointerEvents="auto" style={[StyleSheet.absoluteFill, styles.loading]}>
+          <ScreenLoading label="Opening Echoo." />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function MemberStack() {
+  const tour = useWalkthrough();
+  return (
       <Stack
+        screenLayout={({ route, children }) =>
+          ['index', 'auth', 'onboarding', 'subscription', 'legal'].includes(route.name)
+            ? <>{children}</>
+            : <TourLayer name={route.name}>{children}</TourLayer>
+        }
         screenOptions={{
+          ...(tour?.step ? { gestureEnabled: false } : {}),
           headerShown: false,
           animation: 'fade',
           contentStyle: { backgroundColor: Colors.background },
@@ -140,12 +166,6 @@ function AppNavigator() {
         <Stack.Screen name="tickets" options={{ presentation: 'card', animation: 'slide_from_right' }} />
         <Stack.Screen name="cinema" options={{ presentation: 'card', animation: 'slide_from_right' }} />
       </Stack>
-      {shouldCover ? (
-        <View pointerEvents="auto" style={[StyleSheet.absoluteFill, styles.loading]}>
-          <ScreenLoading label="Opening Echoo." />
-        </View>
-      ) : null}
-    </View>
   );
 }
 
