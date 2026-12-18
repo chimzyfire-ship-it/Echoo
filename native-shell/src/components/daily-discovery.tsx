@@ -19,7 +19,8 @@ import { Colors as C, Fonts as F } from '../theme/tokens';
 import { useLibrary, SavePlace } from '../maps/saved';
 import { useOutings } from './outing-actions';
 import { AddToCalendar } from '../calendar/shared';
-import { photoCredit, useDiscoveryImage } from './use-discovery-image';
+import { PlaceCredit } from './place-credit';
+import { useDiscoveryImage } from './use-discovery-image';
 import { cachePlace } from '../services/place-cache';
 import { edgeRequest } from '../services/api';
 import { distanceText, placeLink, visitInfo } from '../services/place-presentation';
@@ -175,52 +176,44 @@ export function DailyCover({
   const rating = place.providerRating ?? place.community?.ratingAverage;
   return (
     <View style={s.cover}>
-      <Pressable accessibilityRole="button" onPress={open} style={{ flexGrow: 1, justifyContent: 'flex-end' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + place.title} onPress={open}>
         <Image
           source={{ uri: image.url }}
           resizeMode="cover"
-          style={StyleSheet.absoluteFill}
+          style={s.photo}
           onError={() => failed(image.url)}
           fadeDuration={200}
         />
-        <LinearGradient
-          colors={['rgba(0,0,0,.25)', 'rgba(0,0,0,.03)', 'rgba(0,0,0,.91)']}
-          locations={[0, 0.25, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={{ padding: 16, paddingTop: 95, gap: 4 }}>
-          <Text style={s.title} numberOfLines={2}>
-            {place.title}
-          </Text>
-          <Text style={{ fontFamily: F.uiMedium, color: 'white', fontSize: 14 }}>
+      </Pressable>
+      <View style={s.caption}>
+        <View style={s.between}>
+          <Text style={s.kicker}>{place.trending ? 'TRENDING THIS WEEK' : 'PICK OF THE DAY'}</Text>
+          <View style={s.controls}>
+            <SavePlace place={place} compact />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Hide this suggestion"
+              style={s.dismiss}
+              onPress={hide}
+            >
+              <X size={18} color={C.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+        <Pressable onPress={open} accessibilityRole="button" style={{ gap: 5 }}>
+          <Text style={s.title}>{place.title}</Text>
+          <Text style={s.sub}>
+            {rating ? <Text style={s.score}>★ {rating.toFixed(1)} </Text> : null}
             {[
-              place.category,
-              rating ? '★ ' + rating.toFixed(1) : '',
+              place.category.replace(/[_-]+/g, ' '),
               distanceText(place.distanceMeters, place.country),
               visitInfo(place, now),
             ]
               .filter(Boolean)
-              .join('  ·  ')}
+              .join(' · ')}
           </Text>
-          {!!photoCredit(image) && <Text style={{ color: '#eee', fontSize: 11 }}>{photoCredit(image)}</Text>}
-        </View>
-      </Pressable>
-      <View
-        style={[s.between, { position: 'absolute', top: 10, left: 12, right: 10 }]}
-        pointerEvents="box-none"
-      >
-        <Text style={s.kicker}>{place.trending ? 'TRENDING THIS WEEK' : 'PICK OF THE DAY'}</Text>
-        <View style={[s.line, { borderRadius: 24, backgroundColor: C.cardSolid, gap: 0 }]}>
-          <SavePlace place={place} compact />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Hide this suggestion"
-            style={{ padding: 12 }}
-            onPress={hide}
-          >
-            <X size={18} color={C.ink} />
-          </Pressable>
-        </View>
+        </Pressable>
+        <PlaceCredit source={place.source} image={image} style={{ marginTop: 8 }} />
       </View>
     </View>
   );
@@ -356,7 +349,13 @@ export function PlaceTools({
 }
 
 const s = StyleSheet.create({
-  cover: { borderRadius: 23, overflow: 'hidden', backgroundColor: C.cardSolid, minHeight: 202 },
+  cover: {
+    borderRadius: 23,
+    overflow: 'hidden',
+    backgroundColor: C.cardSolid,
+    borderColor: C.border,
+    borderWidth: 1,
+  },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
   line: { flexDirection: 'row', gap: 7, alignItems: 'center', minHeight: 44 },
   chip: {
@@ -374,16 +373,11 @@ const s = StyleSheet.create({
   label: { fontFamily: F.uiMedium, fontSize: 15, color: C.ink },
   sub: { fontFamily: F.ui, fontSize: 14, color: C.textSecondary },
   heading: { fontFamily: F.display, fontSize: 24, color: C.ink },
-  title: { fontFamily: F.display, fontSize: 26, color: 'white' },
-  kicker: {
-    fontFamily: F.uiBold,
-    fontSize: 11,
-    letterSpacing: 1.4,
-    color: '#ffe3c6',
-    backgroundColor: 'rgba(20,18,15,.82)',
-    borderRadius: 13,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    overflow: 'hidden',
-  },
+  photo: { width: '100%', aspectRatio: 1.9, backgroundColor: C.surfaceSubtle },
+  caption: { paddingHorizontal: 16, paddingBottom: 15 },
+  controls: { flexDirection: 'row', alignItems: 'center', marginRight: -9 },
+  dismiss: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: F.display, fontSize: 24, color: C.ink, letterSpacing: -0.45 },
+  score: { fontFamily: F.uiSemiBold, color: C.gold },
+  kicker: { fontFamily: F.uiBold, fontSize: 11, letterSpacing: 1.4, color: C.peach, flexShrink: 1 },
 });

@@ -1,3 +1,4 @@
+import { PlaceCredit } from '../components/place-credit';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import {
@@ -14,7 +15,7 @@ import {
 import { MapPin, Search, X } from 'lucide-react-native';
 import type { DiscoveryCard } from '../models';
 import { useEchooLocation } from '../providers/location-provider';
-import { photoCredit, useDiscoveryImage } from '../components/use-discovery-image';
+import { useDiscoveryImage } from '../components/use-discovery-image';
 import { discoveryQuery } from '../services/discovery-query';
 import { venueId, venues } from '../services/linkup';
 import { Colors as C } from '../theme/tokens';
@@ -22,7 +23,6 @@ import { Button, s } from './ui';
 
 function Place({ place }: { place: DiscoveryCard }) {
   const { image, fail } = useDiscoveryImage(place);
-  const credit = photoCredit(image);
   return (
     <View style={s.row}>
       {image ? (
@@ -39,7 +39,7 @@ function Place({ place }: { place: DiscoveryCard }) {
       <View style={s.copy}>
         <Text style={s.name}>{place.title}</Text>
         <Text style={s.body}>{place.address || place.city}</Text>
-        {!!credit && <Text style={s.hint}>{credit}</Text>}
+        <PlaceCredit source={place.source} image={image} />
       </View>
     </View>
   );

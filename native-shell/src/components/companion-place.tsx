@@ -1,8 +1,9 @@
+import { PlaceCredit } from './place-credit';
 import { cachePlace, getCachedPlace } from '@/src/services/place-cache';
 import { useState } from "react";
 import { useRouter } from "expo-router";
 import { ArrowUpRight, Coffee, MapPin, Trees, Utensils } from "lucide-react-native";
-import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import type { CompanionPlace as Place } from "@/src/services/planning";
 import { Colors, Fonts } from "@/src/theme/tokens";
 
@@ -44,13 +45,8 @@ export function CompanionPlace({ place, index, detail, footer }: {
           <ArrowUpRight size={18} color={Colors.peach} />
         </View>
       </Pressable>
-      {place.source === "google_places" ? <View style={styles.attribution}>
-        <Text style={styles.credit}>Google Maps</Text>
-        {hasPhoto && place.photoAuthors?.map((author) => author.uri && /^https:\/\//.test(author.uri) ?
-          <Pressable key={author.displayName} accessibilityRole="link" accessibilityLabel={`Photo by ${author.displayName}`} style={styles.authorLink} onPress={() => void Linking.openURL(author.uri).catch(() => {})}>
-            <Text style={styles.credit}>Photo: {author.displayName}</Text>
-          </Pressable> : <Text key={author.displayName} style={styles.credit}>Photo: {author.displayName}</Text>)}
-      </View> : null}
+      <PlaceCredit source={place.source} style={styles.attribution}
+        image={hasPhoto ? {source:place.source,authors:place.photoAuthors} : null} />
       {footer}
     </View>
   );
@@ -69,7 +65,5 @@ const styles = StyleSheet.create({
   address: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 13, lineHeight: 19 },
   detail: { fontFamily: Fonts.uiMedium, color: Colors.peach, fontSize: 13, lineHeight: 20 },
   attribution: { paddingHorizontal: 16, paddingBottom: 10, gap: 4 },
-  credit: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 12, lineHeight: 18 },
-  authorLink: { minHeight: 44, justifyContent: "center" },
   pressed: { opacity: 0.75 },
 });

@@ -1,3 +1,4 @@
+import { PlaceCredit } from '@/src/components/place-credit';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { AddToCalendar } from '@/src/calendar/shared';
 import { cityEntry } from '@/src/calendar/model';
@@ -5,7 +6,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import { ChevronDown, MapPin, Play, Star, X } from 'lucide-react-native';
+import { ChevronDown, MapPin, Play, X } from 'lucide-react-native';
 import {
   FlatList,
   BackHandler,
@@ -377,8 +378,9 @@ export default function DiscoverScreen() {
   }, [tag, deferredSearch, location.label]);
   const eventOnly = !!(activity?.eventsOnly || spec?.eventsOnly);
   const bottomRequested = useRef(false);
-  const renderPlace = (place: DiscoveryCard, spotlight = false) => (
+  const renderPlace = (place: DiscoveryCard, spotlight = false, grouped = false) => (
     <EditorialPlaceCard
+      grouped={grouped}
       place={place}
       discoveryLayout={spotlight ? 'spotlight' : 'row'}
       textOnly={!hasPhoto(place, broken)}
@@ -775,17 +777,7 @@ export default function DiscoverScreen() {
                   </>
                 )}
                 {mainCards.some((c) => c.source === 'openstreetmap') && (
-                  <Pressable
-                    accessibilityRole="link"
-                    style={{ minHeight: 44, justifyContent: 'center' }}
-                    onPress={() =>
-                      void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})
-                    }
-                  >
-                    <Text style={[styles.sectionSub, { fontSize: 13 }]}>
-                      Includes © OpenStreetMap contributors · ODbL ↗
-                    </Text>
-                  </Pressable>
+                  <PlaceCredit source="openstreetmap" style={{ paddingVertical: 8 }} />
                 )}
                 {eventOnly ? (
                   ticketsQuery.isLoading ? (
@@ -948,17 +940,14 @@ export default function DiscoverScreen() {
                           <View style={styles.cinemaPlayGlyph}>
                             <Play size={11} color="white" fill="white" />
                           </View>
-                          {movie.vote_average ? (
-                            <View style={styles.cinemaRatingBadge}>
-                              <Star size={9} color="#f5cf7e" fill="#f5cf7e" />
-                              <Text style={styles.cinemaRatingText}>{movie.vote_average.toFixed(1)}</Text>
-                            </View>
-                          ) : null}
                         </View>
-                        <Text style={styles.cinemaTitle} numberOfLines={1}>
+                        <Text style={styles.cinemaTitle} numberOfLines={2}>
                           {movie.title}
                         </Text>
-                        <Text style={styles.cinemaMeta} numberOfLines={1}>
+                        <Text style={styles.cinemaMeta} numberOfLines={2}>
+                          {movie.vote_average ? (
+                            <Text style={styles.cinemaRatingText}>★ {movie.vote_average.toFixed(1)} </Text>
+                          ) : null}
                           {[movie.year, movie.genres?.[0]].filter(Boolean).join(' · ')}
                         </Text>
                       </Pressable>
@@ -1116,24 +1105,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cinemaRatingBadge: {
-    position: 'absolute',
-    bottom: 8,
-    left: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: 'rgba(10, 9, 8, 0.72)',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  cinemaRatingText: {
-    color: '#f5cf7e',
-    fontFamily: Fonts.uiSemiBold,
-    fontSize: 10,
-    fontWeight: '700',
-  },
+  cinemaRatingText: { color: Colors.gold, fontFamily: Fonts.uiSemiBold, fontSize: 12 },
   cinemaTitle: {
     color: Colors.ink,
     fontFamily: Fonts.uiSemiBold,

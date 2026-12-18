@@ -169,10 +169,10 @@ export default function PlaceDetailScreen() {
         : clean(reviewed?.price_band);
   const rating = card.providerRating ?? card.community?.ratingAverage;
   const count = card.providerRating != null ? card.providerRatingCount : card.community?.ratingCount;
-  const ratedBy = card.providerRating != null ? 'Google Maps' : 'Echoo';
+  const ratingSource = card.providerRating == null ? ' on Echoo' : '';
   const facts = [
     rating && rating > 0
-      ? '★ ' + rating.toFixed(1) + (count ? ' (' + count.toLocaleString() + ')' : '') + ' on ' + ratedBy
+      ? '★ ' + rating.toFixed(1) + (count ? ' (' + count.toLocaleString() + ')' : '') + ratingSource
       : '',
     price,
     distanceText(card.distanceMeters, card.country),
@@ -271,9 +271,6 @@ export default function PlaceDetailScreen() {
               onPress={() => visit('tel:' + card.phone!.replace(/[^+0-9]/g, ''))}
             />
           )}
-          {card.source === 'google_places' && !card.providerRating ? (
-            <Text style={s.note}>Google Maps</Text>
-          ) : null}
           {card.startsAt && Number.isFinite(Date.parse(card.startsAt)) ? (
             <Text style={s.name}>{new Date(card.startsAt).toLocaleString()}</Text>
           ) : null}
@@ -294,7 +291,7 @@ export default function PlaceDetailScreen() {
               {status ? <Text style={s.name}>{status}</Text> : null}
               {status && card.checkedAt ? (
                 <Text style={s.note}>
-                  Google Maps · Checked {Math.floor((now - card.checkedAt) / 60000) || 'under 1'} min ago
+                  Checked {Math.floor((now - card.checkedAt) / 60000) || 'under 1'} min ago
                 </Text>
               ) : null}
               {days.length ? (
