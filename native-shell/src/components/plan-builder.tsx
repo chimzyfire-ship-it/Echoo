@@ -1,3 +1,4 @@
+import { PlaceCredit } from './place-credit';
 import { StartOuting } from './outing-actions';
 import { useState } from 'react';
 import {
@@ -32,12 +33,11 @@ import type { DiscoveryCard } from '../models';
 import { LocationPicker } from './location-picker';
 import { DiscoverSearch } from './discover-search';
 import { localFirst } from '../services/place-presentation';
-import { photoCredit, useDiscoveryImage } from './use-discovery-image';
+import { useDiscoveryImage } from './use-discovery-image';
 
 function Result({ place, add }: { place: DiscoveryCard; add: () => void }) {
   const { image, fail } = useDiscoveryImage(place);
   const router = useRouter();
-  const credit = photoCredit(image) || (place.source === 'google_places' ? 'Google Maps' : '');
   return (
     <View style={s.result}>
       <Pressable
@@ -57,7 +57,7 @@ function Result({ place, add }: { place: DiscoveryCard; add: () => void }) {
           <Text style={s.note} numberOfLines={2}>
             {place.address || place.city}
           </Text>
-          {credit ? <Text style={s.credit}>{credit}</Text> : null}
+          <PlaceCredit source={place?.source} image={image} />
         </View>
       </Pressable>
       <Pressable
@@ -284,7 +284,7 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
                 <View style={s.copy}>
                   <Text style={s.name}>{stop.title}</Text>
                   <Text style={s.note}>{stop.address || stop.city}</Text>
-                  {stop.source === 'google_places' ? <Text style={s.credit}>Google Maps</Text> : null}
+                  <PlaceCredit source={stop.source} />
                 </View>
                 {i > 0 ? (
                   <Pressable
@@ -390,7 +390,6 @@ const s = StyleSheet.create({
   label: { fontFamily: F.uiSemiBold, color: C.ink, fontSize: 15 },
   dark: { color: C.inkDark },
   note: { fontFamily: F.ui, fontSize: 14, color: C.textSecondary },
-  credit: { fontFamily: F.ui, fontSize: 12, color: C.textSecondary },
   pill: {
     borderRadius: 22,
     paddingHorizontal: 16,

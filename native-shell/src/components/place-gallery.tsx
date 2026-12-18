@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { DiscoveryCard, PlaceDetail } from '../models';
 import { clean, safeLink } from '../services/place-presentation';
 import { DarkColors as C, Colors, Fonts as F } from '../theme/tokens';
-import { useDiscoveryImage, photoCredit } from './use-discovery-image';
+import { PlaceCredit } from './place-credit';
+import { useDiscoveryImage } from './use-discovery-image';
 
 export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: PlaceDetail }) {
   const { image, fail } = useDiscoveryImage(card);
@@ -28,30 +29,44 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
   const approved = (detail?.photos ?? []).map((photo) => ({
     url: safeLink(photo.image_url),
     alt: clean(photo.alt_text) || card.title,
+    photo: null,
     credit: clean(photo.attribution) || clean(photo.source_name),
     link: safeLink(photo.attribution_url) || safeLink(photo.source_url),
   }));
   const supplied = [...(image ? [image] : []), ...(card.gallery ?? [])].map((photo) => ({
     url: safeLink(photo.url),
     alt: photo.alt || card.title,
-    credit: photoCredit(photo),
-    link: safeLink(photo.authors?.[0]?.uri),
+    photo,
+    credit: '',
+    link: '',
   }));
   const photos = [...approved, ...supplied].filter(
     (p, i, all) => p.url && !broken.includes(p.url) && all.findIndex((x) => x.url === p.url) === i,
   );
-  if (!photos.length) return null;
+  const dataSource =
+    card.source === 'google_places' || card.providerRating != null ? 'google_places' : undefined;
+  if (!photos.length) return <PlaceCredit source={dataSource} />;
   const index = Math.min(selected, photos.length - 1);
   const active = photos[index];
-  const credit = active.credit ? (
-    <Text
-      style={[s.credit, !full && { color: Colors.textSecondary }]}
-      accessibilityRole={active.link ? 'link' : undefined}
-      onPress={active.link ? () => void Linking.openURL(active.link).catch(() => {}) : undefined}
-    >
-      {active.credit}
-    </Text>
-  ) : null;
+  const credit = (fullscreen: boolean) => (
+    <>
+      <PlaceCredit
+        source={fullscreen ? undefined : dataSource}
+        image={active.photo}
+        dark={fullscreen || undefined}
+        style={{ paddingHorizontal: 8, paddingTop: 8 }}
+      />
+      {!!active.credit && !(dataSource && !fullscreen && active.credit === 'Google Maps') && (
+        <Text
+          style={[s.credit, !fullscreen && { color: Colors.textSecondary }]}
+          accessibilityRole={active.link ? 'link' : undefined}
+          onPress={active.link ? () => void Linking.openURL(active.link).catch(() => {}) : undefined}
+        >
+          {active.credit}
+        </Text>
+      )}
+    </>
+  );
   const gallery = (fullscreen: boolean) => {
     const w = fullscreen ? width : actualWidth;
     const h = fullscreen
@@ -106,9 +121,11 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
   return (
     <View onLayout={(e) => measure(e.nativeEvent.layout.width)}>
       <View style={{ overflow: 'hidden', borderRadius: 22 }}>{gallery(false)}</View>
-      {credit}
+      {credit(false)}
       <Modal visible={full} animationType="fade" onRequestClose={() => expand(false)}>
-        <View style={{ flex: 1, backgroundColor: '#090908', paddingTop: inset.top, paddingBottom: inset.bottom }}>
+        <View
+          style={{ flex: 1, backgroundColor: '#090908', paddingTop: inset.top, paddingBottom: inset.bottom }}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close gallery"
@@ -118,7 +135,7 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
             <X color={C.ink} />
           </Pressable>
           {full ? gallery(true) : null}
-          {credit}
+          {credit(true)}
         </View>
       </Modal>
     </View>

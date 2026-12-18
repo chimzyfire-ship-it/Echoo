@@ -39,7 +39,7 @@ test('Discover uses the current theme for both photo and text-only results', () 
       react: { useEffect() {} },
       'react/jsx-runtime': require('react/jsx-runtime'),
       'react-native': { StyleSheet: { create: (styles) => styles }, View: 'View', Text: 'Text', Pressable: 'Pressable', Image: 'Image' },
-      './use-discovery-image': { useDiscoveryImage: (place) => place, photoCredit: () => '' },
+      './use-discovery-image': { useDiscoveryImage: (place) => place },
       '../services/browse': { priceHint: () => '' },
       '../services/place-presentation': ui,
       '@/src/theme/tokens': theme,
@@ -52,6 +52,29 @@ test('Discover uses the current theme for both photo and text-only results', () 
       }
     }
   }
+});
+
+test('Provider captions only group the source and preserve author links', () => {
+  const theme = load('../src/theme/tokens.ts', { './appearance': { isDark: false } });
+  const { PlaceCredit } = load('../src/components/place-credit.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    'react-native': { StyleSheet: { create: styles => styles }, View: 'View', Text: 'Text' },
+    '../services/place-presentation': ui,
+    '../theme/tokens': theme,
+    '../theme/appearance': { isDark: false },
+  });
+  const lines = props => [PlaceCredit(props)?.props.children].flat(3).filter(Boolean);
+  assert.equal(lines({ source: 'echoo' }).length, 0);
+  assert.equal(lines({ source: 'openstreetmap' })[0].props.accessibilityRole, 'link');
+  assert.equal(lines({ source: 'google_places' })[0].props.children, 'Google Maps');
+  assert.equal(lines({ source: 'google_places', grouped: true }).length, 0);
+  const author = { displayName: 'Echoo', uri: 'https://echoocity.com' };
+  const image = { source: 'google_places', authors: [author, author] };
+  assert.equal(lines({ image, source: 'google_places' }).length, 2);
+  const grouped = lines({ image, grouped: true });
+  assert.equal(grouped.length, 1);
+  assert.equal(grouped[0].props.accessibilityLabel, 'Photo by Echoo');
+  assert.equal(grouped[0].props.accessibilityRole, 'link');
 });
 
 test('Discover puts Oshawa ahead of Toronto and uses three columns on standard phones', () => {

@@ -1,6 +1,15 @@
+import { PlaceCredit } from './place-credit';
 import { useRef, useState } from 'react';
 import { ArrowRight, ArrowLeft } from 'lucide-react-native';
-import { AccessibilityInfo, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  AccessibilityInfo,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import type { DiscoveryCard } from '../models';
 import { Colors as C, Fonts } from '../theme/tokens';
 import { triggerHaptic } from '../utils/haptics';
@@ -13,7 +22,7 @@ export function PlaceShelf({
 }: {
   title: string;
   places: DiscoveryCard[];
-  renderPlace: (place: DiscoveryCard, spotlight: boolean) => React.ReactNode;
+  renderPlace: (place: DiscoveryCard, spotlight: boolean, grouped: boolean) => React.ReactNode;
   highlightFirst?: boolean;
 }) {
   const { width } = useWindowDimensions();
@@ -72,19 +81,43 @@ export function PlaceShelf({
         style={{ marginRight: -20 }}
         contentContainerStyle={{ paddingRight: width - 20 - stride }}
         onMomentumScrollEnd={(e) => setIndex(Math.max(0, Math.round(e.nativeEvent.contentOffset.x / stride)))}
-        renderItem={({ item }) => (
-          <View style={{ width: stride, paddingRight: 20, gap: 10 }}>
-            {item.map((place, i) => (
-              <View key={place.id}>{renderPlace(place, highlightFirst && i === 0)}</View>
-            ))}
-          </View>
-        )}
+        renderItem={({ item }) => {
+          // A single source line belongs to one visible page, never a mixed-provider group.
+          const grouped = item.length > 1 && !highlightFirst && item.every((p) => p.source === 'google_places');
+          return (
+            <View style={{ width: stride, paddingRight: 20 }}>
+              <View style={grouped ? s.group : { gap: 10 }}>
+                {item.map((place, i) => (
+                  <View key={place.id} style={grouped && i > 0 ? s.divider : undefined}>
+                    {renderPlace(place, highlightFirst && i === 0, grouped)}
+                  </View>
+                ))}
+                {grouped && <PlaceCredit source="google_places" style={s.source} />}
+              </View>
+            </View>
+          );
+        }}
       />
     </View>
   );
 }
 
 const s = StyleSheet.create({
+  group: {
+    borderRadius: 22,
+    borderCurve: 'continuous',
+    overflow: 'hidden',
+    backgroundColor: C.cardSolid,
+    borderColor: C.border,
+    borderWidth: 1,
+  },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderLight },
+  source: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: C.borderLight,
+  },
   section: { gap: 6, marginBottom: 8 },
   heading: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 8 },
   title: { flex: 1, color: C.ink, fontFamily: Fonts.display, fontSize: 23, letterSpacing: -0.65 },

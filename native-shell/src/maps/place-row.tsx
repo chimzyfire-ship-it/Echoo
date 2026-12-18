@@ -1,9 +1,10 @@
+import { PlaceCredit } from '../components/place-credit';
 import { useRouter } from 'expo-router';
 import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CalendarPlus, ChevronRight, LocateFixed, Navigation } from 'lucide-react-native';
 import { useOpenCalendar } from '../calendar/shared';
 import { dayKey } from '../calendar/model';
-import { photoCredit, useDiscoveryImage } from '../components/use-discovery-image';
+import { useDiscoveryImage } from '../components/use-discovery-image';
 import { cachePlace } from '../services/place-cache';
 import { Colors, Fonts } from '../theme/tokens';
 import { opening,priceBand,directions, type MapItem } from './model';
@@ -16,14 +17,13 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
   const { place, plan, title, address, latitude, longitude } = item;
   const { image, fail } = useDiscoveryImage(place);
   const { Icon, color } = pinKind(item);
-  const credit = photoCredit(image) || (place?.source === 'google_places' ? 'Google Maps' : '');
   const meters = place?.distanceMeters;
   const far = distance && meters != null && meters >= 0
     ? place?.country === 'GB' ? (meters / 1609.344).toFixed(1) + ' mi'
       : meters < 1000 ? Math.round(meters) + ' m' : (meters / 1000).toFixed(1) + ' km'
     : '';
   const cost = place ? priceBand(place) : -1;
-  const facts = place ? [place.providerRating ? '★ '+place.providerRating.toFixed(1)+' Google' : '',cost===0?'Free':cost>0?(place.country==='GB'?'£':'$').repeat(cost):'',opening(place,Date.now())].filter(Boolean).join(' · ') : '';
+  const facts = place ? [place.providerRating ? '★ '+place.providerRating.toFixed(1) : '',cost===0?'Free':cost>0?(place.country==='GB'?'£':'$').repeat(cost):'',opening(place,Date.now())].filter(Boolean).join(' · ') : '';
   const label = plan ? new Date(plan.start).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) :
     [place?.placement?.sponsored ? 'Sponsored' : '', place?.category || 'Dropped pin', far].filter(Boolean).join(' · ');
 
@@ -54,7 +54,7 @@ export function PlaceRow({ item, locate, distance }: { item: MapItem; locate?: (
         {place ? <SavePlace place={place} /> : null}
       </View>
       {facts ? <Text style={s.sub}>{facts}</Text>:null}
-      {credit ? <Text style={s.credit}>{credit}</Text> : null}
+      <PlaceCredit source={place?.source} image={image} />
       <View style={[s.row,{flexWrap:'wrap'}]}>
         <Pressable style={[s.action, { backgroundColor: Colors.peach }]} accessibilityRole="button"
           onPress={() => void Linking.openURL(directions(item, Platform.OS === 'ios')).catch(() =>
@@ -82,7 +82,6 @@ const s = StyleSheet.create({
   label: { fontFamily: Fonts.uiSemiBold, color: Colors.peach, fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.9 },
   title: { fontFamily: Fonts.display, color: Colors.ink, fontSize: 18 },
   sub: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 13 },
-  credit: { fontFamily: Fonts.uiMedium, color: Colors.textSecondary, fontSize: 12 },
   action: { flex: 1, minHeight: 44, paddingVertical: 6, backgroundColor: Colors.glassPill, borderRadius: 15, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center' },
   actionText: { fontFamily: Fonts.uiSemiBold, color: Colors.ink, fontSize: 14, flexShrink: 1 },
 });

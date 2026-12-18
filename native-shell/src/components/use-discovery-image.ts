@@ -35,7 +35,3 @@ export function useDiscoveryImage(place?: DiscoveryCard | null) {
     (original?.source !== 'google_places' || !!renewal.data || renewal.isError || renewal.isSuccess);
   return { image: usable, fail: (url: string) => setFailed([...failed, url]), unavailable };
 }
-export function photoCredit(image?: DiscoveryImage | null) {
-  if (image?.source !== 'google_places') return '';
-  return ['Google Maps', ...(image.authors ?? []).map(author => author.displayName).filter(Boolean)].join(' · ');
-}
