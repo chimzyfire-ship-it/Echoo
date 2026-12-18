@@ -27,7 +27,8 @@ import { DiscoverSearch } from '@/src/components/discover-search';
 import { PlaceShelf } from '@/src/components/place-shelf';
 import { areaZone, readSearch, matchesPlace, matchesTicket } from '@/src/services/browse';
 import { useAuth } from '@/src/providers/auth-provider';
-import { surpriseScore } from '@/src/services/surprise';
+import { DailyCover, DailyFlow, Shortcuts, useDaily, PlaceTools } from '@/src/components/daily-discovery';
+import { localContext } from '@/src/services/discovery-daily';
 import {
   CategoryGrid,
   ActivityList,
@@ -118,10 +119,10 @@ export default function DiscoverScreen() {
   const deferredSearch = search.trim().replace(/\s+/g, ' ');
   const home = !group && parent !== 'all' && !deferredSearch && intent === 'discover';
   const overview = home && !culture;
-  const spec = deferredSearch ? readSearch(deferredSearch) : null;
+  const spec = deferredSearch ? readSearch(deferredSearch, location.city) : null;
   const showEvents = group
     ? !!activity?.topic
-    : overview || (!spec && showsTicketRail(intent)) || !!spec?.when || !!spec?.eventsOnly;
+    : overview || (!spec && showsTicketRail(intent)) || !!spec?.when || !!spec?.free || !!spec?.eventsOnly;
   const [includeUnknown, setIncludeUnknown] = useState(false);
   const focused = useIsFocused();
   const [now, setNow] = useState(Date.now);
@@ -157,14 +158,23 @@ export default function DiscoverScreen() {
       undefined,
       parent === 'all' ? 'all-places' : activity?.id,
     ),
-    enabled: !choosing && !activity?.eventsOnly,
+    enabled: !choosing && !activity?.eventsOnly && !spec?.eventsOnly,
+    refetchInterval: focused && overview ? 900_000 : false,
   });
 
   const ticketsQuery = useQuery({
     enabled: showEvents,
-    queryKey: ['tickets-for-sale', location.market, location.city, activity?.topic ?? '', activity?.id],
+    queryKey: [
+      'tickets-for-sale',
+      location.market,
+      location.city,
+      activity?.topic ?? '',
+      activity?.id,
+      spec?.when,
+    ],
     queryFn: ({ signal }) =>
-      getTicketsForSale(location.city, signal, location.market, activity?.topic, activity?.id),
+      getTicketsForSale(location.city, signal, location.market, activity?.topic, activity?.id, spec?.when),
+    refetchInterval: focused ? 300_000 : false,
     staleTime: 120_000,
   });
 
@@ -175,6 +185,7 @@ export default function DiscoverScreen() {
       activeEvent(ticket, now, ticket.venueTimeZone || zone) &&
       (!activity || ticket.activityId === activity.id || matchesActivity(activity, ticket)) &&
       fitsBudget(ticket, budget) &&
+      (!spec?.currency || spec.currency === (country === 'GB' ? '£' : '$')) &&
       ticketFitsLens(ticket, spec ? 'search' : intent, culture) &&
       (!spec || matchesTicket(ticket, spec, now, zone)),
   );
@@ -196,6 +207,7 @@ export default function DiscoverScreen() {
   );
 
   function openPlace(place: DiscoveryCard) {
+    daily.remember(place);
     cachePlace(place);
     router.push({ pathname: '/place/[id]', params: { id: place.canonicalId || place.id } });
   }
@@ -211,6 +223,26 @@ export default function DiscoverScreen() {
     setBroken((old) => (old.has(url) ? old : new Set([...old, url])));
   }, []);
 
+  const context = useMemo(
+    () => localContext(now, zone, feed?.weather),
+    [Math.floor(now / 60000), zone, feed?.weather],
+  );
+  const dailyQuery = useQuery({
+    queryKey: [
+      'discovery-daily',
+      context.day,
+      context.query,
+      location.city,
+      location.market,
+      location.latitude,
+      location.longitude,
+    ],
+    enabled: overview && focused && !!feed?.supported,
+    queryFn: ({ signal }) => getDiscovery({ intent: 'search', query: context.query, location }, signal),
+    staleTime: 900000,
+    retry: false,
+  });
+  const themeCards = overview ? (dailyQuery.data?.all.items ?? []) : [];
   const relevant = useCallback(
     (c: DiscoveryCard) =>
       (intent !== 'football' || c.type === 'place') &&
@@ -220,16 +252,28 @@ export default function DiscoverScreen() {
   );
   const primary = useMemo(
     () =>
-      choosing || activity?.eventsOnly
+      choosing || activity?.eventsOnly || spec?.eventsOnly
         ? []
         : filteredPlaces(
             (discovery.data?.pages ?? [])
               .flatMap((page) => [...page.all.items, ...page.nearby.items, ...page.recommended.items])
+              .concat(themeCards)
               .filter(relevant),
             isSearch ? 'search' : intent,
             culture,
           ),
-    [discovery.data, isSearch, intent, culture, relevant, choosing, activity],
+    [
+      discovery.data,
+      dailyQuery.data,
+      overview,
+      spec?.eventsOnly,
+      isSearch,
+      intent,
+      culture,
+      relevant,
+      choosing,
+      activity,
+    ],
   );
   const alternate =
     isSearch || choosing || activity?.eventsOnly
@@ -237,13 +281,13 @@ export default function DiscoverScreen() {
       : activityQuery
         ? culture
           ? ''
-          : activityQuery
+          : activity?.terms.find((t) => !t.includes('+') && t !== activityQuery && t.length > 4) ||
+            activityQuery
         : alternateQuery(intent, culture, location.market?.region);
   const sparse =
     !!alternate &&
     !!feed?.supported &&
-    feed.liveSearch?.status === 'available' &&
-    primary.length < 4 &&
+    primary.filter((c) => fitsBudget(c, budget)).length < 5 &&
     !discovery.isError;
   const extra = useQuery({
     queryKey: [
@@ -319,21 +363,20 @@ export default function DiscoverScreen() {
     budget,
   ]);
   const currentCategory = CATEGORIES.find((c) => c.key === intent);
-  const shelves = useMemo(() => {
-    if (!overview) return { picks: [], rated: [], remaining: mainCards };
-    const first = mainCards.slice(0, 18).filter((c) => !c.placement?.sponsored);
-    const picks = localFirst(
-      [...first].sort((a, b) => (profile ? surpriseScore(b, profile) - surpriseScore(a, profile) : 0)),
-      location.city,
-      broken,
-    ).slice(0, 9);
-    const rated = first.filter(
-      (c) => !picks.includes(c) && (c.providerRating ?? c.community?.ratingAverage ?? 0) >= 4.5,
-    );
-    if (rated.length < 4) rated.length = 0;
-    const remaining = mainCards.filter((c) => !picks.includes(c) && !rated.includes(c));
-    return { picks, rated, remaining };
-  }, [mainCards, overview, profile, location.city, broken]);
+  const daily = useDaily(
+    overview ? mainCards : [],
+    context,
+    profile,
+    broken,
+    new Set(themeCards.map((c) => c.id)),
+  );
+  const shelves = overview ? daily : { remaining: mainCards };
+  const [eventLimit, setEventLimit] = useState(12);
+  useEffect(() => {
+    setEventLimit(12);
+  }, [tag, deferredSearch, location.label]);
+  const eventOnly = !!(activity?.eventsOnly || spec?.eventsOnly);
+  const bottomRequested = useRef(false);
   const renderPlace = (place: DiscoveryCard, spotlight = false) => (
     <EditorialPlaceCard
       place={place}
@@ -393,6 +436,23 @@ export default function DiscoverScreen() {
         style={{ marginTop: insets.top }}
         contentContainerStyle={styles.content}
         initialNumToRender={8}
+        onScrollBeginDrag={() => {
+          bottomRequested.current = true;
+        }}
+        onEndReachedThreshold={0.55}
+        onEndReached={() => {
+          if (
+            bottomRequested.current &&
+            !eventOnly &&
+            !choosing &&
+            discovery.hasNextPage &&
+            !discovery.isFetching &&
+            !discovery.isFetchNextPageError
+          ) {
+            bottomRequested.current = false;
+            void discovery.fetchNextPage();
+          }
+        }}
         windowSize={5}
         maxToRenderPerBatch={6}
         keyboardDismissMode="on-drag"
@@ -406,7 +466,8 @@ export default function DiscoverScreen() {
             }
             onRefresh={() => {
               setBroken(new Set());
-              if (!activity?.eventsOnly && !choosing) void discovery.refetch();
+              if (!eventOnly && !choosing) void discovery.refetch();
+              if (overview && feed?.supported) void dailyQuery.refetch();
               if (sparse) void extra.refetch();
               if (showEvents) void ticketsQuery.refetch();
             }}
@@ -414,16 +475,18 @@ export default function DiscoverScreen() {
           />
         }
         showsVerticalScrollIndicator={false}
-        renderItem={({ item }) =>
-          activity || parent === 'all' ? (
-            <View>
-              {renderPlace(item)}
-              <ActivityDetails place={item} />
-            </View>
-          ) : (
-            renderPlace(item)
-          )
-        }
+        renderItem={({ item }) => (
+          <View>
+            {renderPlace(item)}
+            {(activity || parent === 'all' || isSearch) && <ActivityDetails place={item} />}
+            <PlaceTools
+              card={item}
+              activity={activity?.id || intent}
+              city={location.city}
+              hide={overview ? () => daily.hide(item) : undefined}
+            />
+          </View>
+        )}
         ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
         ListHeaderComponent={
           <View style={{ gap: 10, paddingBottom: 10 }}>
@@ -507,6 +570,39 @@ export default function DiscoverScreen() {
                 ))}
               </View>
             ) : null}
+            {overview && (
+              <>
+                <Shortcuts
+                  search={(q) => {
+                    select('discover');
+                    setSearch(q);
+                  }}
+                  shuffle={daily.shuffle}
+                  canShuffle={daily.ranked.filter((c) => hasPhoto(c, broken) && c.openNow !== false).length > 1}
+                />
+                {daily.hero && (
+                  <DailyCover
+                    key={daily.hero.id}
+                    place={daily.hero}
+                    open={() => openPlace(daily.hero)}
+                    now={now}
+                    fail={onUnavailable}
+                    hide={() => daily.hide(daily.hero)}
+                  />
+                )}
+                {context.sky && (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() => void Linking.openURL('https://www.met.no/en').catch(() => {})}
+                  >
+                    <Text style={[styles.sectionSub, { fontSize: 13 }]}>
+                      {context.sky.temp}°C · {context.sky.rain ? 'Precipitation likely' : 'Local forecast'} ·
+                      MET Norway, CC BY 4.0 ↗
+                    </Text>
+                  </Pressable>
+                )}
+              </>
+            )}
             {home ? (
               <CategoryGrid groups={groups} open={navigate} />
             ) : (
@@ -534,23 +630,12 @@ export default function DiscoverScreen() {
             ) : null}
             {!choosing && (
               <>
-                {overview && shelves.picks.length ? (
-                  <PlaceShelf
-                    key={'picks' + lensKey}
-                    title="Picked for you"
-                    highlightFirst
-                    places={shelves.picks}
-                    renderPlace={renderPlace}
-                  />
-                ) : null}
-                {overview && shelves.rated.length ? (
-                  <PlaceShelf
-                    key={'rated' + lensKey}
-                    title="Highly rated"
-                    places={shelves.rated}
-                    renderPlace={renderPlace}
-                  />
-                ) : null}
+                {overview &&
+                  daily.sections
+                    .slice(0, 1)
+                    .map((section) => (
+                      <PlaceShelf key={lensKey + section.title} {...section} renderPlace={renderPlace} />
+                    ))}
                 {/* Live Show Drops & Tickets Rail - shown on main discover */}
                 {overview && !ticketsQuery.isError && ticketsQuery.isSuccess && !tickets.length ? (
                   <Pressable
@@ -575,13 +660,25 @@ export default function DiscoverScreen() {
                     <View style={styles.featureHead}>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={styles.sectionTitle}>
-                          {spec?.when ? 'Events · ' + spec.when : 'Coming up'}
+                          {spec?.when ? 'Events · ' + spec.when : 'Happening near you'}
                         </Text>
                         <Text style={styles.sectionSub}>Venue local time · In and around {location.city}</Text>
                       </View>
                     </View>
+                    {overview && (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={{ minHeight: 44, justifyContent: 'center' }}
+                        onPress={() => {
+                          navigate('events');
+                          pick('all-events');
+                        }}
+                      >
+                        <Text style={styles.cultureText}>See all upcoming events →</Text>
+                      </Pressable>
+                    )}
                     <AppleScrollRail contentContainerStyle={styles.featureRail}>
-                      {tickets.slice(0, overview ? 6 : 40).map((ticket) => (
+                      {tickets.slice(0, overview ? 8 : eventLimit).map((ticket) => (
                         <Pressable
                           key={ticket.id}
                           accessibilityRole="button"
@@ -593,16 +690,28 @@ export default function DiscoverScreen() {
                           }}
                           style={({ pressed }) => [styles.ticketDropCard, pressed && styles.pressed]}
                         >
-                          <View style={styles.ticketDropArt}>
-                            {ticket.imageUrl?.startsWith('https://') ? (
-                              <Image
-                                source={{ uri: ticket.imageUrl }}
-                                style={StyleSheet.absoluteFill}
-                                resizeMode="cover"
-                              />
-                            ) : null}
-                          </View>
+                          {ticket.imageUrl?.startsWith('https://') && (
+                            <View style={styles.ticketDropArt}>
+                              {ticket.imageUrl?.startsWith('https://') ? (
+                                <Image
+                                  source={{ uri: ticket.imageUrl }}
+                                  style={StyleSheet.absoluteFill}
+                                  resizeMode="cover"
+                                />
+                              ) : null}
+                            </View>
+                          )}
                           <View style={styles.ticketDropCopy}>
+                            {ticket.startsAt?.includes('T') &&
+                              Date.parse(ticket.startsAt) - now < 21600000 &&
+                              Date.parse(ticket.startsAt) > now && (
+                                <Text style={styles.cultureText}>
+                                  Starts in {Math.ceil((Date.parse(ticket.startsAt) - now) / 60000)} min
+                                </Text>
+                              )}
+                            {(ticket.distanceMeters ?? 0) > 35000 && (
+                              <Text style={styles.sectionSub}>Farther away · {ticket.city}</Text>
+                            )}
                             <View style={styles.ticketDropMetaRow}>
                               <Text style={styles.ticketDropSchedule} numberOfLines={2}>
                                 {formatEventSchedule(
@@ -630,15 +739,55 @@ export default function DiscoverScreen() {
                                 .join(' · ')}
                             </Text>
                             <Text style={styles.cultureText}>{ticket.actionLabel} ↗</Text>
+                            {['GoodGym', 'City of Toronto'].includes(ticket.source) && (
+                              <Text style={styles.sectionSub}>
+                                {ticket.source} ·{' '}
+                                {ticket.source === 'GoodGym' ? 'CC BY 4.0' : 'Open Government Licence'}
+                              </Text>
+                            )}
                             <AddToCalendar entry={cityEntry(ticket)} />
                           </View>
                         </Pressable>
                       ))}
                     </AppleScrollRail>
+                    {!overview && tickets.length > eventLimit && (
+                      <PrimaryButton
+                        label="Show more events"
+                        variant="secondary"
+                        onPress={() => setEventLimit((n) => n + 12)}
+                      />
+                    )}
                   </View>
                 ) : null}
 
-                {activity?.eventsOnly ? (
+                {overview && (
+                  <>
+                    <DailyFlow
+                      cards={daily.ranked}
+                      now={now}
+                      city={location.city}
+                      zone={zone}
+                      open={openPlace}
+                    />
+                    {daily.sections.slice(1).map((section) => (
+                      <PlaceShelf key={lensKey + section.title} {...section} renderPlace={renderPlace} />
+                    ))}
+                  </>
+                )}
+                {mainCards.some((c) => c.source === 'openstreetmap') && (
+                  <Pressable
+                    accessibilityRole="link"
+                    style={{ minHeight: 44, justifyContent: 'center' }}
+                    onPress={() =>
+                      void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {})
+                    }
+                  >
+                    <Text style={[styles.sectionSub, { fontSize: 13 }]}>
+                      Includes © OpenStreetMap contributors · ODbL ↗
+                    </Text>
+                  </Pressable>
+                )}
+                {eventOnly ? (
                   ticketsQuery.isLoading ? (
                     <ScreenLoading label="Finding events…" />
                   ) : !tickets.length && !ticketsQuery.isError ? (
@@ -672,6 +821,13 @@ export default function DiscoverScreen() {
                           spec.rated && '★ 4.5+',
                           spec.affordable && 'Low price',
                           spec.when,
+                          spec.indoor && 'Indoors',
+                          spec.noDrinks && 'No bars',
+                          spec.cap != null &&
+                            'Starting under ' +
+                              (country === 'GB' ? '£' : '$') +
+                              Number(spec.cap.toFixed(2)) +
+                              ' per person',
                         ]
                           .filter(Boolean)
                           .map((label) => (
@@ -744,7 +900,7 @@ export default function DiscoverScreen() {
                     : 'Could not refresh places. Your current results are still here.'}
                 </Text>
               ) : null}
-              {discovery.hasNextPage ? (
+              {!eventOnly && discovery.hasNextPage ? (
                 <PrimaryButton
                   label={discovery.isFetchNextPageError ? 'Try loading more again' : 'Load more places'}
                   variant="secondary"

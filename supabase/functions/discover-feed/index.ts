@@ -1,3 +1,4 @@
+import { publicEvents, measure } from '../_shared/discovery-daily.ts';
 import { eventArea } from '../_shared/event-area.ts';
 import {
   CORS_HEADERS,
@@ -95,7 +96,7 @@ function ticketmasterDateWindow(mode = "") {
   const now = new Date();
   const end = new Date(now);
   if (/tonight|today/i.test(mode)) {
-    end.setHours(end.getHours() + 18);
+    end.setHours(end.getHours() + 34);
   } else if (/weekend/i.test(mode)) {
     const day = end.getDay();
     const daysUntilMonday = (8 - day) % 7 || 7;
@@ -151,7 +152,7 @@ function normalizeEventCard(item: any): FeedCard {
     title: cleanText(item.title, "GTA event"),
     subtitle: [metadata.venue_name || item.description,metadata.address,item.city].filter(Boolean).join(', '),
     city: cleanText(item.city, "Greater Toronto Area"),
-    imageUrl: cleanText(item.image_url) || fallbackImageFor("event", category),
+    imageUrl: cleanText(item.image_url),
     statusLabel: isToday(startsAt) ? "Tonight" : formatDateLabel(startsAt),
     actionLabel: metadata.ticket_url ? "See tickets" : "Open",
     detailUrl:
@@ -199,7 +200,7 @@ function normalizeTicketmasterCard(event: any, city: string, country = "CA"): Fe
     minPrice: optionalNumber(price?.min),
     maxPrice: optionalNumber(price?.max),
     city: cleanText(venue?.city?.name || city || "Greater Toronto Area"),
-    imageUrl: cleanText(image?.url) || fallbackImageFor("event", category),
+    imageUrl: cleanText(image?.url),
     statusLabel: isToday(startsAt) ? "Tonight" : formatDateLabel(startsAt),
     actionLabel: "See tickets",
     detailUrl: cleanText(event.url),
@@ -265,7 +266,8 @@ function normalizeEntityPlaceCard(place: any): FeedCard {
 function mergeEvents(cards: FeedCard[], limit: number) {
   const seen = new Set<string>();
   return cards.filter(card => {
-    const key = card.detailUrl || card.id;
+    const key = [card.title.toLowerCase().replace(/[^a-z0-9]/g,''),card.city?.toLowerCase(),
+      card.startsAt ? Date.parse(card.startsAt) : card.id,card.subtitle?.split(',')[0].toLowerCase()].join('|');
     if (seen.has(key) || seen.has(card.id)) return false;
     seen.add(key);
     seen.add(card.id);
@@ -369,7 +371,9 @@ async function loadTicketmasterEventLane(input: {
   const local: FeedCard[] = (payload?._embedded?.events || [])
     .filter((event: any) => {
       const country = event._embedded?.venues?.[0]?.country?.countryCode;
-      if (country && country !== (input.country || 'CA')) return false;
+      if (country !== (input.country || 'CA')) return false;
+      if (/premier league|efl championship/i.test(event.name) || event.classifications?.some((c:any)=>
+        /soccer/i.test(c.genre?.name) && input.country==='GB')) return false;
       if (!event.id || seen.has(event.id) || !event.url?.startsWith('https://')) return false;
       if (['cancelled', 'canceled', 'postponed'].includes(event.dates?.status?.code)) return false;
       seen.add(event.id);
@@ -388,8 +392,8 @@ async function loadTicketmasterEventLane(input: {
         !/combo ticket|weekend pass|parking|add-on|package/i.test(event.title),
     )
     .slice(0, input.limit);
-  if (local.length >= 5 || input.radius || input.lat == null || input.lng == null) return local;
-  const nearby = await loadTicketmasterEventLane({ ...input, radius: 80 }).catch((error) => {
+  if (local.length >= 10 || input.radius || input.lat == null || input.lng == null) return local;
+  const nearby = await loadTicketmasterEventLane({ ...input, radius: 120 }).catch((error) => {
     if (!local.length) throw error;
     return [];
   });
@@ -532,29 +536,45 @@ Deno.serve(async (req) => {
     if (body.market !== undefined && !market) return jsonResponse({ error: "Invalid area" }, 422);
     const city = market?.name || payload.city || "GTA";
     const topic = cleanText(body.topic).slice(0, 80);
-    if (market || topic) {
+    if (market || topic || body.discovery === true) {
       const area = market || normalizeCityName(city);
       if (!area) return jsonResponse({ error: "Invalid area" }, 422);
       const country = market?.country || "CA";
-      const params = { city, lat: area.lat, lng: area.lng, country, limit: topic ? 40 : limit };
+      const params = { city, lat: area.lat, lng: area.lng, country, limit: 80 };
       const activity = cleanText(body.activity);
       const tagged: FeedCard[] = topic && /^[a-z0-9-]{1,80}$/.test(activity)
         ? ((await supabase.rpc('discovery_tagged_nearby', {
             p_tag: activity, p_country: country, p_lat: area.lat, p_lng: area.lng, p_events: true
           })).data || []).map((row: any) => ({ ...normalizeEventCard(row), activityId: activity }))
         : [];
-      const live = topic || market?.liveOnly
-        ? await loadTicketmasterEventLane({ ...params, topic }).catch(error => {
-          if (!tagged.length) throw error;
-          return [];
-        })
-        : await loadEventLane({ ...params, supabase });
-      const events = mergeEvents([...tagged,...live],params.limit);
+      const now = Date.now();
+      const window = /^this weekend|tonight|today$/.test(body.when) ? body.when : '';
+      const range = ticketmasterDateWindow(window);
+      let failed = false;
+      const [live, community] = await Promise.all([
+        loadTicketmasterEventLane({ ...params, topic, mode:window }).catch(() => {
+          failed = true;
+          return [] as FeedCard[];
+        }),
+        publicEvents(supabase,country,area.lat,area.lng,now-86400000,Date.parse(range.endDateTime),120).catch(()=>[])
+      ]);
+      // Only explicit reviewed tags bypass the client's activity evidence test.
+      const candidates: FeedCard[] = [...tagged,...live,...community];
+      const active = candidates.filter(e=>e.startsAt &&
+        (e.endsAt ? Date.parse(e.endsAt)>now : e.startsAt.length===10 || Date.parse(e.startsAt)>now));
+      const local = active.filter(e=>e.distanceMeters==null || e.distanceMeters<=35000);
+      const visible = local.length >= 10 && !topic ? local : active;
+      const merged = mergeEvents(visible,visible.length);
+      const events = merged.sort((a,b)=>Number((a.distanceMeters||0)>35000)-Number((b.distanceMeters||0)>35000))
+        .slice(0,topic?200:80);
+      await measure(supabase,country,city,'events-'+(/^[a-z0-9-]{1,80}$/.test(activity)?activity:'all'),
+        events,failed,startedAt,visible.length-merged.length,candidates.length-active.length).catch(()=>{});
+      if (failed && !events.length) throw new Error('Events temporarily unavailable');
       return jsonResponse(envelope({
         location: { city, country, province: area.provinceName },
         generatedAt: new Date().toISOString(),
         lanes: [{ id: 'shows-tickets', title: 'Shows near ' + city, label: 'Tickets', cards: events }],
-      }, { durationMs: Date.now() - startedAt, source: 'ticketmaster' }));
+      }, { durationMs: Date.now() - startedAt, source: 'discovery', partial:failed }));
     }
     const hasGps = Number.isFinite(payload.lat) && Number.isFinite(payload.lng);
 

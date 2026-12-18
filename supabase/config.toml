@@ -522,3 +522,6 @@ verify_jwt = false
 # Password sign-in starts before the member has a session.
 [functions.username-login]
 verify_jwt = false
+
+[functions.discovery-ops]
+verify_jwt = false

@@ -1,3 +1,4 @@
+import { openPlace, measure, forecast } from '../_shared/discovery-daily.ts';
 import { providerFailure, type ProviderFailure } from "../_shared/provider-status.ts";
 import { specificSearchTerm, discoveryUnderstanding } from "../_shared/planning-intent.ts";
 import {
@@ -616,7 +617,7 @@ async function googleCard(place: any, country: string, input: {req: Request; cit
       };
 }
 
-const placeFields = 'id,displayName,formattedAddress,addressComponents,location,types,googleMapsUri,photos,rating,userRatingCount,priceLevel,currentOpeningHours,utcOffsetMinutes';
+const placeFields = 'id,businessStatus,displayName,formattedAddress,addressComponents,location,types,googleMapsUri,photos,rating,userRatingCount,priceLevel,currentOpeningHours,utcOffsetMinutes';
 
 async function libraryCards(req: Request, db: ReturnType<typeof getSupabaseAdmin>, ids: unknown) {
   if (!Array.isArray(ids) || !ids.length || ids.length > 6 ||
@@ -639,13 +640,17 @@ async function libraryCards(req: Request, db: ReturnType<typeof getSupabaseAdmin
         if (!response.ok) return null;
         const place = await response.json();
         const country = place.addressComponents?.find((c:any) => c.types?.includes('country'))?.shortText;
-        if (!['CA','GB'].includes(country) || 'google:' + place.id !== id) return null;
+        if (place.businessStatus?.startsWith('CLOSED') || !['CA','GB'].includes(country) || 'google:' + place.id !== id) return null;
         return presentV2Card(await googleCard(place,country,{req,city:''}));
       } catch { return null; }
     }
     const result = await db.from('location_entities').select('id,entity_id,entity_type,title,category,description,city,latitude,longitude,starts_at,country_code')
       .eq('status','published').in('country_code',['CA','GB']).or('id.eq.'+id+',entity_id.eq.'+id).limit(1).maybeSingle();
-    if (!result.data) return null;
+    if (!result.data) {
+      const {data}=await db.from('discovery_open_places').select('*').eq('id',id)
+        .gte('refreshed',new Date(Date.now()-35*86400000).toISOString()).maybeSingle();
+      return data ? openPlace(data) : null;
+    }
     const card = ownedCard(result.data);
     const [hydrated] = await hydrateOwnedCardPhotos(req,db,[card],false);
     return {...hydrated,country:result.data.country_code};
@@ -721,7 +726,7 @@ async function googleLiveSearch(input: {
           "Content-Type": "application/json",
           "X-Goog-Api-Key": key,
           "X-Goog-FieldMask":
-            'nextPageToken,' + (placeFields + (input.activity ? ',priceRange,websiteUri,internationalPhoneNumber,editorialSummary,outdoorSeating,servesBrunch,liveMusic' : '')).split(',').map(f => 'places.' + f).join(','),
+            'nextPageToken,' + (placeFields + (input.activity || !input.mapArea ? ',priceRange,websiteUri,internationalPhoneNumber,editorialSummary,outdoorSeating,servesBrunch,liveMusic' : '')).split(',').map(f => 'places.' + f).join(','),
         },
         body: JSON.stringify(body),
       },
@@ -743,7 +748,7 @@ async function googleLiveSearch(input: {
   const results = await Promise.all(
     (data.places || []).filter((place: any) => {
       const component = (type: string) => place.addressComponents?.find((item: any) => item.types?.includes(type));
-      if (!place.id || component('country')?.shortText !== country) return false;
+      if (place.businessStatus?.startsWith('CLOSED') || !place.id || component('country')?.shortText !== country) return false;
       if (box) return inArea(box, place.location?.latitude, place.location?.longitude);
       const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
       return centerLat === undefined || (distance !== undefined && distance <= 50000);
@@ -1043,6 +1048,18 @@ async function v2ExploreResponse(input: {
   );
   const skipOwned = !!input.livePageToken;
   const country = city.country || 'CA';
+  const daily = isInitialPage && !box && !cultureSlug && !featureSlugs.length && !category;
+  const weather = daily && intent.id === 'discover' && !input.activity
+    ? forecast(supabase, city.lat, city.lng).catch(()=>undefined) : undefined;
+  const backup = daily && Number.isFinite(city.lat) && Number.isFinite(city.lng) && (input.activity || ['discover','search'].includes(intent.id))
+    ? supabase.rpc('discovery_local_places', {
+      p_country:country, p_lat:city.lat, p_lng:city.lng, p_km:input.expandNearby?50:25,
+      p_tag:input.activity && input.activity!=='all-places'?input.activity:null,
+      p_text:input.activity || !query || /^(?:free )?things to do$/i.test(query)?null:query
+    }).then(({data,error})=>{
+      if(error) console.warn('Open place index unavailable', error.code);
+      return (data||[]).map((row:OwnedResult)=>openPlace(row.item,row.meters));
+    }) : [];
   let catalogueFailure = false;
   const cached = skipOwned ? null : await readLocationCache(supabase, cacheKey);
   let primaryRows: OwnedResult[] = [];
@@ -1242,6 +1259,36 @@ async function v2ExploreResponse(input: {
       for (const card of cards) if (approved.has(card.id)) card.features = [...(card.features || []),'culture:'+cultureSlug];
     }
   }
+  let duplicates = 0;
+  if (daily) {
+    const existing = [...allCards, ...nearby, ...recommended];
+    for (const card of await backup) {
+      const match = existing.find(other => other.type==='place' && normalizedName(other.title) === normalizedName(card.title)
+        && (metersBetween(other.latitude,other.longitude,card.latitude,card.longitude) ?? Infinity) < 65);
+      if(match) {
+        if(input.activity && card.features.includes('activity:'+input.activity))
+          match.features=[...new Set([...(match.features||[]),'activity:'+input.activity])];
+        duplicates++;
+        continue;
+      }
+      existing.push(card);
+      allCards.push(card);
+    }
+    if (intent.id==='discover' && !input.activity && allCards.length) {
+      const {data}=await supabase.rpc('discovery_trends',{p_places:allCards.map(c=>c.canonicalId||c.id)});
+      for(const row of data||[]) {
+        const card=allCards.find(c=>(c.canonicalId||c.id)===row.place_id);
+        if(card) {
+          card.popular = true;
+          card.trending = Number(row.recent)>Number(row.previous);
+        }
+      }
+    }
+  }
+  if (isInitialPage && !box) {
+    await measure(supabase,country,city.name,input.activity || intent.id,allCards,
+      !!liveSearchFailure||catalogueFailure,started,duplicates).catch(()=>{});
+  }
   // Bounded dimensions only. Never log search terms, account IDs or GPS.
   console.info("discovery_quality", JSON.stringify({
     country, intent:intent.id, lens:!!cultureSlug, cached:!!cached, catalogueFailure,
@@ -1278,6 +1325,7 @@ async function v2ExploreResponse(input: {
     recommended: v2Lane(recommended),
     all: v2Lane(allCards.map(present), nextCursor),
     meta: {
+      weather: await weather,
       catalogueFailure,
       ownedResultCount: allRows.filter(visible).length,
       liveCuratedResultCount: liveCount,

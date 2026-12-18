@@ -85,7 +85,7 @@ export default function PlaceDetailScreen() {
 
   const detail = useQuery({
     queryKey: ['place-detail', canonicalId],
-    enabled: Boolean(canonicalId),
+    enabled: Boolean(canonicalId) && cached?.source !== 'openstreetmap',
     queryFn: ({ signal }) => getPlaceDetail(canonicalId, signal),
     retry: (failureCount, error) => {
       const status = (error as { status?: number }).status;
@@ -125,7 +125,9 @@ export default function PlaceDetailScreen() {
           <ScreenMessage
             title="Place unavailable"
             body={canonicalId ? 'We couldn’t load the details.' : 'Find this place again in Discover.'}
-            action={canonicalId ? <PrimaryButton label="Try again" onPress={() => detail.refetch()} /> : undefined}
+            action={
+              canonicalId ? <PrimaryButton label="Try again" onPress={() => detail.refetch()} /> : undefined
+            }
           />
         )}
       </View>
@@ -160,7 +162,11 @@ export default function PlaceDetailScreen() {
   const summary = clean(reviewed?.summary) || clean(card.description);
   const band = priceBand(card);
   const price =
-    band === 0 ? 'Free' : band > 0 ? (card.country === 'GB' ? '£' : '$').repeat(band) : clean(reviewed?.price_band);
+    band === 0
+      ? 'Free'
+      : band > 0
+        ? (card.country === 'GB' ? '£' : '$').repeat(band)
+        : clean(reviewed?.price_band);
   const rating = card.providerRating ?? card.community?.ratingAverage;
   const count = card.providerRating != null ? card.providerRatingCount : card.community?.ratingCount;
   const ratedBy = card.providerRating != null ? 'Google Maps' : 'Echoo';
@@ -223,7 +229,9 @@ export default function PlaceDetailScreen() {
           accessibilityLabel="Share place"
           style={s.icon}
           onPress={() =>
-            void Share.share({ message: card.title + '\n' + url }).catch(() => Alert.alert('Could not share place'))
+            void Share.share({ message: card.title + '\n' + url }).catch(() =>
+              Alert.alert('Could not share place'),
+            )
           }
         >
           <Share2 size={19} color={Colors.ink} />
@@ -243,7 +251,29 @@ export default function PlaceDetailScreen() {
             {card.title}
           </Text>
           {facts ? <Text style={s.name}>{facts}</Text> : null}
-          {card.source === 'google_places' && !card.providerRating ? <Text style={s.note}>Google Maps</Text> : null}
+          {card.source === 'openstreetmap' && safeLink(card.sourceLink) && (
+            <DetailRow
+              label="© OpenStreetMap contributors"
+              note="View the source listing · ODbL"
+              onPress={() => visit(safeLink(card.sourceLink))}
+            />
+          )}
+          {safeLink(card.website) && (
+            <DetailRow label="Website" onPress={() => visit(safeLink(card.website))} />
+          )}
+          {safeLink(card.bookingUrl) && (
+            <DetailRow label="Book" onPress={() => visit(safeLink(card.bookingUrl))} />
+          )}
+          {card.phone && (
+            <DetailRow
+              label="Call"
+              note={card.phone}
+              onPress={() => visit('tel:' + card.phone!.replace(/[^+0-9]/g, ''))}
+            />
+          )}
+          {card.source === 'google_places' && !card.providerRating ? (
+            <Text style={s.note}>Google Maps</Text>
+          ) : null}
           {card.startsAt && Number.isFinite(Date.parse(card.startsAt)) ? (
             <Text style={s.name}>{new Date(card.startsAt).toLocaleString()}</Text>
           ) : null}
@@ -339,10 +369,17 @@ export default function PlaceDetailScreen() {
             />
           ) : null}
           {eligibleListing(card) && (
-            <PrimaryButton label="Link Up here" variant="quiet" onPress={() => {
-              cachePlace(card);
-              router.push({ pathname: '/(tabs)/link-up', params: { venue: venueId(card), request: String(Date.now()) } });
-            }} />
+            <PrimaryButton
+              label="Link Up here"
+              variant="quiet"
+              onPress={() => {
+                cachePlace(card);
+                router.push({
+                  pathname: '/(tabs)/link-up',
+                  params: { venue: venueId(card), request: String(Date.now()) },
+                });
+              }}
+            />
           )}
         </View>
         {events.length ? (
@@ -359,7 +396,12 @@ export default function PlaceDetailScreen() {
                       .filter(Boolean)
                       .join(' · ')}
                     onPress={() =>
-                      calendar({ ...schedule([card], card.city), title: clean(event.title), kind: 'Event', start })
+                      calendar({
+                        ...schedule([card], card.city),
+                        title: clean(event.title),
+                        kind: 'Event',
+                        start,
+                      })
                     }
                   />
                   {ticket ? (
@@ -439,7 +481,12 @@ const s = StyleSheet.create({
   },
   content: { paddingHorizontal: 18, paddingBottom: 28, gap: 18 },
   panel: { backgroundColor: Colors.surface, borderRadius: 20, paddingHorizontal: 16 },
-  item: { paddingVertical: 15, gap: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: Colors.border },
+  item: {
+    paddingVertical: 15,
+    gap: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.border,
+  },
   toggle: { minHeight: 44, justifyContent: 'center' },
   category: { fontFamily: Fonts.uiSemiBold, color: Colors.peach, fontSize: 14, textTransform: 'capitalize' },
   title: { fontFamily: Fonts.display, fontSize: 33, letterSpacing: -0.7, color: Colors.ink },

@@ -36,6 +36,11 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  firstSeen?: string;
+  opened?: string;
+  trending?: boolean;
+  popular?: boolean;
+  sourceLink?: string;
   activitySummary?: string;
   website?: string;
   phone?: string;
@@ -90,6 +95,7 @@ export interface DiscoveryLane {
 }
 
 export interface DiscoveryFeed {
+  weather?: {temp:number;rain:boolean;time:string};
   liveSearch?: { status: string; reason?: string };
   understanding?: { searchTerm: string; notices: string[]; canPlan: boolean };
   supported: boolean;
