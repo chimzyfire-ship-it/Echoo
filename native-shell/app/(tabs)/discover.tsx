@@ -1,3 +1,4 @@
+import { EventCredit } from '@/src/components/event-credit';
 import { TourPressable, TourScroll, useWalkthrough } from '@/src/components/first-use/walkthrough';
 import { PlaceCredit } from '@/src/components/place-credit';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -746,12 +747,7 @@ export default function DiscoverScreen() {
                                 .join(' · ')}
                             </Text>
                             <Text style={styles.cultureText}>{ticket.actionLabel} ↗</Text>
-                            {['GoodGym', 'City of Toronto'].includes(ticket.source) && (
-                              <Text style={styles.sectionSub}>
-                                {ticket.source} ·{' '}
-                                {ticket.source === 'GoodGym' ? 'CC BY 4.0' : 'Open Government Licence'}
-                              </Text>
-                            )}
+                            <EventCredit source={ticket.source} />
                             <AddToCalendar entry={cityEntry(ticket)} />
                           </View>
                         </Pressable>

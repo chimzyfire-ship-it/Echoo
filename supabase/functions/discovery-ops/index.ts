@@ -21,7 +21,7 @@ Deno.serve(async req=>{
     if(authorized(req,'ONTARIO_INGESTION_SECRET','x-ingestion-secret')){
       const {kind,rows,source,began}=await req.json();
       const places=kind==='places';
-      if(kind==='finish' && ['GoodGym','City of Toronto'].includes(source)
+      if(kind==='finish' && ['GoodGym','City of Toronto','City of Red Deer'].includes(source)
         && Date.parse(began)>Date.now()-3600000 && Date.parse(began)<=Date.now()){
         const {error}=await db.from('discovery_public_events').delete().eq('source',source).lt('refreshed',began);
         if(error) throw new Error();

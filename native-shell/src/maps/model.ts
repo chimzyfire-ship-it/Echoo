@@ -41,6 +41,35 @@ export function regionAround(point: LatLng, span = 0.017): Region {
   return { latitude: point.latitude, longitude: point.longitude, latitudeDelta: span, longitudeDelta: span };
 }
 
+export function pinRegion(point: LatLng): Region {
+  const span = 0.036;
+  return {
+    ...regionAround(point, span),
+    longitudeDelta: span / Math.max(0.15, Math.cos((point.latitude * Math.PI) / 180)),
+  };
+}
+
+export function sameRegion(a: Region, b: Region, tolerance = 0.002) {
+  const lat = Math.max(a.latitudeDelta, b.latitudeDelta) * tolerance;
+  const lng = Math.max(a.longitudeDelta, b.longitudeDelta) * tolerance;
+  return (
+    Math.abs(a.latitude - b.latitude) <= lat &&
+    Math.abs(a.longitude - b.longitude) <= lng &&
+    Math.abs(a.latitudeDelta - b.latitudeDelta) <= lat &&
+    Math.abs(a.longitudeDelta - b.longitudeDelta) <= lng
+  );
+}
+
+export function metersFrom(origin: LatLng, point: LatLng) {
+  const rad = Math.PI / 180;
+  const a =
+    Math.sin(((origin.latitude - point.latitude) * rad) / 2) ** 2 +
+    Math.cos(origin.latitude * rad) *
+      Math.cos(point.latitude * rad) *
+      Math.sin(((origin.longitude - point.longitude) * rad) / 2) ** 2;
+  return 12742000 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
 export function bounds(region: Region): SearchArea {
   const { latitude: y, longitude: x, latitudeDelta: h, longitudeDelta: w } = region;
   const round = (n: number) => Math.round(n * 1e5) / 1e5;
@@ -177,7 +206,11 @@ export function clusters(items: MapItem[], region: Region, width: number, height
   for (const item of items) {
     if (!inside(item, visible)) continue;
     const group = groups.find(
-      (g) => Math.hypot((g.longitude - item.longitude) * dx, (g.latitude - item.latitude) * dy) < space,
+      (g) =>
+        Math.hypot(
+          (g.longitude - item.longitude) * dx * (g.items.length > 1 ? 0.68 : 1),
+          (g.latitude - item.latitude) * dy,
+        ) < space,
     );
     if (!group) groups.push({ latitude: item.latitude, longitude: item.longitude, items: [item] });
     else {
@@ -240,15 +273,7 @@ export function opening(place: DiscoveryCard, now: number) {
 export function passesFilters(item: MapItem, filters: Filters, origin: LatLng, now: number) {
   const place = item.place;
   if (!place) return true;
-  if (filters.radius) {
-    const rad = Math.PI / 180;
-    const a =
-      Math.sin(((origin.latitude - item.latitude) * rad) / 2) ** 2 +
-      Math.cos(origin.latitude * rad) *
-        Math.cos(item.latitude * rad) *
-        Math.sin(((origin.longitude - item.longitude) * rad) / 2) ** 2;
-    if (12742000 * Math.asin(Math.min(1, Math.sqrt(a))) > filters.radius) return false;
-  }
+  if (filters.radius && metersFrom(origin, item) > filters.radius) return false;
   if (filters.budget != null && Math.min(priceBand(place), 3) !== filters.budget) return false;
   if (filters.rated && (place.providerRating ?? place.community?.ratingAverage ?? 0) < 4) return false;
   if (

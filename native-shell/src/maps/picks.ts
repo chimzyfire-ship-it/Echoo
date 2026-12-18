@@ -18,6 +18,8 @@ export function eventPins(events: TicketSaleItem[], country: 'GB' | 'CA'): Disco
         canonicalId: null,
         type: 'event' as const,
         source: 'event_feed',
+        eventSource: event.source,
+        venueTimeZone: event.venueTimeZone,
         title: event.title,
         latitude: event.latitude,
         longitude: event.longitude,
@@ -32,7 +34,7 @@ export function eventPins(events: TicketSaleItem[], country: 'GB' | 'CA'): Disco
         bookingUrl: event.detailUrl,
         minPrice: event.minPrice,
         maxPrice: event.maxPrice,
-        distanceMeters: null,
+        distanceMeters: event.distanceMeters ?? null,
         community: null,
         placement: null,
         image: /^https:\/\//i.test(event.imageUrl)

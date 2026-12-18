@@ -107,6 +107,12 @@ test('ranked catalogue includes Canadian and UK markets outside Ontario', async 
       req:new Request('https://echoo.test/functions/v1/explore-search'),
       supabase:{rpc:async (rpc,args)=>{
         if (rpc==='discovery_measure') return {error:null};
+        if (rpc==='discovery_local_places') {
+          assert.equal(args.p_text,'restaurant');
+          assert.equal(args.p_country,country);
+          assert.equal(args.p_lat,lat);
+          return {data:[]};
+        }
         assert.equal(rpc,'search_discovery_owned_entities_v3');
         assert.equal(args.p_country,country);
         assert.equal(args.p_city,name);
@@ -122,4 +128,32 @@ test('ranked catalogue includes Canadian and UK markets outside Ontario', async 
     assert.equal(result.all.items[0].country,country);
     assert.equal(result.all.items[0].title,'Local Kitchen');
   }
+});
+
+test('area cafés use local records and retain independent map coordinates for a provider duplicate', async () => {
+  const lat = 52.2681, lng = -113.8112;
+  const venue = { id: 'osm-real-id', title: 'Corner Coffee', lat, lng, country: 'CA',
+    city: 'Red Deer', ref: 'node/123', kind: 'cafe', details: {}, tags: ['cafes-specialty-coffee'] };
+  const {v2ExploreResponse} = backend(async () => Response.json({ places: [{
+    id: 'provider-cafe', displayName: { text: venue.title }, types: ['cafe'],
+    location: { latitude: lat, longitude: lng }, addressComponents: [{ types: ['country'], shortText: 'CA' }],
+  }] }));
+  const reply = await v2ExploreResponse({
+    req: new Request('https://echoo.test/functions/v1/explore-search'),
+    supabase: { rpc: async (name, args) => {
+      if (name === 'discovery_local_places') {
+        assert.equal(args.p_text, 'cafe');
+        assert.ok(Math.abs(args.p_lat - lat) < 0.00001);
+        return { data: [{ item: venue, meters: 0 }, { item: { ...venue, lat: lat + 0.2, id: 'outside' }, meters: 22200 }] };
+      }
+      return { data: [] };
+    } },
+    city: { name: 'Red Deer', country: 'CA', lat, lng, coverageLevel: 'municipality' },
+    query: 'coffee shops', intent: { id: 'cafes' }, cityFilter: null, limit: 20,
+    mapArea: { south: lat - .015, north: lat + .015, west: lng - .02, east: lng + .02 },
+    radiusMeters: 2300, featureSlugs: [], preferenceFeatureSlugs: [], includeLiveFallback: true,
+  });
+  assert.equal(reply.location.scope, 'map_area');
+  assert.deepEqual(Array.from(reply.all.items, item => item.id), ['google:provider-cafe']);
+  assert.equal(reply.meta.mapAlternates['google:provider-cafe'].source, 'openstreetmap');
 });

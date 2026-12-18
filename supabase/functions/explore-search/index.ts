@@ -1,3 +1,4 @@
+import { openPlaceFilter } from '../_shared/open-place-filter.ts';
 import { openPlace, measure, forecast } from '../_shared/discovery-daily.ts';
 import { providerFailure, type ProviderFailure } from "../_shared/provider-status.ts";
 import { specificSearchTerm, discoveryUnderstanding } from "../_shared/planning-intent.ts";
@@ -1048,17 +1049,21 @@ async function v2ExploreResponse(input: {
   );
   const skipOwned = !!input.livePageToken;
   const country = city.country || 'CA';
-  const daily = isInitialPage && !box && !cultureSlug && !featureSlugs.length && !category;
+  const local = isInitialPage && !cultureSlug && !featureSlugs.length && !category;
+  const daily = local && !box;
   const weather = daily && intent.id === 'discover' && !input.activity
     ? forecast(supabase, city.lat, city.lng).catch(()=>undefined) : undefined;
-  const backup = daily && Number.isFinite(city.lat) && Number.isFinite(city.lng) && (input.activity || ['discover','search'].includes(intent.id))
+  const openFilter = local ? openPlaceFilter(intent.id, query, input.activity) : null;
+  const anchorLat = box ? (box.north + box.south) / 2 : city.lat;
+  const anchorLng = box ? (box.east + box.west) / 2 : city.lng;
+  const backup = openFilter && Number.isFinite(anchorLat) && Number.isFinite(anchorLng)
     ? supabase.rpc('discovery_local_places', {
-      p_country:country, p_lat:city.lat, p_lng:city.lng, p_km:input.expandNearby?50:25,
-      p_tag:input.activity && input.activity!=='all-places'?input.activity:null,
-      p_text:input.activity || !query || /^(?:free )?things to do$/i.test(query)?null:query
-    }).then(({data,error})=>{
-      if(error) console.warn('Open place index unavailable', error.code);
-      return (data||[]).map((row:OwnedResult)=>openPlace(row.item,row.meters));
+      p_country: country, p_lat: anchorLat, p_lng: anchorLng,
+      p_km: box ? Math.ceil(radiusMeters / 1000) : input.expandNearby ? 50 : 25,
+      ...openFilter,
+    }).then(({data,error}) => {
+      if (error) console.warn('Open place index unavailable', error.code);
+      return (data || []).map((row: OwnedResult) => openPlace(row.item, row.meters));
     }) : [];
   let catalogueFailure = false;
   const cached = skipOwned ? null : await readLocationCache(supabase, cacheKey);
@@ -1260,12 +1265,17 @@ async function v2ExploreResponse(input: {
     }
   }
   let duplicates = 0;
-  if (daily) {
+  // Keep a single list result. Apple Maps can independently render the
+  // open-data record when the richer list entry is provider-restricted.
+  const mapAlternates: Record<string, ReturnType<typeof openPlace>> = {};
+  if (local) {
     const existing = [...allCards, ...nearby, ...recommended];
     for (const card of await backup) {
+      if (box && !inArea(box, card.latitude, card.longitude)) continue;
       const match = existing.find(other => other.type==='place' && normalizedName(other.title) === normalizedName(card.title)
         && (metersBetween(other.latitude,other.longitude,card.latitude,card.longitude) ?? Infinity) < 65);
       if(match) {
+        if (match.source === 'google_places') mapAlternates[match.id] = card;
         if(input.activity && card.features.includes('activity:'+input.activity))
           match.features=[...new Set([...(match.features||[]),'activity:'+input.activity])];
         duplicates++;
@@ -1325,6 +1335,7 @@ async function v2ExploreResponse(input: {
     recommended: v2Lane(recommended),
     all: v2Lane(allCards.map(present), nextCursor),
     meta: {
+      mapAlternates: Object.keys(mapAlternates).length ? mapAlternates : undefined,
       weather: await weather,
       catalogueFailure,
       ownedResultCount: allRows.filter(visible).length,

@@ -453,3 +453,14 @@ test('area popularity counts only verified organic trends and surprise respects 
   assert.equal(mapPicks.trendingCount({items:picks}),2);
   assert.equal(mapPicks.surprisePool(picks,moment,'a').map(i=>i.id).join(','),'b');
 });
+
+test('a search pin covers a neighbourhood consistently in Alberta and the UK', () => {
+  for (const [point, country] of [[london, 'GB'], [{ latitude: 52.2681, longitude: -113.8112 }, 'CA']]) {
+    const region = geo.pinRegion(point);
+    assert.equal(geo.areaIssue(region, country), '');
+    assert.ok(geo.inside(point, geo.bounds(region)));
+    assert.ok(geo.metersFrom(point, { ...point, longitude: point.longitude + region.longitudeDelta / 2 }) > 1900);
+    assert.ok(geo.sameRegion(region, { ...region, latitude: region.latitude + 0.00001 }));
+    assert.ok(!geo.sameRegion(region, { ...region, latitude: region.latitude + 0.001 }));
+  }
+});

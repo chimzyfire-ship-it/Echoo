@@ -1,6 +1,7 @@
 import { uberUrl } from './flow';
 import { distanceText } from '../services/place-presentation';
 import { cost as admission } from '../services/activities';
+import { EventCredit } from '../components/event-credit';
 import { PlaceCredit } from '../components/place-credit';
 import { useRouter } from 'expo-router';
 import { Alert, Image, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,19 +20,35 @@ type Props = {
   item: MapItem;
   locate?: () => void;
   distance: boolean;
+  pinDistance?: number;
   preview?: boolean;
   zone: string;
   toggleFlow?: (item: MapItem) => void;
   stop?: number;
 };
-export function PlaceRow({ item, locate, distance, highlight, preview, zone, toggleFlow, stop }: Props) {
+export function PlaceRow({
+  item,
+  locate,
+  distance,
+  highlight,
+  preview,
+  pinDistance,
+  zone,
+  toggleFlow,
+  stop,
+}: Props) {
   const router = useRouter();
   const calendar = useOpenCalendar();
   const { place, plan, title, address, latitude, longitude } = item;
   const { image, fail } = useDiscoveryImage(place);
   const { Icon, color } = pinKind(item);
   const meters = place?.distanceMeters;
-  const far = distance ? distanceText(meters ?? null, place?.country) : '';
+  const far =
+    pinDistance !== undefined
+      ? distanceText(pinDistance, place?.country) + ' from pin'
+      : distance
+        ? distanceText(meters ?? null, place?.country)
+        : '';
   const band = place ? priceBand(place) : -1;
   const currency = place?.country === 'GB' ? '£' : '$';
   const rating = place?.providerRating ?? place?.community?.ratingAverage;
@@ -47,7 +64,7 @@ export function PlaceRow({ item, locate, distance, highlight, preview, zone, tog
     place?.type === 'event' && place.startsAt && Number.isFinite(Date.parse(place.startsAt))
       ? place.startsAt.includes('T')
         ? new Date(place.startsAt).toLocaleString(undefined, {
-            timeZone: zone,
+            timeZone: place.venueTimeZone || zone,
             month: 'short',
             day: 'numeric',
             hour: 'numeric',
@@ -145,7 +162,8 @@ export function PlaceRow({ item, locate, distance, highlight, preview, zone, tog
           </View>
         )}
       </View>
-      <PlaceCredit source={place?.source} image={image} />
+      <PlaceCredit source={place?.source} image={image} grouped={preview} />
+      <EventCredit source={place?.eventSource} />
       <View style={[s.row, { flexWrap: 'wrap' }]}>
         <Pressable
           style={[s.action, { backgroundColor: Colors.peach }]}

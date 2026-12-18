@@ -116,6 +116,7 @@ const featured: Array<[Market['country'], string, string, number, number]> = [
   ['CA', 'Quebec', 'Quebec City', 46.8139, -71.208],
   ['CA', 'Alberta', 'Calgary', 51.0447, -114.0719],
   ['CA', 'Alberta', 'Edmonton', 53.5461, -113.4938],
+  ['CA', 'Alberta', 'Red Deer', 52.2681, -113.8112],
   ['CA', 'Manitoba', 'Winnipeg', 49.8951, -97.1384],
   ['CA', 'Saskatchewan', 'Saskatoon', 52.1332, -106.67],
   ['CA', 'Saskatchewan', 'Regina', 50.4452, -104.6189],

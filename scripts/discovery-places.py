@@ -15,6 +15,8 @@ import osmium
 TYPES = {
     'amenity': {
         'cafe': 'cafes-specialty-coffee', 'restaurant': 'food', 'ice_cream': 'ice-cream-parlours',
+        'fast_food': 'food', 'pub': '', 'bar': '', 'biergarten': '', 'marketplace': '',
+        'music_venue': 'live-music-venues', 'library': '',
         'nightclub': 'nightclubs', 'theatre': 'theatre-cultural-performances',
         'boat_rental': 'boat-rentals', 'cinema': '', 'arts_centre': '', 'planetarium': 'planetariums',
     },
@@ -93,7 +95,9 @@ def candidates(path):
 
 def extract(path):
     area = path.name.split('.')[0]
-    buckets = collections.defaultdict(list)
+    # Retain every distinct venue. Search already limits the response by
+    # distance and category. A geographic quota drops entire neighbourhoods.
+    venues = {}
     today = datetime.date.today().isoformat()
     for lat, lng, ref, t, (kind, tags) in candidates(path):
         country = 'GB' if lng > -10 else 'CA'
@@ -127,22 +131,11 @@ def extract(path):
         record = dict(id=str(uuid.uuid5(uuid.NAMESPACE_URL, 'https://www.openstreetmap.org/' + ref)),
                       ref=ref, country=country, lat=lat, lng=lng, title=name, city=city, kind=kind,
                       tags=tags, details=details)
-        # Balance by geography and category so rural venues survive a cap.
-        cell = (math.floor(lat*10), math.floor(lng*6), kind)
-        buckets[cell].append(record)
-    seen = set()
-    for rows in buckets.values():
-        rows.sort(key=lambda r: (-len(r['details']), r['ref']))
-        count = 0
-        for record in rows:
-            key = (record['title'].casefold(), round(record['lat'], 3), round(record['lng'], 3))
-            if key in seen:
-                continue
-            seen.add(key)
-            yield record
-            count += 1
-            if count >= (3 if record['kind'] in ('restaurant', 'cafe', 'park', 'bakery') else 6):
-                break
+        key = (name.casefold(), round(lat, 3), round(lng, 3))
+        prior = venues.get(key)
+        if not prior or len(details) > len(prior['details']):
+            venues[key] = record
+    yield from venues.values()
 
 
 if __name__ == '__main__':
