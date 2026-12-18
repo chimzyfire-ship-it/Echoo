@@ -68,6 +68,7 @@ export function searchActivities(category: Category, input: string) {
 // Never use addresses, search terms or generic provider rank as proof.
 export function matchesActivity(a: Activity, item: DiscoveryCard | TicketSaleItem) {
   const place = 'features' in item;
+  if (a.id === 'football' && (!place || item.type !== 'place')) return false;
   if (!place && a.id === allEvents.id) return true;
   if (place && item.features.includes('activity:' + a.id)) return true;
   const text =

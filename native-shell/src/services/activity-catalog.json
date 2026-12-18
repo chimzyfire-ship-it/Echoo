@@ -87,7 +87,7 @@
     {"id": "running-tracks", "label": "Running Tracks", "query": "athletics running tracks", "terms": ["running track", "athletics track", "athletic track", "track and field"], "group": "Free or low-cost ideas"},
     {"id": "skate-parks", "label": "Skate Parks", "query": "skate parks", "terms": ["skate park", "skatepark", "skateboard park"], "group": "Free or low-cost ideas"},
     {"id": "outdoor-fitness-parks", "label": "Outdoor Fitness Parks", "query": "outdoor gyms", "terms": ["outdoor gym", "outdoor fitness", "calisthenics", "fitness park"], "group": "Free or low-cost ideas"},
-    {"id": "football", "label": "Football", "query": "football stadiums", "terms": ["football", "soccer", "fc", "afc", "old trafford", "anfield", "emirates stadium", "wembley stadium"], "canada": "soccer fields", "topic": "football"},
+    {"id": "football", "label": "Football", "query": "football stadiums", "terms": ["football", "soccer", "fc", "afc", "old trafford", "anfield", "emirates stadium", "wembley stadium"], "canada": "soccer fields"},
     {"id": "ice-hockey", "label": "Ice Hockey", "query": "ice hockey arenas", "terms": ["hockey"], "topic": "hockey"},
     {"id": "curling", "label": "Curling", "query": "curling clubs", "terms": ["curling"]},
     {"id": "padel", "label": "Padel", "query": "padel courts", "terms": ["padel"]},

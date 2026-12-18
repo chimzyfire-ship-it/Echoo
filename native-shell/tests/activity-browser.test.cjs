@@ -90,34 +90,14 @@ test('ongoing events expire at the end and date-only listings use the local day'
   assert.ok(api.activeEvent({ startsAt: '2026-12-18' }, now, 'America/Toronto'));
   assert.ok(!api.activeEvent({ startsAt: '2026-12-18' }, now, 'Europe/London'));
 });
-test('fixture parser keeps scheduled games, home side first, UK summer time, stadium and badge', () => {
-  const { readBoard, ukDate } = load('../src/services/football.ts');
-  assert.equal(ukDate(new Date('2026-08-01T23:30:00Z')), '20260802');
-  const match = {
-    id: '1',
-    date: '2026-08-01T15:00Z',
-    status: { type: { name: 'STATUS_SCHEDULED' } },
-    competitions: [
-      {
-        venue: { fullName: 'Park' },
-        competitors: [
-          { homeAway: 'away', team: { displayName: 'A' } },
-          { homeAway: 'home', team: { displayName: 'B', logo: 'badge' } },
-        ],
-      },
-    ],
-  };
-  const result = readBoard(
-    {
-      events: [match, { ...match, id: '2', status: { type: { name: 'STATUS_POSTPONED' } } }],
-      leagues: [{ calendar: ['2026-08-01', '2026-08-03', '2026-08-03'] }],
-    },
-    '20260801',
-  );
-  assert.equal(result.matches.length, 1);
-  assert.equal(result.matches[0].home.logo, 'badge');
-  assert.equal(result.matches[0].stadium, 'Park');
-  assert.deepEqual(result.dates, ['20260803']);
+test('Football only returns local places and never requests a match feed', () => {
+  const football = tag('football');
+  const venue = { title: 'City Football Centre', category: 'soccer field', features: [], type: 'place' };
+  assert.equal(football.topic, undefined);
+  assert.ok(api.matchesActivity(football, venue));
+  assert.ok(!api.matchesActivity(football, { ...venue, type: 'event' }));
+  assert.ok(!api.matchesActivity(football, { title: 'Football match', category: 'Sports' }));
+  assert.equal(load('../src/services/discover-categories.ts').showsTicketRail('football'), false);
 });
 
 const area = load('../../supabase/functions/_shared/event-area.ts');

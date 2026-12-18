@@ -36,7 +36,6 @@ import {
   ActivityDetails,
   useCatalog,
 } from '@/src/components/activity-browser';
-import { FootballFixtures } from '@/src/components/football-fixtures';
 import { allEvents, activeEvent, matchesActivity, fitsBudget, type Budget } from '@/src/services/activities';
 import { CulturePicker } from '@/src/components/culture-picker';
 import { LocationPicker } from '@/src/components/location-picker';
@@ -112,7 +111,6 @@ export default function DiscoverScreen() {
   const choosing = !!group && !activity;
   const country = location.market?.country ?? 'CA';
   const activityQuery = activity && ((country === 'GB' ? activity.uk : activity.canada) || activity.query);
-  const football = country === 'GB' && (activity?.id === 'football' || intent === 'football');
   const [playing, play] = useState<MovieItem | null>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [cultureOpen, setCultureOpen] = useState(false);
@@ -215,8 +213,10 @@ export default function DiscoverScreen() {
 
   const relevant = useCallback(
     (c: DiscoveryCard) =>
-      (!activity || matchesActivity(activity, c)) && (c.type !== 'event' || activeEvent(c, now, zone)),
-    [activity, now, zone],
+      (intent !== 'football' || c.type === 'place') &&
+      (!activity || matchesActivity(activity, c)) &&
+      (c.type !== 'event' || activeEvent(c, now, zone)),
+    [activity, intent, now, zone],
   );
   const primary = useMemo(
     () =>
@@ -521,7 +521,6 @@ export default function DiscoverScreen() {
             {activity ? (
               <>
                 <Text style={styles.sectionTitle}>{activity.label}</Text>
-                {football ? <FootballFixtures now={now} /> : null}
                 <Text style={styles.sectionSub}>Near {location.city}</Text>
                 <Budgets value={budget} change={setBudget} uk={country === 'GB'} />
               </>
@@ -530,7 +529,6 @@ export default function DiscoverScreen() {
                 <Text style={styles.sectionTitle}>
                   {parent === 'all' ? 'All Places' : currentCategory?.label}
                 </Text>
-                {football ? <FootballFixtures now={now} /> : null}
                 {parent === 'all' ? <Budgets value={budget} change={setBudget} uk={country === 'GB'} /> : null}
               </>
             ) : null}
