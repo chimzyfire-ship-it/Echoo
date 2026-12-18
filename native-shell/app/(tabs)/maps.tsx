@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Tabs, useIsFocused, useLocalSearchParams } from 'expo-router';
 import {
-  Maximize2, Minimize2, SlidersHorizontal, Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
+  Sparkles, Maximize2, Minimize2, SlidersHorizontal, Bookmark, CalendarDays, ChevronDown, Coffee, Compass, Frame, Landmark, List,
   LocateFixed, Map as MapIcon, MapPin, Martini, Moon, Music2, Search, Sun, Trees, Utensils, X,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,6 +16,9 @@ import MapView, { Polyline, Marker, PROVIDER_GOOGLE, type LatLng, type Region } 
 import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { matchesMood, suggestedMood, type Mood } from '@/src/maps/moods';
+import { MoodSheet } from '@/src/maps/mood-sheet';
+import { localContext } from '@/src/services/discovery-daily';
 import { displayAfter, type Display } from '@/src/maps/display';
 import { tabBarStyle } from '@/src/theme/tab-bar';
 import { mapBubbles, descriptions } from '@/src/maps/bubbles';
@@ -110,6 +113,8 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const [dark, setDark] = useState(isDark);
   const style = useMemo(() => mapStyle(dark), [dark]);
   const [layer, setLayer] = useState(category);
+  const [mood, setMood] = useState<Mood>();
+  const [moodsOpen, setMoodsOpen] = useState(false);
   const [draft, setDraft] = useState(search);
   const [term, setTerm] = useState(search);
   const [pin, setPin] = useState<MapItem>();
@@ -124,9 +129,12 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     queryKey: ['agenda', user?.id], enabled: !!user && plans && active,
     queryFn: () => readEntries(user!.id), staleTime: 30_000, retry: false,
   });
+  // Reuse already-loaded local places while a mood search is in flight.
+  const base = useInfiniteQuery({ ...discoveryQuery('discover', '',location,culture,area), enabled:false });
   const feed = useInfiniteQuery({
-    ...discoveryQuery(browsing ? layer : 'discover', browsing ? term : '', location, culture, area),
-    enabled: active && browsing && !target, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    ...discoveryQuery(browsing ? layer : 'discover', browsing ? mood?.query || term : '', location, culture, area),
+    enabled: active && browsing && !target, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: true,
+    refetchInterval: active && browsing && !target ? (layer === 'events' || mood?.key === 'late' || mood?.key === 'spontaneous' ? 240000 : 900000) : false,
   });
   const [filters, setFilters] = useState<Filters>({});
   const [filterOpen, setFilterOpen] = useState(false);
@@ -138,9 +146,10 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     const timer = setInterval(()=>tick(Date.now()),60000);
     return ()=>clearInterval(timer);
   },[active]);
+  const context = useMemo(() => localContext(now, zone, base.data?.pages[0]?.weather), [now, zone, base.data]);
   const allItems = useMemo(() => {
     if (plans) return planStops(agenda.data ?? [], home, now);
-    const cards = (feed.data?.pages ?? []).flatMap(page =>
+    const cards = [...(feed.data?.pages ?? []), ...(mood ? base.data?.pages ?? [] : [])].flatMap(page =>
       [...page.all.items, ...page.nearby.items, ...page.recommended.items]);
     if (bookmarks) {
       const local = bounds({ ...home, latitudeDelta: 0.9, longitudeDelta: 1.5 });
@@ -148,9 +157,9 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
       return uniquePlaces([...cards, ...known]).filter(item =>
         savedIds.has(item.id) && item.place?.country === country && inside(item, local));
     }
-    const filtered = filteredPlaces(cards, term ? 'search' : layer, culture);
+    const filtered = filteredPlaces(mood ? cards.filter(c => matchesMood(c, mood.key, now)) : cards, term ? 'search' : layer, culture);
     return uniquePlaces(target?.place ? [target.place, ...filtered] : filtered, area);
-  }, [now, culture, agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, savedIds, target, term]);
+  }, [now, mood, base.data, culture, agenda.data, area, bookmarks, country, feed.data, home, layer, plans, saved.data, savedIds, target, term]);
   const days = plans ? [...new Set(allItems.map(i=>dayKey(i.plan!.start)))] : [];
   const currentDay = days.includes(day) ? day : days[0];
   const origin = area ? {latitude:(area.north+area.south)/2,longitude:(area.east+area.west)/2} : home;
@@ -185,7 +194,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
   const issue = areaIssue(region, country);
   const distance = location.mode === 'gps' && !area && !bookmarks;
   const caption = layer === 'discover' ? 'Places' : DISCOVER_CATEGORIES.find(c => c.key === layer)?.label;
-  const heading = group ? 'At this spot' : plans ? 'Upcoming stops' : bookmarks ? 'Saved here' : term || caption;
+  const heading = group ? 'At this spot' : plans ? 'Upcoming stops' : bookmarks ? 'Saved here' : mood?.label || term || caption;
   const count = expanded ? rows.length : visible.length;
   const title = (plans && pins.length>1 ? 'Stop order' : heading || 'Places') + ' · ' + count + (expanded ? ' results' : ' on map') +
     (!expanded && partial ? ' · ' + items.length + ' in list' : '');
@@ -212,6 +221,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     Keyboard.dismiss();
     clearSelection();
     setMode('select');
+    setMood(undefined);
     setLayer(key);
     setFilters({});
     setDraft(query);
@@ -220,6 +230,11 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
       setArea(undefined);
       animate(home);
     }
+  }
+  function chooseMood(next?: Mood) {
+    setMoodsOpen(false);
+    changeLayer('discover');
+    setMood(next);
   }
   function showList(value: boolean) {
     setGroup(undefined);
@@ -276,12 +291,14 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     ? area ? 'Area search unavailable. Return to city results or retry.' : 'Could not load results. Try again.'
     : providerDown && !items.length ? 'Live search is temporarily unavailable.'
     : allItems.length && !items.length ? 'No matches. Adjust your filters or load more from the list.'
+    : mood ? 'No verified matches for this mood here. Try another mood or area.'
     : bookmarks ? 'Save a place to find it here when it’s loaded in this city.'
     : plans ? 'Add a nearby place to your calendar to see it here.'
     : 'No matches here. Try a different category or area.';
   const notice = (
     <View style={s.notice}>
       <Text style={s.note}>{message}</Text>
+      {mood && !result.isLoading && <Pressable onPress={()=>chooseMood()} accessibilityRole="button" style={s.button}><Text style={s.retry}>Clear mood</Text></Pressable>}
       {error || providerDown ? <Pressable accessibilityRole="button" style={s.button} onPress={() => void result.refetch()}>
         <Text style={s.retry}>Retry</Text>
       </Pressable> : null}
@@ -331,8 +348,12 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
       </View>
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.layers}>
+          <Pressable accessibilityRole="button" accessibilityLabel={mood ? 'Change mood, '+mood.label : 'Choose a mood'} accessibilityState={{selected:!!mood}}
+            style={[s.chip, {backgroundColor:Colors.peachSubtle,borderWidth:1,borderColor:mood?Colors.peach:Colors.peachBorder}]} onPress={()=>setMoodsOpen(true)}>
+            <Sparkles size={16} color={Colors.peach}/><Text style={[s.text,{color:Colors.peach}]}>{mood?.label || 'Mood'}</Text>
+          </Pressable>
           {layers.map(([key, label, Icon]) => {
-            const on = key === layer && !term;
+            const on = key === layer && !term && !mood;
             return <TourPressable tour={key === 'food' ? 'map-food' : key === 'discover' ? 'map-all' : undefined} key={key} accessibilityRole="button" accessibilityState={{ selected: on }}
               style={[s.chip, on && s.active]} onPress={() => changeLayer(key)}>
               <Icon size={16} color={on ? Colors.inkDark : Colors.peach} />
@@ -347,6 +368,7 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
         }}><Text style={[s.text,d===currentDay && {color:Colors.inkDark}]}>{new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</Text></Pressable>)}
       </ScrollView></View>:null}
       </>}
+      {moodsOpen && <MoodSheet chosen={mood} suggested={suggestedMood(context.hour, !!context.sky?.rain)} choose={chooseMood} close={()=>setMoodsOpen(false)} />}
       {filterOpen ? <FilterSheet value={filters} change={f=>{setFilters(f);setGroup(undefined);setPin(undefined)}} close={()=>setFilterOpen(false)}
         uk={country==='GB'} count={items.length} origin={area?'area centre':location.mode==='gps'?'your location':'city centre'}/> : null}
       <ResultsSheet expanded={expanded} fixed={!hasMap} setExpanded={showList} title={title}
@@ -397,6 +419,9 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
               </Pressable>
             ) : null}
             <View style={s.tools}>
+              {full && !header && <Pressable accessibilityRole="button" accessibilityLabel="Choose a mood" style={s.tool} onPress={()=>setMoodsOpen(true)}>
+                <Sparkles size={20} color={Colors.peach}/>
+              </Pressable>}
               <Pressable accessibilityRole="button" accessibilityLabel={dark ? 'Day map' : 'Night map'} style={s.tool} onPress={() => setDark(!dark)}>
                 {dark ? <Sun color={Colors.peach} size={20} /> : <Moon color={Colors.peach} size={20} />}
               </Pressable>

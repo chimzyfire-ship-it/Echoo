@@ -395,3 +395,24 @@ test('map gestures collapse controls, a tap restores them, and Back always exits
   for (const mode of ['full','quiet']) assert.equal(displayAfter(mode,'back'),'browse');
   for (const mode of ['full','quiet','search']) assert.equal(displayAfter(mode,'exit'),'browse');
 });
+const moodMap = load('../src/maps/moods.ts', {'../services/activities': mapActivities, './model':geo});
+test('all map moods check venue evidence and never infer free or open from a search term', () => {
+  const match = (key, data) => moodMap.matchesMood(itemFor(data).place, key, moment);
+  const eligible = {romantic:'wine_bar',adventure:'rock_climbing',hungry:'restaurant',peaceful:'botanical_garden',
+    social:'live_music_venue',rain:'musée',friends:'karaoke',family:'playground',solo:'librairie'};
+  for (const [key, category] of Object.entries(eligible)) {
+    assert.ok(match(key,{category}),key);
+    assert.equal(match(key,{category:'shop',address:category,description:category}),false,key);
+  }
+  assert.equal(moodMap.moods.length,12);
+  assert.equal(match('budget',{}),false);
+  assert.ok(match('budget',{priceLevel:'PRICE_LEVEL_FREE'}));
+  assert.equal(match('peaceful',{category:'car_park'}),false);
+  assert.equal(match('rain',{category:'outdoor_cinema'}),false);
+  const open = { openNow:true,checkedAt:moment,closesAt:'2026-12-18T23:00:00Z',utcOffset:0 };
+  assert.ok(match('late',open));
+  assert.equal(match('late',{...open,utcOffset:-480}),false);
+  assert.equal(match('spontaneous',{...open,checkedAt:moment-360000}),false);
+  assert.equal(moodMap.suggestedMood(14,true),'rain');
+  assert.equal(moodMap.suggestedMood(23,false),'late');
+});
