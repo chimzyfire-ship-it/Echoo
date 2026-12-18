@@ -215,6 +215,8 @@ export interface Ticket {
 }
 
 export interface TicketSaleItem {
+  latitude?: number;
+  longitude?: number;
   activityId?: string;
   endsAt?: string;
   venueTimeZone?: string;

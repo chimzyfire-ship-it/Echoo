@@ -18,6 +18,7 @@ import {
   Utensils,
 } from 'lucide-react-native';
 import { DarkColors as Colors, Fonts } from '../theme/tokens';
+import { trendingCount } from './picks';
 import { descriptions, type Bubble } from './bubbles';
 import type { Cluster, MapItem } from './model';
 
@@ -78,7 +79,9 @@ export function VenueMarker({ group, selected, onPress, saved, number, bubble }:
   const count = group.items.length;
   const item = group.items[0];
   const { Icon, color } = pinKind(item);
-  const { photo, reason } = bubble ?? {};
+  const hot = count > 1 ? trendingCount(group) : 0;
+  const photo = bubble?.photo;
+  const reason = hot >= 2 ? 'trending' : bubble?.reason;
   const badge = reason && badges[reason];
   const [loaded, setLoaded] = useState<string>();
   const [failed, setFailed] = useState<string>();
@@ -99,14 +102,14 @@ export function VenueMarker({ group, selected, onPress, saved, number, bubble }:
   return (
     <Marker
       coordinate={{ latitude: group.latitude, longitude: group.longitude }}
-      accessibilityLabel={count > 1 ? count + ' places, zoom in' : label}
+      accessibilityLabel={count > 1 ? count + ' places, ' + hot + ' trending, zoom in' : label}
       zIndex={selected ? 5 : bubble ? 4 : count > 1 ? 3 : 2}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking}
       onPress={onPress}
       stopPropagation
     >
-      <View collapsable={false} style={[styles.target, bubble && styles.large]}>
+      <View collapsable={false} style={[styles.target, (bubble || badge) && styles.large]}>
         {(selected || reason === 'trending') && <View style={[styles.halo, { backgroundColor: tone }]} />}
         <View
           style={[

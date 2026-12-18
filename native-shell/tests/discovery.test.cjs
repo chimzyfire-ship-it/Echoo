@@ -438,3 +438,18 @@ test('map Flow keeps tap order, toggles a stop, rejects cross-border, fourth and
   assert.equal(uber.searchParams.get('dropoff[nickname]'),'Tea & Cake');
   assert.equal(uber.searchParams.get('dropoff[longitude]'),String(london.longitude));
 });
+
+const mapPicks = load('../src/maps/picks.ts', { './model':geo });
+test('event pins require actual venue coordinates in the selected country and a secure ticket link', () => {
+  const show={id:'abc',title:'Show',startsAt:'2026-12-19T02:00:00Z',detailUrl:'https://example.invalid/tickets',latitude:51.5,longitude:-.12};
+  assert.equal(mapPicks.eventPins([show], 'GB').length,1);
+  assert.equal(mapPicks.eventPins([show], 'CA').length,0);
+  assert.equal(mapPicks.eventPins([{...show, latitude:49.28,longitude:-123.1}], 'CA').length,1);
+  assert.equal(mapPicks.eventPins([{...show,latitude:null},{...show,detailUrl:'javascript:bad'}],'GB').length,0);
+});
+test('area popularity counts only verified organic trends and surprise respects closures and selection', () => {
+  const picks=[itemFor({id:'a',trending:true}),itemFor({id:'b',trending:true}),itemFor({id:'c',popular:true,openNow:false,checkedAt:moment}),
+    itemFor({id:'d',trending:true,placement:{sponsored:true}})];
+  assert.equal(mapPicks.trendingCount({items:picks}),2);
+  assert.equal(mapPicks.surprisePool(picks,moment,'a').map(i=>i.id).join(','),'b');
+});

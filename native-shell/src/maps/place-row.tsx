@@ -75,6 +75,7 @@ export function PlaceRow({ item, locate, distance, highlight, preview, zone, tog
     calendar({
       id: '',
       title,
+      url: listing ? place?.bookingUrl : undefined,
       location: address,
       kind: place?.type === 'event' ? 'Event' : 'Place',
       start: Date.parse(place?.startsAt || ''),
@@ -91,7 +92,12 @@ export function PlaceRow({ item, locate, distance, highlight, preview, zone, tog
       ],
     });
   }
+  const listing = place?.source === 'event_feed';
   function open() {
+    if (listing && place.bookingUrl) {
+      void Linking.openURL(place.bookingUrl).catch(() => Alert.alert('Could not open this event'));
+      return;
+    }
     if (!place) return add();
     cachePlace(place);
     router.push({ pathname: '/place/[id]', params: { id: item.id } });
@@ -129,9 +135,10 @@ export function PlaceRow({ item, locate, distance, highlight, preview, zone, tog
             </Text>
             {!!facts && <Text style={s.facts}>{facts}</Text>}
           </View>
+          {listing && <Text style={s.label}>Details ↗</Text>}
           {!place && <ChevronRight size={16} color={Colors.textSecondary} />}
         </Pressable>
-        {place && (
+        {place && !listing && (
           <View>
             <SavePlace place={place} />
             <LikePlace place={place} />
