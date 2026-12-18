@@ -1,3 +1,5 @@
+import { publicEvents } from '../_shared/discovery-daily.ts';
+import { mobileDb } from '../_shared/mobile-access.ts';
 import { eventArea } from '../_shared/event-area.ts';
 import { mobileJson, requireMobileAccess } from '../_shared/mobile-access.ts';
 
@@ -60,11 +62,16 @@ Deno.serve(async (req) => {
       if (!response.ok) throw new Error();
       return (await response.json())._embedded?.events || [];
     }
-    const shows = await listings();
+    let failed=false;
+    const [shows, community] = await Promise.all([
+      listings().catch(()=>{failed=true;return [] as Show[]}),
+      'geoPoint' in area ? publicEvents(mobileDb(),country,lat,lng,from,until,120).catch(()=>[]) : []
+    ]);
     if (shows.length < 5 && 'geoPoint' in area) {
-      url.searchParams.set('radius','80');
+      url.searchParams.set('radius','120');
       shows.push(...await listings().catch(() => []));
     }
+    if (failed && !community.length && !shows.length) throw new Error();
     const seen = new Set<string>();
     const events = shows.flatMap((show) => {
       const start = Date.parse(show.dates?.start?.dateTime || '');
@@ -74,7 +81,8 @@ Deno.serve(async (req) => {
         seen.has(show.id) ||
         !show.name ||
         !Number.isFinite(start) ||
-        start < from ||
+        start < from || (Number.isFinite(end)?end:start)<=Date.now() ||
+        /premier league|efl championship/i.test(show.name) ||
         start >= until ||
         ['cancelled', 'canceled', 'postponed'].includes(show.dates?.status?.code || '')
       )
@@ -101,9 +109,15 @@ Deno.serve(async (req) => {
         },
       ];
     });
+    const merged = [...events,...community.filter(e=>events.length<5 || e.distanceMeters<=35000).map(e=>({
+      id:'event-'+e.id, title:e.title,kind:'Event',start:Date.parse(e.startsAt),
+      minutes:e.endsAt?Math.ceil((Date.parse(e.endsAt)-Date.parse(e.startsAt))/60000):90,
+      location:e.subtitle,url:e.detailUrl,stops:[{name:e.title,address:e.subtitle,latitude:e.latitude,longitude:e.longitude}]
+    }))].sort((a,b)=>a.start-b.start);
     if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-    cache.set(key, { events, expires: Date.now() + 600000 });
-    return mobileJson({ events });
+    const expire = Math.min(Date.now()+300000,...merged.map(e=>e.start).filter(t=>t>Date.now()));
+    if(!failed) cache.set(key, { events:merged, expires: expire });
+    return mobileJson({ events:merged });
   } catch {
     return mobileJson({ error: 'Live listings are temporarily unavailable.' }, 503);
   }

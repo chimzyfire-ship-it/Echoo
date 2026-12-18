@@ -67,55 +67,38 @@ export function useCatalog() {
 
 export function CategoryGrid({ groups, open }: { groups: Category[]; open: (id: string) => void }) {
   const { width, fontScale } = useWindowDimensions();
-  const columns = width / fontScale < 330 ? 1 : width / fontScale > 700 ? 3 : 2;
-  const tile = (width - 40 - 10 * (columns - 1)) / columns;
+  const columns = width / fontScale < 320 ? 1 : width / fontScale >= 710 ? 4 : 2;
+  const tile = (width - 40 - 8 * (columns - 1)) / columns;
   return (
-    <View style={{ gap: 12 }}>
-      <Text style={s.heading}>What are you into?</Text>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => open('all')}
-        style={({ pressed }) => [s.box, pressed && s.pressed]}
-      >
-        <LinearGradient
-          colors={[C.mint, C.mintEnd]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[s.row, { padding: 15 }]}
-        >
-          <Compass size={24} color={C.ink} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.name}>All Places</Text>
-            <Text style={s.hint}>Browse everything nearby</Text>
-          </View>
-          <ChevronRight size={18} color={C.ink} />
-        </LinearGradient>
-      </Pressable>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {groups.map((g, i) => {
+    <View style={{ gap: 12, marginTop: 6 }}>
+      <Text style={[s.heading, { fontSize: 24 }]}>Explore by category</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {[{ id: 'all', label: 'All Places', activities: [] }, ...groups].map((g, i) => {
           const Icon = icons[g.id] ?? Compass;
-          const tint = [C.peachSubtle, C.rose, C.mint, C.goldSubtle][i % 4];
+          const tint = [C.mint, C.peachSubtle, C.rose, C.goldSubtle][i % 4];
           return (
             <Pressable
-              accessibilityRole="button"
               key={g.id}
-              accessibilityLabel={g.label + ', ' + g.activities.length + ' activities'}
-              style={({ pressed }) => [s.box, { width: tile - 0.5 }, pressed && s.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={g.label + (i ? ', ' + g.activities.length + ' activities' : '')}
+              style={({ pressed }) => [s.box, { width: tile - 0.6, borderRadius: 17 }, pressed && s.pressed]}
               onPress={() => open(g.id)}
             >
               <LinearGradient
-                colors={[tint, C.cardSolid]}
+                colors={[tint, i ? C.cardSolid : C.mintEnd]}
                 start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0.9 }}
-                style={s.tile}
+                end={{ x: 1, y: 1 }}
+                style={{
+                  flex: 1,
+                  minHeight: 76,
+                  padding: 11,
+                  gap: 8,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                }}
               >
-                <View style={s.row}>
-                  <Icon color={C.peach} size={23} strokeWidth={1.7} />
-                  <View style={{ flex: 1 }} />
-                  <ChevronRight size={17} color={C.textSecondary} />
-                </View>
-                <Text style={[s.name, { flexGrow: 1 }]}>{g.label}</Text>
-                <Text style={s.hint}>{g.activities.length} activities</Text>
+                <Icon size={21} color={C.peach} strokeWidth={1.8} />
+                <Text style={{ flex: 1, fontFamily: F.uiSemiBold, fontSize: 15, color: C.ink }}>{g.label}</Text>
               </LinearGradient>
             </Pressable>
           );

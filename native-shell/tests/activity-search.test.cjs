@@ -16,7 +16,7 @@ function backend(fetch) {
     vm.runInNewContext(js, {exports, fetch, Request, Response, URL, AbortController, setTimeout, clearTimeout, console,
       Deno:{serve(){},env:{get:key=>key==='GOOGLE_PLACES_API_KEY' ? 'fixture-key':undefined}},
       require(name) {
-        if (name==='../_shared/location.ts') return {readLocationCache:async()=>null,writeLocationCache:async()=>{},sha256Hex:async()=> 'fixture-cache'};
+        if (name==='../_shared/location.ts'||name==='./location.ts') return {readLocationCache:async()=>null,writeLocationCache:async()=>{},sha256Hex:async()=> 'fixture-cache'};
         return load(path.resolve(path.dirname(file), name));
       },
     });
@@ -106,6 +106,7 @@ test('ranked catalogue includes Canadian and UK markets outside Ontario', async 
     const result = await v2ExploreResponse({
       req:new Request('https://echoo.test/functions/v1/explore-search'),
       supabase:{rpc:async (rpc,args)=>{
+        if (rpc==='discovery_measure') return {error:null};
         assert.equal(rpc,'search_discovery_owned_entities_v3');
         assert.equal(args.p_country,country);
         assert.equal(args.p_city,name);

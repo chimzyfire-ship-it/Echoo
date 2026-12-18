@@ -34,7 +34,7 @@ export function EditorialPlaceCard({
     if (unavailable && place.image?.url) onUnavailable?.(place.image.url);
   }, [unavailable, place.image?.url, onUnavailable]);
   const url = textOnly ? undefined : image?.url;
-  const credit = photoCredit(url ? image : null) || (place.source === 'google_places' ? 'Google Maps' : '');
+  const credit = place.source==='openstreetmap'?'© OpenStreetMap contributors':photoCredit(url ? image : null) || (place.source === 'google_places' ? 'Google Maps' : '');
   const category = (place.placement?.sponsored ? 'Sponsored · ' : '') + place.category.replace(/[_-]+/g, ' ');
   const distance = place.distanceMeters;
   const near = distanceText(distance, place.country);

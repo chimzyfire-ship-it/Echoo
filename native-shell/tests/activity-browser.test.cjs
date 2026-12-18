@@ -122,6 +122,7 @@ test('UK and Canadian event searches expand sparse areas, preserve country, dedu
       '../../supabase/functions/discover-feed/index.ts',
       {
         '../_shared/event-area.ts': area,
+        '../_shared/discovery-daily.ts': load('../../supabase/functions/_shared/discovery-daily.ts'),
         '../_shared/mobile-access.ts': { requireMobileAccess: async () => null },
         '../_shared/location.ts': {
           clampLimit: () => 12,
@@ -161,7 +162,7 @@ test('UK and Canadian event searches expand sparse areas, preserve country, dedu
     assert.equal(response.status, 200, JSON.stringify(payload));
     assert.deepEqual(
       requests.map((r) => r.get('radius')),
-      ['35', '80'],
+      ['35', '120'],
     );
     assert.ok(
       requests.every(

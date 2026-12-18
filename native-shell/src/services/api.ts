@@ -87,6 +87,11 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
 
   return {
     id,
+    firstSeen: text(value.firstSeen),
+    opened: text(value.opened),
+    sourceLink: text(value.sourceLink),
+    trending: value.trending===true,
+    popular: value.popular===true,
     gallery: Array.isArray(value.gallery) ? value.gallery.filter(photo => typeof photo?.url === 'string' &&
       photo.url.startsWith('https://') && photo.source === 'google_places').slice(0, 3) : [],
     providerRatingCount: numberOrNull(value.providerRatingCount) ?? undefined,
@@ -238,6 +243,7 @@ export async function getDiscovery(
       : {};
 
   return {
+    weather: (payload.meta as {weather?:DiscoveryFeed['weather']}|undefined)?.weather,
     understanding: payload.understanding as DiscoveryFeed["understanding"],
     liveSearch: (payload.meta as { liveSearch?: DiscoveryFeed["liveSearch"] } | undefined)?.liveSearch,
     supported: payload.supported !== false,
@@ -467,7 +473,9 @@ export async function callLinkUp<T>(name: string, body: Record<string, unknown>,
   return edgeRequest<T>(name, { body, signal });
 }
 
-export async function getTicketsForSale(city?: string, signal?: AbortSignal, market?: EchooLocation['market'], topic?: string, activity?: string): Promise<TicketSaleItem[]> {
+export async function getTicketsForSale(city: string, signal?: AbortSignal, market?: EchooLocation['market'], topic?: string, activity?: string, when?:string): Promise<TicketSaleItem[]> {
+  if(!city.trim()&&!market)throw new Error('Select a city to see events.');
+  market ??= manualMunicipalityLocation(city)?.market;
   const payload = await edgeRequest<{
     data?: {
       location?: { country?: string };
@@ -477,7 +485,7 @@ export async function getTicketsForSale(city?: string, signal?: AbortSignal, mar
       }>;
     };
   }>('discover-feed', {
-    body: { city: market?.name || city || 'Toronto', market, topic, activity, limit: 12 },
+    body: { city: market?.name || city, market, topic, activity, discovery:true, when, limit: 12 },
     signal,
   });
   if (market && payload?.data?.location?.country !== market.country) {
@@ -490,7 +498,7 @@ export async function getTicketsForSale(city?: string, signal?: AbortSignal, mar
     type: text(card.type) || 'event',
     title: text(card.title) || 'Live Event',
     subtitle: text(card.subtitle) || '',
-    city: text(card.city) || city || 'Toronto',
+    city: text(card.city) || market?.name || city,
     imageUrl: text(card.imageUrl) || '',
     statusLabel: text(card.statusLabel) || 'Selling now',
     actionLabel: text(card.actionLabel) || 'See tickets',

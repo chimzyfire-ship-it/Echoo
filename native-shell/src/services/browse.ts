@@ -3,7 +3,7 @@ import { matchesDiscoveryCategory } from './discover-categories';
 import { visitInfo } from './place-presentation';
 
 // Keep names and neighbourhoods intact. Only consume modifiers we can check.
-export function readSearch(raw: string) {
+export function readSearch(raw: string, city = '') {
   const input = raw.trim().replace(/\s+/g, ' ');
   const when =
     input.match(
@@ -17,8 +17,34 @@ export function readSearch(raw: string) {
   const rated = /\b(?:top|highly)[ -]rated\b/i.test(input);
   const affordable = /\b(?:affordable|budget-friendly|inexpensive|cheap)\b/i.test(input);
   const nearby = /\b(?:near me|nearby|close to me)\b/i.test(input);
+  const money = /\b(?:under|below|less than)\s*([£$]?)\s*(\d+(?:\.\d+)?)/i.exec(input);
+  const people = /\bfor (\d+|two|three|four|five|six)\b/i.exec(input)?.[1]?.toLowerCase();
+  const party = Math.max(
+    1,
+    Number(people) || ['', 'one', 'two', 'three', 'four', 'five', 'six'].indexOf(people || ''),
+  );
+  const cap = money ? Number(money[2]) / party : undefined;
+  const noDrinks = /\b(?:isn['’]?t drinking|without (?:alcohol|drinking)|alcohol.free|sober|no bars)\b/i.test(
+    input,
+  );
+  const indoor = /\bindoor(s)?\b/i.test(input);
   let topic = input
-    .replace(/^(?:(?:please )?(?:find me|find|show me|where can i find|i want|looking for))\s+(?:an? |some )?/i, '')
+    .replace(money?.[0] || '', '')
+    .replace(/\bfor (?:\d+|two|three|four|five|six)\b(?: friends| people)?/i, '')
+    .replace(
+      /\b(?:that )?(?:isn['’]?t drinking|without (?:alcohol|drinking)|alcohol.free|sober|no bars)\b/i,
+      '',
+    )
+    .replace(/^(?:something different to do|somewhere romantic)\b/i, (x) =>
+      x.toLowerCase().includes('romantic') ? 'romantic restaurants' : 'things to do',
+    )
+    .replace(/\bin (.+?)(?=\s+(?:this weekend|tonight|today|tomorrow|this week)\b|$)/i, (full, place) =>
+      city && place.trim().toLowerCase() === city.toLowerCase() ? '' : full,
+    )
+    .replace(
+      /^(?:(?:please )?(?:find me|find|show me|where can i find|i want|looking for))\s+(?:an? |some )?/i,
+      '',
+    )
     .replace(
       /\b(?:open (?:right )?now|(?:top|highly)[ -]rated|affordable|budget-friendly|inexpensive|cheap|near me|nearby|close to me)\b/gi,
       ' ',
@@ -30,16 +56,30 @@ export function readSearch(raw: string) {
     .replace(/\s+/g, ' ')
     .trim();
   const eventsOnly = /\b(?:events?|concerts?|shows?|festivals?|gigs?)\b/i.test(topic);
-  const generic = /^(things to do|activities|places|what['’]?s (?:on|happening)|events?|something to do)?$/i.test(
-    topic,
-  );
+  const generic =
+    /^(things to do|activities|places|what['’]?s (?:on|happening)|events?|something to do)?$/i.test(topic);
   const term = generic ? '' : topic;
   const provider = !input
     ? ''
     : [free && 'free', affordable && 'inexpensive', term || (eventsOnly ? 'events' : 'things to do')]
         .filter(Boolean)
         .join(' ');
-  return { provider, term, when: when.toLowerCase(), eventsOnly, open, free, rated, affordable, nearby };
+  return {
+    provider,
+    term,
+    noDrinks,
+    indoor,
+    cap,
+    party,
+    currency: money?.[1],
+    when: when.toLowerCase(),
+    eventsOnly,
+    open,
+    free,
+    rated,
+    affordable,
+    nearby,
+  };
 }
 type Search = ReturnType<typeof readSearch>;
 
@@ -102,7 +142,8 @@ export function dateMatch(start: string | null, when: string, now: number, zone:
       return dow + diff >= 5 && dow + diff <= 6;
     default:
       return (
-        diff === ('monday tuesday wednesday thursday friday saturday sunday'.split(' ').indexOf(when) - dow + 7) % 7
+        diff ===
+        ('monday tuesday wednesday thursday friday saturday sunday'.split(' ').indexOf(when) - dow + 7) % 7
       );
   }
 }
@@ -119,6 +160,22 @@ export function priceHint(card: DiscoveryCard) {
 
 export function matchesPlace(card: DiscoveryCard, spec: Search, now: number, zone: string) {
   const price = priceHint(card);
+  if (
+    spec.cap != null &&
+    ((spec.currency && spec.currency !== (card.country === 'GB' ? '£' : '$')) ||
+      (price !== 'Free' && (card.minPrice == null || card.minPrice >= spec.cap)))
+  )
+    return false;
+  const evidence = [card.category, card.title, ...(card.features || [])].join(' ');
+  if (spec.noDrinks && /\b(bar|pub|brewery|nightclub|cocktail|winery|distillery|wine)\b/i.test(evidence))
+    return false;
+  if (
+    spec.indoor &&
+    !/indoor|arcade|cinema|theat(er|re)|museum|gallery|bowling|escape room|aquarium|trampoline|laser tag|karaoke|billiard|virtual reality|climbing gym/i.test(
+      evidence,
+    )
+  )
+    return false;
   if (spec.free && price !== 'Free') return false;
   if (spec.affordable && !price) return false;
   if (spec.open && (card.openNow !== true || !visitInfo(card, now))) return false;
@@ -129,6 +186,10 @@ export function matchesPlace(card: DiscoveryCard, spec: Search, now: number, zon
 }
 
 export function matchesTicket(t: TicketSaleItem, spec: Search, now: number, zone: string) {
+  if (spec.cap != null && !/^free$/i.test(t.priceLabel) && (t.minPrice == null || t.minPrice >= spec.cap))
+    return false;
+  if (spec.noDrinks && /pub|bar\b|brewery|cocktail|beer|wine|nightclub/i.test(t.title + ' ' + t.category))
+    return false;
   if (spec.open || spec.rated || spec.affordable || !dateMatch(t.startsAt, spec.when, now, zone)) return false;
   // Ticket ranges are rounded for display. A zero lower bound doesn't prove free entry.
   if (spec.free && !/^free(?: admission| entry)?$/i.test(t.priceLabel?.trim() ?? '')) return false;
