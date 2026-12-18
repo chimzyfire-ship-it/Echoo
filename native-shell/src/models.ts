@@ -36,6 +36,8 @@ export interface DiscoveryImage {
 }
 
 export interface DiscoveryCard {
+  eventSource?: string;
+  venueTimeZone?: string;
   firstSeen?: string;
   opened?: string;
   trending?: boolean;
@@ -95,6 +97,7 @@ export interface DiscoveryLane {
 }
 
 export interface DiscoveryFeed {
+  mapAlternates?: Record<string, DiscoveryCard>;
   weather?: {temp:number;rain:boolean;time:string};
   liveSearch?: { status: string; reason?: string };
   understanding?: { searchTerm: string; notices: string[]; canPlan: boolean };

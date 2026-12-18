@@ -1,3 +1,4 @@
+import { EventCredit } from '@/src/components/event-credit';
 import { TourPressable, TourScrollView } from '@/src/components/first-use/walkthrough';
 import {AddToCalendar,useOpenCalendar} from '@/src/calendar/shared';
 import {cityEntry,ticketEntry} from '@/src/calendar/model';
@@ -244,6 +245,7 @@ export default function TicketsScreen() {
                       {formatEventDate(item.startsAt, item.venueTimeZone || areaZone(location))}
                       {item.subtitle ? ` · ${item.subtitle}` : ''}
                     </Text>
+                    <EventCredit source={item.source} />
                     <View style={styles.saleActionRow}>
                       <Text style={styles.saleCity}>{item.city || location.city}</Text>
                       <View style={styles.saleGetBtn}>

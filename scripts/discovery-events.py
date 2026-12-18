@@ -5,6 +5,7 @@ import pathlib
 import subprocess
 import sys
 import urllib.request
+from red_deer import reddeer
 
 now = dt.datetime.now(dt.timezone.utc)
 until = now + dt.timedelta(days=90)
@@ -86,9 +87,13 @@ def civic():
 if __name__ == '__main__':
     name = sys.argv[1]
     rows = {}
-    for event in {'goodgym': goodgym, 'civic': civic}[name]():
+    for event in {'goodgym': goodgym, 'civic': civic, 'reddeer': reddeer}[name]():
         lat, lng = float(event['lat']), float(event['lng'])
-        valid = (49.8 <= lat <= 61 and -8.8 <= lng <= 2) if name == 'goodgym' else (43.5 <= lat <= 43.9 and -79.7 <= lng <= -79)
+        valid = {
+            'goodgym': 49.8 <= lat <= 61 and -8.8 <= lng <= 2,
+            'civic': 43.5 <= lat <= 43.9 and -79.7 <= lng <= -79,
+            'reddeer': 52.18 < lat < 52.36 and -113.95 < lng < -113.70,
+        }[name]
         if valid and now < dt.datetime.fromisoformat(event['starts']) < until:
             rows[event['id']] = event
     print(name, len(rows))

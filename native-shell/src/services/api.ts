@@ -242,7 +242,17 @@ export async function getDiscovery(
       ? (payload.intent as Record<string, unknown>)
       : {};
 
+  const resultCity = input.mapArea ? '' : text(rawLocation.city) || input.location.city;
+  const alternatives = (payload.meta as {mapAlternates?: Record<string, Record<string, unknown>>})?.mapAlternates;
+  const mapAlternates: Record<string, DiscoveryCard> = {};
+  for (const [id, raw] of Object.entries(alternatives ?? {})) {
+    if (!id.startsWith('google:') || raw?.source !== 'openstreetmap') continue;
+    const card = mapCard(raw);
+    if (card && card.country === (selected?.country ?? 'CA')) mapAlternates[id] = card;
+  }
+
   return {
+    mapAlternates,
     weather: (payload.meta as {weather?:DiscoveryFeed['weather']}|undefined)?.weather,
     understanding: payload.understanding as DiscoveryFeed["understanding"],
     liveSearch: (payload.meta as { liveSearch?: DiscoveryFeed["liveSearch"] } | undefined)?.liveSearch,
@@ -261,9 +271,9 @@ export async function getDiscovery(
       id: text(rawIntent.id) || input.intent,
       label: text(rawIntent.label) || input.intent,
     },
-    nearby: mapLane(payload.nearby, text(rawLocation.city) || input.location.city),
-    recommended: mapLane(payload.recommended, text(rawLocation.city) || input.location.city),
-    all: mapLane(payload.all, text(rawLocation.city) || input.location.city),
+    nearby: mapLane(payload.nearby, resultCity),
+    recommended: mapLane(payload.recommended, resultCity),
+    all: mapLane(payload.all, resultCity),
   };
 }
 

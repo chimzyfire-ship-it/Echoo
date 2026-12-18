@@ -11,6 +11,7 @@ import {
   CalendarDays,
   Coffee,
   Landmark,
+  Layers,
   MapPin,
   Martini,
   Music2,
@@ -102,55 +103,66 @@ export function VenueMarker({ group, selected, onPress, saved, number, bubble }:
   return (
     <Marker
       coordinate={{ latitude: group.latitude, longitude: group.longitude }}
-      accessibilityLabel={count > 1 ? count + ' places, ' + hot + ' trending, zoom in' : label}
+      accessibilityLabel={
+        count > 1 ? count + ' places here' + (hot >= 2 ? ', ' + hot + ' trending' : '') : label
+      }
       zIndex={selected ? 5 : bubble ? 4 : count > 1 ? 3 : 2}
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={tracking}
       onPress={onPress}
       stopPropagation
     >
-      <View collapsable={false} style={[styles.target, (bubble || badge) && styles.large]}>
-        {(selected || reason === 'trending') && <View style={[styles.halo, { backgroundColor: tone }]} />}
-        <View
-          style={[
-            styles.dot,
-            {
-              width: diameter,
-              height: diameter,
-              borderColor,
-              borderWidth: selected ? 3 : 2,
-              backgroundColor: selected ? tone : '#201E1D',
-            },
-          ]}
-        >
-          {count > 1 || number ? (
-            <Text style={[styles.count, selected && { color: Colors.inkDark }]}>
-              {count > 1 ? count : number}
+      {count > 1 ? (
+        <View collapsable={false} style={styles.clusterTarget}>
+          <View style={[styles.cluster, hot >= 2 && styles.trendingCluster]}>
+            {hot >= 2 ? <Flame size={13} color="#A14421" /> : <Layers size={13} color="#746455" />}
+            <Text style={styles.clusterText} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+              {count} places
             </Text>
-          ) : (
-            <Icon size={bubble ? 22 : 17} strokeWidth={2.1} color={selected ? Colors.inkDark : tone} />
-          )}
-          {photo && failed !== photo && (
-            <Image
-              key={photo}
-              source={{ uri: photo }}
-              onLoad={() => setLoaded(photo)}
-              onError={() => setFailed(photo)}
-              fadeDuration={0}
-              resizeMethod="resize"
-              style={[
-                StyleSheet.absoluteFill,
-                { borderRadius: diameter / 2, opacity: loaded === photo ? 1 : 0 },
-              ]}
-            />
+          </View>
+        </View>
+      ) : (
+        <View collapsable={false} style={[styles.target, (bubble || badge) && styles.large]}>
+          {(selected || reason === 'trending') && <View style={[styles.halo, { backgroundColor: tone }]} />}
+          <View
+            style={[
+              styles.dot,
+              {
+                width: diameter,
+                height: diameter,
+                borderColor,
+                borderWidth: selected ? 3 : 2,
+                backgroundColor: selected ? tone : '#201E1D',
+              },
+            ]}
+          >
+            {number ? (
+              <Text style={[styles.count, selected && { color: Colors.inkDark }]}>{number}</Text>
+            ) : (
+              <Icon size={bubble ? 22 : 17} strokeWidth={2.1} color={selected ? Colors.inkDark : tone} />
+            )}
+            {photo && failed !== photo && (
+              <Image
+                key={photo}
+                source={{ uri: photo }}
+                onLoad={() => setLoaded(photo)}
+                onError={() => setFailed(photo)}
+                fadeDuration={0}
+                resizeMethod="resize"
+                style={[
+                  StyleSheet.absoluteFill,
+                  { borderRadius: diameter / 2, opacity: loaded === photo ? 1 : 0 },
+                ]}
+              />
+            )}
+          </View>
+          {badge && (
+            <View style={[styles.badge, { backgroundColor: badge.tone }]}>
+              <badge.Icon size={13} color="#211914" strokeWidth={2.4} />
+            </View>
           )}
         </View>
-        {badge && (
-          <View style={[styles.badge, { backgroundColor: badge.tone }]}>
-            <badge.Icon size={13} color="#211914" strokeWidth={2.4} />
-          </View>
-        )}
-      </View>
+      )}
     </Marker>
   );
 }
@@ -158,6 +170,20 @@ export function VenueMarker({ group, selected, onPress, saved, number, bubble }:
 const styles = StyleSheet.create({
   target: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
   large: { width: 60, height: 60 },
+  clusterTarget: { width: 116, height: 45, alignItems: 'center', justifyContent: 'center' },
+  cluster: {
+    flexDirection: 'row',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#D6BC9F',
+    backgroundColor: '#FFF1E1',
+    paddingHorizontal: 9,
+    gap: 4,
+    alignItems: 'center',
+    minHeight: 32,
+  },
+  trendingCluster: { backgroundColor: '#FFD5AB', borderColor: '#D68C61' },
+  clusterText: { fontFamily: Fonts.uiBold, fontSize: 11, color: '#201A15' },
   halo: { ...StyleSheet.absoluteFill, borderRadius: 32, opacity: 0.36 },
   dot: { borderRadius: 30, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   badge: {
