@@ -88,7 +88,7 @@ export default function LandingScreen() {
                   style={({ pressed }) => [s.preview, pressed && s.pressed]}
                 >
                   <Text style={s.previewText}>
-                    {location.city} · {canada ? 'Canada' : 'UK'}
+                    {location.city} · {canada ? 'Canada' : location.market?.country === 'US' ? 'USA' : 'UK'}
                   </Text>
                   <ChevronDown size={17} color="white" />
                 </Pressable>

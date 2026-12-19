@@ -34,7 +34,7 @@ export function PlaceCredit({ source, image, style, dark = isDark, grouped }: Pr
             void Linking.openURL('https://www.openstreetmap.org/copyright').catch(() => {});
           }}
         >
-          © OpenStreetMap
+          © OpenStreetMap contributors
         </Text>
       )}
       {google && !grouped && (

@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
     if (
       !city ||
       city.length > 120 ||
-      !['GB', 'CA'].includes(country) ||
+      !['GB', 'CA', 'US'].includes(country) ||
       !Number.isFinite(from) ||
       !Number.isFinite(until) ||
       until <= from ||
@@ -45,11 +45,12 @@ Deno.serve(async (req) => {
     const key = JSON.stringify([country, area, from, until]);
     const hit = cache.get(key);
     if (hit && hit.expires > Date.now()) return mobileJson({ events: hit.events });
-    const apiKey = Deno.env.get('TICKETMASTER_API_KEY');
-    if (!apiKey) throw new Error();
+    const apiKey = Deno.env.get('TICKETMASTER_DISCOVERY_ENABLED') === 'true'
+      ? Deno.env.get('TICKETMASTER_API_KEY') : undefined;
+
     const url = new URL('https://app.ticketmaster.com/discovery/v2/events.json');
     url.search = new URLSearchParams({
-      apikey: apiKey,
+      apikey: apiKey ?? '',
       ...area,
       countryCode: country,
       sort: 'date,asc',
@@ -58,6 +59,7 @@ Deno.serve(async (req) => {
       endDateTime: stamp(until - 1000),
     }).toString();
     async function listings(): Promise<Show[]> {
+      if (!apiKey) return [];
       const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error();
       return (await response.json())._embedded?.events || [];

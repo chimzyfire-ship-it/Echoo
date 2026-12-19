@@ -32,7 +32,7 @@ export function fresh(fix: Fix, started: number, now: number) {
   );
 }
 export function nearby(fix: Fix, venue: Venue) {
-  if (!validPoint(venue) || !['CA', 'GB'].includes(venue.country) || !venue.city?.trim()) return false;
+  if (!validPoint(venue) || !['CA', 'GB', 'US'].includes(venue.country) || !venue.city?.trim()) return false;
   const rad = Math.PI / 180;
   const h =
     Math.sin(((fix.latitude - venue.latitude) * rad) / 2) ** 2 +
@@ -57,7 +57,7 @@ export function googleVenue(key: string, p: Place): Venue | null {
     component('administrative_area_level_2')?.longText;
   if (
     !country ||
-    !['CA', 'GB'].includes(country) ||
+    !['CA', 'GB', 'US'].includes(country) ||
     !city ||
     !p.location ||
     'google:' + p.id !== key ||

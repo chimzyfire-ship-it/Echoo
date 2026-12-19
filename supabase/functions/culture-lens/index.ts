@@ -147,7 +147,8 @@ async function livePlaces(input: {
   lng?: number;
   topic: Topic;
 }) {
-  const key = clean(Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY"));
+  const key = clean((Deno.env.get("GOOGLE_PLACES_DIRECTORY_ENABLED") === "true"
+    ? Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY") : undefined));
   if (!key) return [] as CultureItem[];
 
   const body: Record<string, unknown> = {

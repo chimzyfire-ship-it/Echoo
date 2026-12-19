@@ -3,11 +3,10 @@ import {
   getSupabaseAdmin,
   normalizeCityName,
   readLocationCache,
-  sha256Hex,
   writeLocationCache,
 } from "../_shared/location.ts";
 import { planningSearchFilter } from "../_shared/planning-intent.ts";
-import { importLivePlanningPlace } from "../quick-plan/service.ts";
+import { matchLivePlanningPlace } from "../quick-plan/service.ts";
 import { reserveProvider } from "./model.ts";
 
 export type PlacePreview = {
@@ -132,6 +131,7 @@ export async function searchPlanningPlaces(
   // cuisine/name searches can blend live results with our stored selection.
   const specific = planningSearchFilter(query).p_category === null;
   if (places.length >= 5 && !specific) return result;
+  if (Deno.env.get('GOOGLE_PLACES_DIRECTORY_ENABLED') !== 'true') return result;
   const apiKey = Deno.env.get("GOOGLE_PLACES_API_KEY") ||
     Deno.env.get("GOOGLE_MAPS_API_KEY");
   if (!apiKey) {
@@ -143,11 +143,8 @@ export async function searchPlanningPlaces(
       result.liveUnavailable = true;
       return result;
     }
-    const cacheKey = `planning:places:v1:${await sha256Hex(
-      `${city}:${query.toLowerCase()}`,
-    )}`;
-    let payload = await readLocationCache(db, cacheKey);
-    if (!payload) {
+    let payload;
+    {
       if (!await reserveProvider(db, "places")) {
         result.liveUnavailable = true;
         return result;
@@ -193,11 +190,11 @@ export async function searchPlanningPlaces(
         return result;
       }
       payload = await response.json();
-      await writeLocationCache(db, cacheKey, payload, 300);
+
     }
     for (const place of (payload.places || []).slice(0, 6)) {
       if (!isPlaceInCity(place, city)) continue;
-      const canonical = await importLivePlanningPlace(db, place);
+      const canonical = await matchLivePlanningPlace(db, place);
       if (!canonical) continue;
       const preview: PlacePreview = {
         id: canonical.id,

@@ -1,3 +1,4 @@
+import { PlaceCredit } from './place-credit';
 import { TourPressable } from '@/src/components/first-use/walkthrough';
 import type { Market } from '@/src/models';
 import { useEffect, useState } from 'react';
@@ -133,7 +134,7 @@ export function DiscoverSearch({
               <Text style={styles.note}>Finding places nearby…</Text>
             </View>
           ) : null}
-          {(['google_places', 'echoo'] as const).map((source) => {
+          {(['google_places', 'openstreetmap', 'echoo'] as const).map((source) => {
             const group = suggestions.filter((item) => (item.source || 'echoo') === source);
             return group.length ? (
               <View key={source} style={styles.group}>
@@ -153,6 +154,7 @@ export function DiscoverSearch({
                     <ArrowUpLeft size={16} color={Colors.textSecondary} />
                   </Pressable>
                 ))}
+                {source === 'openstreetmap' ? <PlaceCredit source={source} /> : null}
                 {source === 'google_places' ? <Text style={styles.attribution}>Google Maps</Text> : null}
               </View>
             ) : null;

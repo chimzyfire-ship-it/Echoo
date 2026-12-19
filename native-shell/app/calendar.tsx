@@ -62,7 +62,7 @@ export default function CalendarScreen() {
   const [search, setSearch] = useState(''),
     [country, setCountry] = useState(market.country);
   function applyMarket() {
-    choose({ country, city: search.trim() || (country === 'CA' ? 'Toronto' : 'London') });
+    choose({ country, city: search.trim() || (country === 'CA' ? 'Toronto' : country === 'US' ? 'New York' : 'London') });
     setMap(false);
   }
   const { owner, items, city, cityName, saved, events, passes, flows, feed } = useAgenda(
@@ -226,14 +226,14 @@ export default function CalendarScreen() {
                   accessibilityRole="button"
                   accessibilityLabel="Switch country"
                   onPress={() => {
-                    const next = country === 'CA' ? 'GB' : 'CA';
+                    const next = country === 'CA' ? 'GB' : country === 'GB' ? 'US' : 'CA';
                     setCountry(next);
                     setSearch('');
-                    choose({ country: next, city: next === 'CA' ? 'Toronto' : 'London' });
+                    choose({ country: next, city: next === 'CA' ? 'Toronto' : next === 'US' ? 'New York' : 'London' });
                     setMap(false);
                   }}
                 >
-                  <Text style={s.action}>{country === 'CA' ? 'Canada' : 'UK'} ▾</Text>
+                  <Text style={s.action}>{country === 'CA' ? 'Canada' : country === 'US' ? 'USA' : 'UK'} ▾</Text>
                 </Pressable>
                 <TextInput
                   style={[s.input, { flex: 1 }]}
@@ -337,7 +337,7 @@ export default function CalendarScreen() {
                   {label(date, { weekday: 'long', month: 'short', day: 'numeric' })}
                 </Text>
                 <Text style={s.weekday}>
-                  {inCity ? cityName + ' · ' + (market.country === 'GB' ? 'UK' : 'CA') + ' · ' : ''}
+                  {inCity ? cityName + ' · ' + (market.country === 'GB' ? 'UK' : market.country) + ' · ' : ''}
                   {Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, ' ')}
                 </Text>
               </View>

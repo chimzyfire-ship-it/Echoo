@@ -1,3 +1,5 @@
+import { nearbyUS, usVenue } from '../_shared/us-venues.ts';
+import { countryForProvider, countryName, inMarket } from '../_shared/markets.ts';
 import { openPlaceFilter } from '../_shared/open-place-filter.ts';
 import { openPlace, measure, forecast } from '../_shared/discovery-daily.ts';
 import { providerFailure, type ProviderFailure } from "../_shared/provider-status.ts";
@@ -26,6 +28,11 @@ import {
   type DiscoveryFeature,
   type DiscoveryIntent,
 } from "../_shared/hybrid-discovery.ts";
+
+function directoryKey() {
+  if (Deno.env.get('GOOGLE_PLACES_DIRECTORY_ENABLED') !== 'true') return undefined;
+  return Deno.env.get('GOOGLE_PLACES_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
+}
 
 type ExplorePayload = {
   libraryIds?: unknown;
@@ -90,7 +97,7 @@ function ownedCard(item: OwnedResult) {
     id: item.id,
     canonicalId: item.entity_id || null,
     source: "echoo",
-    country: item.country_code === 'GB' ? 'GB' : 'CA',
+    country: item.country_code === 'GB' || item.country_code === 'US' ? item.country_code : 'CA',
     region: item.admin_area_1,
     type: item.entity_type === "event" ? "event" : "place",
     title: item.title,
@@ -276,8 +283,7 @@ async function photoForOwnedCard(input: {
   googlePlaceId?: string;
 }) {
   const apiKey =
-    Deno.env.get("GOOGLE_PLACES_API_KEY") ||
-    Deno.env.get("GOOGLE_MAPS_API_KEY");
+    directoryKey();
   if (!apiKey || !Deno.env.get("PLACE_MEDIA_SIGNING_SECRET")) return null;
   let googlePlaceId = cleanDiscoveryText(input.googlePlaceId, 180);
   let photoName = "";
@@ -312,10 +318,10 @@ async function photoForOwnedCard(input: {
               "places.id,places.displayName,places.location,places.photos",
           },
           body: JSON.stringify({
-            textQuery: `${cleanDiscoveryText(input.card.title, 160)} ${cleanDiscoveryText(input.card.city, 80)} ${input.card.country === "GB" ? "United Kingdom" : "Canada"}`,
+            textQuery: `${cleanDiscoveryText(input.card.title, 160)} ${cleanDiscoveryText(input.card.city, 80)} ${countryName(String(input.card.country))}`,
             pageSize: 1,
             languageCode: "en",
-            regionCode: input.card.country === "GB" ? "GB" : "CA",
+            regionCode: input.card.country || "CA",
             ...(Number.isFinite(input.card.latitude) &&
             Number.isFinite(input.card.longitude)
               ? {
@@ -520,10 +526,7 @@ function parseMapArea(value: unknown, country: string): SearchArea | null {
       north <= south || east <= west || north - south > 0.7 || east - west > 1.2) return null;
   const lat = (south + north) / 2, lng = (west + east) / 2;
   // Coarse preflight only. Check the provider's country for each live result.
-  const inside = country === 'GB'
-    ? lat >= 49.8 && lat <= 61.1 && lng >= -8.8 && lng <= 2
-    : country === 'CA' && lat >= 41.6 && lat <= 83.2 && lng >= -141.1 && lng <= -52.5;
-  return inside ? { south, west, north, east } : null;
+  return inMarket(country, lat, lng) ? { south, west, north, east } : null;
 }
 
 function inArea(area: SearchArea, lat: unknown, lng: unknown) {
@@ -631,7 +634,7 @@ async function libraryCards(req: Request, db: ReturnType<typeof getSupabaseAdmin
   const { data, error } = await db.from('member_place_reactions').select('place_id').eq('user_id',user.id).in('place_id',ids);
   if (error) throw error;
   const owned = new Set(data.map(row => row.place_id));
-  const key = Deno.env.get('GOOGLE_PLACES_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY');
+  const key = directoryKey();
   const cards = await Promise.all([...new Set<string>(ids)].filter(id => owned.has(id)).map(async id => {
     if (id.startsWith('google:')) {
       if (!key) return null;
@@ -640,13 +643,15 @@ async function libraryCards(req: Request, db: ReturnType<typeof getSupabaseAdmin
           { headers: { 'X-Goog-Api-Key':key, 'X-Goog-FieldMask':placeFields } }, 4500);
         if (!response.ok) return null;
         const place = await response.json();
-        const country = place.addressComponents?.find((c:any) => c.types?.includes('country'))?.shortText;
-        if (place.businessStatus?.startsWith('CLOSED') || !['CA','GB'].includes(country) || 'google:' + place.id !== id) return null;
+        const country = countryForProvider(place.addressComponents?.find((c:any) => c.types?.includes('country'))?.shortText);
+        if (place.businessStatus?.startsWith('CLOSED') || !country || !['CA','GB','US'].includes(country) || 'google:' + place.id !== id) return null;
         return presentV2Card(await googleCard(place,country,{req,city:''}));
       } catch { return null; }
     }
+    const us = await usVenue(db, id);
+    if (us) return openPlace(us);
     const result = await db.from('location_entities').select('id,entity_id,entity_type,title,category,description,city,latitude,longitude,starts_at,country_code')
-      .eq('status','published').in('country_code',['CA','GB']).or('id.eq.'+id+',entity_id.eq.'+id).limit(1).maybeSingle();
+      .eq('status','published').in('country_code',['CA','GB','US']).or('id.eq.'+id+',entity_id.eq.'+id).limit(1).maybeSingle();
     if (!result.data) {
       const {data}=await db.from('discovery_open_places').select('*').eq('id',id)
         .gte('refreshed',new Date(Date.now()-35*86400000).toISOString()).maybeSingle();
@@ -674,16 +679,15 @@ async function googleLiveSearch(input: {
   pageToken?: string;
 }): Promise<LiveSearchResponse> {
   const key =
-    Deno.env.get("GOOGLE_PLACES_API_KEY") ||
-    Deno.env.get("GOOGLE_MAPS_API_KEY");
+    directoryKey();
   if (!key) return { results: [], nextPageToken: null, failure: "not_configured" };
   if (!input.query) return { results: [], nextPageToken: null };
   const country = input.area?.country || 'CA';
-  const region = input.area?.provinceName ?? (country === 'GB' ? '' : 'Ontario');
+  const region = input.area?.provinceName ?? (country === 'CA' ? 'Ontario' : '');
   const box = input.mapArea;
   const centerLat = box ? (box.south + box.north) / 2 : input.lat ?? input.area?.lat;
   const centerLng = box ? (box.west + box.east) / 2 : input.lng ?? input.area?.lng;
-  const location = [input.city, region, country === 'GB' ? 'United Kingdom' : 'Canada'].filter(Boolean).join(', ');
+  const location = [input.city, region, countryName(country)].filter(Boolean).join(', ');
   const body: Record<string, unknown> = {
     textQuery: (box || input.expandNearby) ? normalizedLiveQuery(input.query, input.category)
       : `${normalizedLiveQuery(input.query, input.category)} in ${location}`,
@@ -749,7 +753,7 @@ async function googleLiveSearch(input: {
   const results = await Promise.all(
     (data.places || []).filter((place: any) => {
       const component = (type: string) => place.addressComponents?.find((item: any) => item.types?.includes(type));
-      if (place.businessStatus?.startsWith('CLOSED') || !place.id || component('country')?.shortText !== country) return false;
+      if (place.businessStatus?.startsWith('CLOSED') || !place.id || countryForProvider(component('country')?.shortText) !== country) return false;
       if (box) return inArea(box, place.location?.latitude, place.location?.longitude);
       const distance = metersBetween(centerLat, centerLng, place.location?.latitude, place.location?.longitude);
       return centerLat === undefined || (distance !== undefined && distance <= 50000);
@@ -1057,7 +1061,12 @@ async function v2ExploreResponse(input: {
   const anchorLat = box ? (box.north + box.south) / 2 : city.lat;
   const anchorLng = box ? (box.east + box.west) / 2 : city.lng;
   const backup = openFilter && Number.isFinite(anchorLat) && Number.isFinite(anchorLng)
-    ? supabase.rpc('discovery_local_places', {
+    ? country === 'US' ? nearbyUS(supabase, {
+      p_lat: anchorLat, p_lng: anchorLng, p_km: box ? Math.ceil(radiusMeters / 1000) : input.expandNearby ? 50 : 25,
+      ...openFilter,
+    }).then(rows => rows.map(({ item, meters }) => openPlace(item, meters)))
+      .catch(() => { console.warn('US venue index unavailable'); return []; })
+    : supabase.rpc('discovery_local_places', {
       p_country: country, p_lat: anchorLat, p_lng: anchorLng,
       p_km: box ? Math.ceil(radiusMeters / 1000) : input.expandNearby ? 50 : 25,
       ...openFilter,
@@ -1202,7 +1211,7 @@ async function v2ExploreResponse(input: {
     if (input.livePageToken && (live as LiveSearchResponse).failure) {
       throw new Error("More results are temporarily unavailable. Try again.");
     }
-    liveSearchFailure = (live as LiveSearchResponse).failure;
+    liveSearchFailure = directoryKey() ? (live as LiveSearchResponse).failure : undefined;
     const hydratedByKey = new Map(
       hydratedOwned.map((card) => [cardIdentityKey(card), card]),
     );

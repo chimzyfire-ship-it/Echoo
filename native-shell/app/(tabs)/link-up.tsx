@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { TourPressable, TourScrollView } from '@/src/components/first-use/walkthrough';
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
@@ -57,6 +58,11 @@ const reasons: Record<string, string> = {
 };
 
 export default function LinkUp() {
+  return <Redirect href="/(tabs)" />;
+}
+
+// Kept unmounted while introductions and public profiles are disabled.
+function LinkUpPreview() {
   const { user } = useAuth();
   return user ? <Hub key={user.id} owner={user.id} /> : null;
 }
@@ -219,7 +225,7 @@ function Hub({ owner }: { owner: string }) {
             </Pressable>
           )}
         </View>
-        <TourPressable tour="privacy"
+        <TourPressable
           accessibilityRole="button"
           accessibilityLabel="Privacy and safety"
           style={s.icon}

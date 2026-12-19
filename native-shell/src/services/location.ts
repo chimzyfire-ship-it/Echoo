@@ -85,13 +85,14 @@ export function searchGtaMunicipalities(query: string): GtaMunicipality[] {
 }
 
 export function manualMunicipalityLocation(city: string): EchooLocation | null {
-  const preset = FEATURED_MARKETS.find(m => city === m.country + ':' + m.name);
+  if (/^US:\d{7,10}$/.test(city)) return restoreTown(city.slice(3));
+  const preset = FEATURED_MARKETS.find(m => city === marketKey(m));
   if (preset) return marketLocation(preset);
   const municipality = SELECTABLE_MUNICIPALITIES.find((item) => normalize(item.name) === normalize(city));
   if (municipality) return { mode: 'manual', city: municipality.name, label: municipality.name };
   // Older saved city names have no country prefix. Never guess between markets.
   const name = normalize(city).replace(/^quebec$/, 'quebec city');
-  const candidates = FEATURED_MARKETS.filter(m => normalize(m.name) === name);
+  const candidates = FEATURED_MARKETS.filter(m => m.country !== 'US' && normalize(m.name) === name);
   return candidates.length === 1 ? marketLocation(candidates[0]) : null;
 }
 
@@ -102,7 +103,7 @@ export const DEFAULT_LOCATION: EchooLocation = {
 };
 
 export function unsupportedLocationMessage(location: EchooLocation, reason?: string): string {
-  if (reason === 'outside_coverage') return 'Choose a location in Canada or the United Kingdom.';
+  if (reason === 'outside_coverage') return 'Choose a location in Canada, the UK or the USA.';
   return `The discovery service does not currently support ${location.label}. Your selection is saved, but listings cannot load until service coverage is available.`;
 }
 
@@ -145,6 +146,72 @@ const featured: Array<[Market['country'], string, string, number, number]> = [
   ['GB', 'Wales', 'Cardiff', 51.4816, -3.1791],
   ['GB', 'Wales', 'Swansea', 51.6214, -3.9436],
   ['GB', 'Northern Ireland', 'Belfast', 54.5973, -5.9301],
+  ['US', 'New York', 'New York', 40.7128, -74.006],
+  ['US', 'California', 'Los Angeles', 34.0522, -118.2437],
+  ['US', 'Illinois', 'Chicago', 41.8781, -87.6298],
+  ['US', 'Texas', 'Houston', 29.7604, -95.3698],
+  ['US', 'Florida', 'Miami', 25.7617, -80.1918],
+  ['US', 'District of Columbia', 'Washington', 38.9072, -77.0369],
+  ['US', 'Washington', 'Seattle', 47.6062, -122.3321],
+  ['US', 'Massachusetts', 'Boston', 42.3601, -71.0589],
+  ['US', 'Georgia', 'Atlanta', 33.749, -84.388],
+  ['US', 'Pennsylvania', 'Philadelphia', 39.9526, -75.1652],
+  ['US', 'Arizona', 'Phoenix', 33.4484, -112.074],
+  ['US', 'Nevada', 'Las Vegas', 36.1699, -115.1398],
+  ['US', 'Colorado', 'Denver', 39.7392, -104.9903],
+  ['US', 'Alabama', 'Birmingham', 33.5186, -86.8104],
+  ['US', 'Alaska', 'Anchorage', 61.2181, -149.9003],
+  ['US', 'Arkansas', 'Little Rock', 34.7465, -92.2896],
+  ['US', 'Connecticut', 'Hartford', 41.7658, -72.6734],
+  ['US', 'Delaware', 'Wilmington', 39.7391, -75.5398],
+  ['US', 'Hawaii', 'Honolulu', 21.3069, -157.8583],
+  ['US', 'Idaho', 'Boise', 43.615, -116.2023],
+  ['US', 'Indiana', 'Indianapolis', 39.7684, -86.1581],
+  ['US', 'Iowa', 'Des Moines', 41.5868, -93.625],
+  ['US', 'Kansas', 'Wichita', 37.6872, -97.3301],
+  ['US', 'Kentucky', 'Louisville', 38.2527, -85.7585],
+  ['US', 'Louisiana', 'New Orleans', 29.9511, -90.0715],
+  ['US', 'Maine', 'Portland', 43.6591, -70.2568],
+  ['US', 'Maryland', 'Baltimore', 39.2904, -76.6122],
+  ['US', 'Michigan', 'Detroit', 42.3314, -83.0458],
+  ['US', 'Minnesota', 'Minneapolis', 44.9778, -93.265],
+  ['US', 'Mississippi', 'Jackson', 32.2988, -90.1848],
+  ['US', 'Missouri', 'St. Louis', 38.627, -90.1994],
+  ['US', 'Montana', 'Billings', 45.7833, -108.5007],
+  ['US', 'Nebraska', 'Omaha', 41.2565, -95.9345],
+  ['US', 'New Hampshire', 'Manchester', 42.9956, -71.4548],
+  ['US', 'New Jersey', 'Newark', 40.7357, -74.1724],
+  ['US', 'New Mexico', 'Albuquerque', 35.0844, -106.6504],
+  ['US', 'North Carolina', 'Charlotte', 35.2271, -80.8431],
+  ['US', 'North Dakota', 'Fargo', 46.8772, -96.7898],
+  ['US', 'Ohio', 'Columbus', 39.9612, -82.9988],
+  ['US', 'Oklahoma', 'Oklahoma City', 35.4676, -97.5164],
+  ['US', 'Oregon', 'Portland', 45.5152, -122.6784],
+  ['US', 'Rhode Island', 'Providence', 41.824, -71.4128],
+  ['US', 'South Carolina', 'Charleston', 32.7765, -79.9311],
+  ['US', 'South Dakota', 'Sioux Falls', 43.5446, -96.7311],
+  ['US', 'Tennessee', 'Nashville', 36.1627, -86.7816],
+  ['US', 'Utah', 'Salt Lake City', 40.7608, -111.891],
+  ['US', 'Vermont', 'Burlington', 44.4759, -73.2121],
+  ['US', 'Virginia', 'Richmond', 37.5407, -77.436],
+  ['US', 'West Virginia', 'Charleston', 38.3498, -81.6326],
+  ['US', 'Wisconsin', 'Milwaukee', 43.0389, -87.9065],
+  ['US', 'Wyoming', 'Cheyenne', 41.14, -104.8202],
+  ['US', 'Puerto Rico', 'San Juan', 18.4655, -66.1057],
+  ['US', 'U.S. Virgin Islands', 'Charlotte Amalie', 18.3419, -64.9307],
+  ['US', 'Guam', 'Hagåtña', 13.4757, 144.7489],
+  ['US', 'American Samoa', 'Pago Pago', -14.2756, -170.702],
+  ['US', 'Northern Mariana Islands', 'Saipan', 15.185, 145.746],
+  ['US', 'California', 'San Francisco', 37.7749, -122.4194],
+  ['US', 'California', 'San Diego', 32.7157, -117.1611],
+  ['US', 'Texas', 'Dallas', 32.7767, -96.797],
+  ['US', 'Texas', 'Austin', 30.2672, -97.7431],
+  ['US', 'Texas', 'San Antonio', 29.4241, -98.4936],
+  ['US', 'Florida', 'Orlando', 28.5383, -81.3792],
+  ['US', 'Florida', 'Tampa', 27.9506, -82.4572],
+  ['US', 'Ohio', 'Cleveland', 41.4993, -81.6944],
+  ['US', 'Pennsylvania', 'Pittsburgh', 40.4406, -79.9959],
+  ['US', 'Missouri', 'Kansas City', 39.0997, -94.5786],
 ];
 export const FEATURED_MARKETS: Market[] = featured.map(([country, region, name, lat, lng]) => ({ country, region, name, lat, lng }));
 
@@ -152,10 +219,137 @@ export function marketLocation(market: Market): EchooLocation {
   return { mode: 'manual', city: market.name, label: [market.name, market.region].filter(Boolean).join(', '), market };
 }
 
+const states: Record<string, string> = {
+  AK: 'Alaska',
+  AL: 'Alabama',
+  AR: 'Arkansas',
+  AS: 'American Samoa',
+  AZ: 'Arizona',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DC: 'District of Columbia',
+  DE: 'Delaware',
+  FL: 'Florida',
+  GA: 'Georgia',
+  GU: 'Guam',
+  HI: 'Hawaii',
+  IA: 'Iowa',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  MA: 'Massachusetts',
+  MD: 'Maryland',
+  ME: 'Maine',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MO: 'Missouri',
+  MP: 'Northern Mariana Islands',
+  MS: 'Mississippi',
+  MT: 'Montana',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  NE: 'Nebraska',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NV: 'Nevada',
+  NY: 'New York',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  PR: 'Puerto Rico',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VA: 'Virginia',
+  VI: 'U.S. Virgin Islands',
+  VT: 'Vermont',
+  WA: 'Washington',
+  WI: 'Wisconsin',
+  WV: 'West Virginia',
+  WY: 'Wyoming',
+};
+
 export function searchFeatured(country: Market['country'], input: string) {
-  const query = normalize(input);
+  const query = normalize(input.replace(/,/g, ' '));
+  if (country === 'US') return searchUS(query);
   const terms = query.split(' ');
   return FEATURED_MARKETS.filter(m => m.country === country &&
     terms.every(term => normalize(m.name + ' ' + m.region).includes(term)))
     .sort((a,b) => Number(normalize(b.name).startsWith(query)) - Number(normalize(a.name).startsWith(query)));
+}
+
+export function marketKey(m: Market) {
+  return m.country === 'US' ? 'US:' + (m.censusId ?? m.region + ':' + m.name) : m.country + ':' + m.name;
+}
+
+function townRows(): Record<string, string> {
+  // Defer loading Census data until a US town is searched or restored.
+  return require('../content/us-towns.json');
+}
+
+function town(code: string, row: string): Market {
+  const [name, censusId, y, x] = row.split('|');
+  return { country: 'US', region: states[code], name, censusId, lat: Number(y) / 1e4, lng: Number(x) / 1e4 };
+}
+
+function restoreTown(id: string) {
+  for (const [code, rows] of Object.entries(townRows())) {
+    const at = rows.indexOf('|' + id + '|');
+    if (at < 0) continue;
+    const end = rows.indexOf('\n', at);
+    return marketLocation(town(code, rows.slice(rows.lastIndexOf('\n', at) + 1, end < 0 ? undefined : end)));
+  }
+  return null;
+}
+
+const usFeatured = FEATURED_MARKETS.filter(m => m.country === 'US');
+const townIndex = new Map<string, { search: string; row: string }[]>();
+function searchUS(query: string): Market[] {
+  if (!query) return usFeatured;
+  if (/^\d/.test(query)) {
+    if (!/^\d{5}(?: \d{4})?$/.test(query)) return [];
+    const zip = query.slice(0, 5);
+    const point = require('../content/us-zip-areas.json')[zip];
+    return point ? [{ country: 'US', region: 'ZIP area', name: zip, lat: point[0] / 1e4, lng: point[1] / 1e4 }] : [];
+  }
+  const regions = Object.entries(states);
+  const byState = regions.filter(([code, region]) => code.toLowerCase() === query || normalize(region).startsWith(query));
+  const matches = usFeatured.filter(m => normalize(m.name).startsWith(query) || byState.some(([, region]) => region === m.region));
+  if (query.length < 2) return matches;
+  // Prefer a qualified city, while preserving unqualified names such as New York.
+  const suffix = regions.flatMap(([code, region]) => [code.toLowerCase(), normalize(region)]
+    .map(text => ({ code, text }))).sort((a, b) => b.text.length - a.text.length)
+    .find(({ text }) => query.endsWith(' ' + text));
+  const exact: Market[] = [], prefix: Market[] = [];
+  for (const [code, rows] of Object.entries(townRows())) {
+    const term = suffix?.code === code ? query.slice(0, -suffix.text.length - 1) : query;
+    if (suffix?.code === code) {
+      exact.push(...usFeatured.filter(m => m.region === states[code] && normalize(m.name) === term));
+    }
+    let index = townIndex.get(code);
+    if (!index) {
+      index = rows.split('\n').map(row => ({ row, search: normalize(row.slice(0, row.indexOf('|')).replace(/,/g, ' ')) }));
+      townIndex.set(code, index);
+    }
+    for (const { row, search } of index) {
+      if (search === term) exact.push(town(code, row));
+      else if (prefix.length < 40 && search.startsWith(term)) prefix.push(town(code, row));
+    }
+  }
+  const seen = new Set<string>();
+  return [...matches, ...exact, ...prefix].filter(m => {
+    const key = m.name + '|' + m.region;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).slice(0, 40);
 }

@@ -118,7 +118,7 @@ test("live Places outage preserves stored candidates and sets a shared cooldown"
   const search = loadModule("search.ts", {
     "../_shared/location.ts": { readLocationCache:async()=>null, writeLocationCache:async(...args)=>writes.push(args),sha256Hex:async()=>"hash",normalizeCityName:()=>({name:"Toronto",lat:43.6,lng:-79.3}) },
     "../quick-plan/service.ts": {}, "./model.ts":{reserveProvider:async()=>true},
-  }, {Deno:{env:{get:()=>"key"}},fetch:async()=>new Response("billing unavailable",{status:403})});
+  }, {Deno:{env:{get:key=>key==="GOOGLE_PLACES_DIRECTORY_ENABLED" ? "true" : "key"}},fetch:async()=>new Response("billing unavailable",{status:403})});
   const result=await search.searchPlanningPlaces({rpc:async()=>({data:[{id:"real",name:"Real sushi",category:"restaurant"}]})},"sushi","Toronto");
   assert.equal(result.places[0].name,"Real sushi");
   assert.equal(result.liveUnavailable,true);

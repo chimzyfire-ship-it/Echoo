@@ -129,9 +129,10 @@ const localActivities: DiscoverCategory[] = [
 ];
 DISCOVER_CATEGORIES.push(...localActivities);
 
-export function cityActivities(country: 'CA' | 'GB') {
+export function cityActivities(country: 'CA' | 'GB' | 'US') {
   const keys = country === 'GB'
     ? ['tea', 'theatre', 'pubs', 'walks', 'football', 'farmers']
+    : country === 'US' ? ['farmers', 'patios', 'walks', 'theatre', 'water', 'skating']
     : ['skating', 'poutine', 'hockey', 'patios', 'curling', 'water'];
   return keys.map(key => DISCOVER_CATEGORIES.find(c => c.key === key)!);
 }

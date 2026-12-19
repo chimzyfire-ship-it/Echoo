@@ -1,3 +1,5 @@
+import { usVenue } from '../_shared/us-venues.ts';
+import tzLookup from 'npm:@photostructure/tz-lookup@11.8.0';
 import { mobileDb, mobileJson, mobileUser, requireMobileAccess } from '../_shared/mobile-access.ts';
 import { fresh, nearby, googleVenue, google, uuid, type Venue } from './checks.ts';
 
@@ -7,17 +9,30 @@ async function resolve(db: ReturnType<typeof mobileDb>, id: string): Promise<Ven
       .from('canonical_places')
       .select('id,latitude,longitude,country_code,admin_area_1,municipality,city,timezone,google_place_id')
       .eq('location_status', 'published')
-      .in('country_code', ['CA', 'GB']);
+      .in('country_code', ['CA', 'GB', 'US']);
   let canonical = id;
   if (uuid.test(id)) {
     const { data, error } = await db
       .from('location_entities')
       .select('place_id')
       .eq('status', 'published')
-      .in('country_code', ['CA', 'GB'])
+      .in('country_code', ['CA', 'GB', 'US'])
       .or('id.eq.' + id + ',entity_id.eq.' + id)
       .maybeSingle();
     if (error) throw error;
+    if (!data) {
+      const us = await usVenue(db, id);
+      if (us?.city) return { key: us.id, latitude: us.lat, longitude: us.lng, country: 'US',
+        city: us.city, region: us.details.region || '', zone: tzLookup(us.lat, us.lng) };
+      const { data: open, error: openError } = await db.from('discovery_open_places')
+        .select('id,country,city,lat,lng,details').eq('id', id)
+        .gte('refreshed', new Date(Date.now() - 35 * 86400000).toISOString()).maybeSingle();
+      if (openError) throw openError;
+      if (open?.city) return {
+        key: open.id, latitude: open.lat, longitude: open.lng, country: open.country,
+        city: open.city, region: open.details?.region || '', zone: tzLookup(open.lat, open.lng),
+      };
+    }
     canonical = data?.place_id || id;
   }
   const { data: p, error } = await (

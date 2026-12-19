@@ -7,7 +7,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CalendarDays, CalendarPlus, ChevronRight } from 'lucide-react-native';
 import { useAuth } from '../providers/auth-provider';
 import { useEchooLocation } from '../providers/location-provider';
-import { FEATURED_MARKETS } from '../services/location';
+import { FEATURED_MARKETS, searchFeatured } from '../services/location';
 import { edgeRequest } from '../services/api';
 import { Colors as C, Fonts as F } from '../theme/tokens';
 import { triggerHaptic } from '../utils/haptics';
@@ -70,10 +70,11 @@ export function useAgenda(
   end.setHours(0);
   const center = [location.market, ...FEATURED_MARKETS].find(m =>
     m?.country === country && m.name.toLowerCase() === cityName.toLowerCase());
+  const selectedMarket = center ?? (country === 'US' ? searchFeatured('US', cityName)[0] : undefined);
   const query: Record<string, string> = { city: cityName, country, from: week.toISOString(), until: end.toISOString() };
-  if (center) {
-    query.lat = String(center.lat);
-    query.lng = String(center.lng);
+  if (selectedMarket) {
+    query.lat = String(selectedMarket.lat);
+    query.lng = String(selectedMarket.lng);
   }
   const feed = useQuery({
     queryKey: ['calendar-live', query, owner],

@@ -17,6 +17,7 @@ import { CompassIcon } from 'phosphor-react-native/src/icons/Compass';
 
 import { usePlanningReminder } from '@/src/providers/notification-provider';
 import {
+  Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -30,6 +31,7 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEchooLocation } from "@/src/providers/location-provider";
+import { supabase } from "@/src/services/supabase";
 import { useAuth } from "@/src/providers/auth-provider";
 import { LocationPicker } from "@/src/components/location-picker";
 import { CompanionRouteCard } from "@/src/components/companion-route-card";
@@ -74,6 +76,21 @@ export function CompanionScreen({
   const router = useRouter(),
     insets = useSafeAreaInsets();
   const { user } = useAuth();
+  function reportReply(id: string) {
+    const submit = async (reason: string) => {
+      if (!user) return;
+      try {
+        const { error } = await supabase.from('mobile_reply_reports').insert({ user_id: user.id, reply_id: id, reason });
+        if (error && error.code !== '23505') throw error;
+        Alert.alert('Report received', 'Thank you for flagging this reply.');
+      } catch { Alert.alert('Could not send report', 'Try again or email privacy@echoocity.com.'); }
+    };
+    Alert.alert('Report this AI reply', 'Send the reply reference and reason to Echoocity for review.', [
+      { text: 'Unsafe or offensive', onPress: () => void submit('unsafe') },
+      { text: 'Incorrect information', onPress: () => void submit('incorrect') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
   const { location } = useEchooLocation();
   const [history,showHistory] = useState(false);
   const setPlanningReminder = usePlanningReminder();
@@ -344,6 +361,9 @@ export function CompanionScreen({
                 <Text selectable style={styles.answerText}>
                   {turn.response.message}
                 </Text>
+                <Pressable accessibilityRole="button" onPress={() => reportReply(turn.id)} style={{ minHeight: 44, justifyContent: 'center' }}>
+                  <Text style={styles.callback}>Report AI reply</Text>
+                </Pressable>
                 {history && turn.response.callback ? (
                   <Text style={styles.callback}>{turn.response.callback}</Text>
                 ) : null}

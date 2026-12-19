@@ -12,7 +12,7 @@ import { isExpoGo, loadSubscriptionPackages, purchaseSubscription, purchasesAvai
 import { Colors, Fonts } from '@/src/theme/tokens';
 
 const plans = [
-  { id: 'city_pass' as const, title: 'City Pass', subtitle: 'Essential Subscription', preview: '$9', features: ['City events, dining & nightlife discovery', 'Cinema discovery & date-night planning', '10 AI Flow routes per calendar month', '100 concierge messages per calendar month', 'Link Up discovery'] },
+  { id: 'city_pass' as const, title: 'City Pass', subtitle: 'Essential Subscription', preview: '$9', features: ['City events, dining & nightlife discovery', 'Map search & manual outing plans', '10 AI Flow routes per calendar month', '100 concierge messages per calendar month'] },
   { id: 'city_all_access' as const, title: 'City All-Access', subtitle: 'Premium Subscription', preview: '$18', features: ['Everything in City Pass', '50 AI Flow routes per calendar month', '500 concierge messages per calendar month', 'More room to explore, plan & refine'] },
 ];
 
@@ -123,6 +123,7 @@ export default function SubscriptionScreen() {
           <View style={styles.planHeading}><Text style={styles.planTitle}>{plan.title}</Text><Text style={styles.price}>{price}<Text style={styles.period}> / month</Text></Text></View>
           <Text style={[styles.subtitle, premium && { color: Colors.peach }]}>{plan.subtitle}</Text>
           <View style={styles.features}>{plan.features.map(feature => <View key={feature} style={styles.feature}><View style={[styles.check, premium && { backgroundColor: '#f5cd9b' }]}><Check size={13} color="#24231f" strokeWidth={3} /></View><Text style={styles.featureText}>{feature}</Text></View>)}</View>
+          <Text style={styles.footer}>Monthly payments renew automatically until cancelled. Cancel in {store} subscription settings before renewal. AI route planning is limited to supported Ontario cities and requires permission to share planning details with Google Gemini.</Text>
           <Pressable accessibilityRole="button" accessibilityLabel={`Subscribe to ${plan.title}${pkg ? ` for ${price} per month` : ''}`} disabled={!!busy || loading || !!access?.active || (purchasesAvailable && !pkg)} onPress={() => { void run(plan.id); }} style={({ pressed }) => [{ opacity: pressed || busy || loading || access?.active ? 0.6 : 1 }]}>
             <LinearGradient colors={premium ? ['#ffdbaf', '#f5c58f'] : ['#40413e', '#282927']} style={[styles.button, !premium && styles.secondaryButton]}><Text style={premium ? styles.darkButton : styles.lightButton}>{busy === plan.id ? 'Confirming…' : access?.active ? 'Access already included' : pkg || isExpoGo ? `Subscribe for ${price}/mo` : 'Store price unavailable'}</Text></LinearGradient>
           </Pressable>

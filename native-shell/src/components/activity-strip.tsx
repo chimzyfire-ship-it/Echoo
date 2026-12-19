@@ -10,7 +10,7 @@ const icons: Record<string, LucideIcon> = {
 };
 
 export function ActivityStrip({ country, active, onSelect, home = false }: {
-  country: 'CA' | 'GB'; active?: string; onSelect: (key: string) => void; home?: boolean;
+  country: 'CA' | 'GB' | 'US'; active?: string; onSelect: (key: string) => void; home?: boolean;
 }) {
   const local = cityActivities(country);
   const quick = ['discover', 'food', 'events', 'cafes', 'music'].map(key => DISCOVER_CATEGORIES.find(c => c.key === key)!);

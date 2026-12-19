@@ -93,14 +93,20 @@ def candidates(path):
                 yield node.location.lat, node.location.lon, *row
 
 
-def extract(path):
+def extract(path, country):
     area = path.name.split('.')[0]
     # Retain every distinct venue. Search already limits the response by
     # distance and category. A geographic quota drops entire neighbourhoods.
     venues = {}
     today = datetime.date.today().isoformat()
     for lat, lng, ref, t, (kind, tags) in candidates(path):
-        country = 'GB' if lng > -10 else 'CA'
+        accepted = {country}
+        if country == 'US':
+            # Territories also use their own ISO country codes in OSM.
+            territory = {'puerto-rico': 'PR', 'us-virgin-islands': 'VI', 'guam': 'GU',
+                         'american-samoa': 'AS', 'northern-mariana-islands': 'MP'}.get(area)
+            if territory:
+                accepted.add(territory)
         if area in CENTRES:
             y, x = CENTRES[area]
             # Bound urban extracts that extend over an international border.
@@ -108,7 +114,7 @@ def extract(path):
                 continue
         if area == 'ireland-and-northern-ireland' and not re.match(r'^BT\d', t.get('addr:postcode', '')):
             continue
-        if t.get('addr:country', country) != country:
+        if t.get('addr:country', country).strip().upper() not in accepted:
             continue
         name = t['name'].strip()
         if len(name) < 3 or len(name) > 150:
@@ -118,6 +124,7 @@ def extract(path):
         address = ', '.join(filter(None, [street, city, t.get('addr:postcode')]))
         website = t.get('website', t.get('contact:website', ''))
         details = {k: v for k, v in {
+            'region': area if country == 'US' else t.get('addr:state', '')[:80],
             'address': address[:240], 'website': website if re.fullmatch(r'https://[^\s]{3,480}', website) else '',
             'fee': t.get('fee') if t.get('fee') in ('yes', 'no') else '',
             'phone': t.get('phone', t.get('contact:phone', ''))[:55],
@@ -141,8 +148,10 @@ def extract(path):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('files', nargs='+', type=pathlib.Path)
-    for source in parser.parse_args().files:
-        rows = list(extract(source))
+    parser.add_argument('--country', choices=['CA', 'GB', 'US'], required=True)
+    args = parser.parse_args()
+    for source in args.files:
+        rows = list(extract(source, args.country))
         print(source.name, len(rows), flush=True)
         if not rows:
             raise ValueError('Empty extract')

@@ -18,6 +18,11 @@ function load(path, imports = {}, globals = {}) {
   vm.runInNewContext(outputText, {
     exports,
     require: (name) => {
+      if (name.endsWith('/us-venues.ts')) return load('supabase/functions/_shared/us-venues.ts');
+      if (name.endsWith('/markets.ts')) return load('supabase/functions/_shared/markets.ts');
+      if (name.endsWith('/open-place-filter.ts')) return load('supabase/functions/_shared/open-place-filter.ts');
+      if (name.endsWith('/discovery-daily.ts')) return load('supabase/functions/_shared/discovery-daily.ts', { './location.ts': backend });
+      if (name.endsWith('/first-use/walkthrough')) return { TourPressable: 'Pressable', TourLayer: 'View', useWalkthrough: () => undefined };
       if (name === './request') return require('./tests/load-request.cjs')();
       assert.ok(name in imports, `Unexpected import: ${name}`);
       return imports[name];
@@ -235,7 +240,7 @@ test('picker renders headings without actions and city rows select then close', 
   assert.equal(heading.props.accessibilityRole, 'header');
   assert.equal(heading.props.onPress, undefined);
   const rows = nodes.filter((node) => node.type === 'Pressable' && node.props.accessibilityState?.selected !== undefined);
-  assert.equal(rows.length, 36 + native.searchFeatured('CA', '').length + 2);
+  assert.equal(rows.length, 36 + native.searchFeatured('CA', '').length + 3);
   const ottawa = rows.find((row) => row.children.some((child) => child?.children?.includes('Ottawa')));
   assert.equal(ottawa.props.accessibilityState.selected, true);
   ottawa.props.onPress();
@@ -335,26 +340,26 @@ test('location-context and Explore V2 accept Ontario choices and return honest e
     assert.equal(result.location.city, name);
     assert.equal(result.all.items.length, 0);
     assert.equal(result.nearby.items.length, 0);
-    assert.equal(calls.at(-1).input.p_city, name);
-    assert.equal(calls.at(-1).input.p_culture_slug, 'korean');
-    assert.equal(calls.at(-1).input.p_lat, null);
+    assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_city, name);
+    assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_culture_slug, 'korean');
+    assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_lat, backend.normalizeCityName(name).lat);
   }
   for (const coordinates of [{ lat: true, lng: -79 }, { lat: 91, lng: -79 }, { lat: 43, lng: -181 }, { lat: 43 }]) {
     assert.equal((await handlers['location-context'](request(coordinates))).status, 422);
   }
   const gps = await (await handlers['explore-search'](request({ version: 2, lat: 45.4215, lng: -75.6972, city: 'Toronto', includeLiveFallback: false }))).json();
   assert.equal(gps.location.city, 'Ottawa');
-  assert.equal(calls.at(-1).input.p_lat, 45.4215);
-  assert.equal(calls.at(-1).input.p_city, null);
+  assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_lat, 45.4215);
+  assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_city, null);
   const mapArea = { south: 45.39, north: 45.41, west: -75.76, east: -75.74 };
   const around = await (await handlers['explore-search'](request({
     version: 2, city: 'Toronto', mapArea, includeLiveFallback: false,
   }))).json();
   assert.equal(around.location.scope, 'map_area');
-  assert.equal(calls.at(-1).input.p_city, null);
-  assert.equal(calls.at(-1).input.p_lat, 45.4);
-  assert.equal(calls.at(-1).input.p_lng, -75.75);
-  assert.ok(calls.at(-1).input.p_radius_meters > 1100);
+  assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_city, null);
+  assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_lat, 45.4);
+  assert.equal(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_lng, -75.75);
+  assert.ok(calls.findLast(c => c.name === 'search_discovery_owned_entities_v3').input.p_radius_meters > 1100);
   verifiedGps = null;
   for (const handler of Object.values(handlers)) {
     assert.equal((await handler(request({ version: 2, lat: 'invalid', lng: 'invalid' }))).status, 422);
@@ -367,12 +372,12 @@ test('nationwide shortcuts cover all jurisdictions, restore by country and disam
   const regions = new Set(['Ontario']);
   for (const m of native.FEATURED_MARKETS) {
     regions.add(m.region);
-    const selected = native.manualMunicipalityLocation(m.country + ':' + m.name);
+    const selected = native.manualMunicipalityLocation(native.marketKey(m));
     assert.equal(selected.market.name, m.name);
     assert.equal(selected.latitude, undefined);
     assert.equal(backend.discoveryMarket(selected.market).country, m.country);
   }
-  assert.equal(regions.size, 17);
+  assert.equal(regions.size, 73);
   assert.equal(native.searchFeatured('CA', 'Québec')[0].name, 'Quebec City');
   assert.equal(native.searchFeatured('CA', 'montreal')[0].name, 'Montréal');
   assert.equal(native.manualMunicipalityLocation('London').market, undefined);
@@ -405,7 +410,7 @@ test('country-filtered town and postcode lookup, GPS outside Ontario and border 
   assert.equal(result.name, 'SE1 9TG, London');
   assert.equal((await location.resolveDiscoveryGps({}, 51.5, -0.1)).name, 'London');
   country = 'US';
-  assert.equal(await location.resolveDiscoveryGps({}, 42.3, -83), null);
+  assert.equal((await location.resolveDiscoveryGps({}, 42.3, -83)).country, 'US');
   assert.equal((await location.findMarkets('London', 'GB')).length, 0);
 });
 
@@ -419,9 +424,9 @@ test('live discovery keeps local branches, rejects foreign and distant places, s
     location: { latitude: lat, longitude: -0.12 },
     photos: [{ name: 'places/' + id + '/photos/cover', authorAttributions: [{ displayName: 'Owner' }] }],
   });
-  const env = { GOOGLE_PLACES_API_KEY: 'fixture', PLACE_MEDIA_SIGNING_SECRET: 'fixture', SUPABASE_URL: 'https://test.invalid' };
+  const env = { GOOGLE_PLACES_DIRECTORY_ENABLED: 'true', GOOGLE_PLACES_API_KEY: 'fixture', PLACE_MEDIA_SIGNING_SECRET: 'fixture', SUPABASE_URL: 'https://test.invalid' };
   load('supabase/functions/explore-search/index.ts', {
-    '../_shared/location.ts': { ...backend, getSupabaseAdmin: () => ({}), sha256Hex: async () => 'test',
+    '../_shared/location.ts': { ...backend, getSupabaseAdmin: () => ({ rpc: async () => ({data:[]}), from: () => ({ select: () => ({eq: async () => ({data:[]})}) }) }), readLocationCache: async () => null, writeLocationCache: async () => {}, sha256Hex: async () => 'test',
       jsonResponse: (body, status = 200) => Response.json(body, { status }) },
     '../_shared/mobile-access.ts': { requireMobileAccess: async () => null },
     '../_shared/hybrid-discovery.ts': load('supabase/functions/_shared/hybrid-discovery.ts'),

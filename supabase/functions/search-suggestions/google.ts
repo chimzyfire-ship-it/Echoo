@@ -9,7 +9,7 @@ export async function googleSuggestions(input: { query: string; city: { lat: num
         'X-Goog-FieldMask': 'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text,suggestions.placePrediction.structuredFormat' },
       body: JSON.stringify({
         input: input.query,
-        includedRegionCodes: [(input.city.country || 'CA').toLowerCase()],
+        includedRegionCodes: input.city.country === 'US' ? ['us', 'pr', 'gu', 'mp', 'as', 'vi'] : [(input.city.country || 'CA').toLowerCase()],
         languageCode: 'en',
         regionCode: (input.city.country || 'CA').toLowerCase(),
         locationRestriction: { circle: { center: { latitude: input.city.lat, longitude: input.city.lng }, radius: input.city.coverageLevel === 'municipality' ? 25000 : 50000 } },

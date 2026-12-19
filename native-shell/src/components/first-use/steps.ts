@@ -9,7 +9,7 @@ export const chapters = [
       [
         'city-close',
         'Explore anywhere',
-        'Search the UK or Canada by city or postcode. Tap × to keep your current city.',
+        'Search Canada, the UK or the USA by city, postcode or ZIP code. Tap × to keep your current city.',
         'city-sheet',
       ],
       ['surprise', 'Let Echoo choose', 'Tap Surprise me for a local pick based on your tastes.'],
@@ -44,7 +44,7 @@ export const chapters = [
     ],
   },
   {
-    title: 'Tickets & cinema',
+    title: 'Tickets',
     tab: '/',
     steps: [
       ['tickets', 'Find a show', 'Tap Tickets to browse events near you.'],
@@ -119,22 +119,16 @@ export const chapters = [
     ],
   },
   {
-    title: 'Link Up',
+    title: 'Profile',
     tab: '/maps',
     steps: [
-      ['link-up', 'Connect in person', 'Tap Link Up to see venue introductions and mutual chats.'],
-      [
-        'privacy',
-        'Stay in control',
-        'You choose when to check in. Tap the shield for privacy and safety tips.',
-      ],
+      ['profile', 'Your space', 'Tap Profile to find your places, plans and privacy settings.'],
     ],
   },
   {
-    title: 'Profile',
-    tab: '/link-up',
+    title: 'Saved places',
+    tab: '/profile',
     steps: [
-      ['profile', 'Your space', 'Tap Profile to find your places, plans and settings.'],
       [
         'library',
         'Keep your favourites',
@@ -175,7 +169,7 @@ export const chapters = [
       [
         'notifications',
         'Choose your alerts',
-        'Tap Notifications to see reminders, invitations and Link Up alerts.',
+        'Tap Notifications to see reminders and invitations.',
       ],
       [
         'notifications-back',
@@ -210,9 +204,11 @@ export const tourSteps = chapters.flatMap((chapter, index) =>
 );
 
 export function tourFor(hasCulture: boolean) {
+  const enabled = tourSteps.filter(({ target }) => process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true' ||
+    !['cinema', 'cinema-back'].includes(target));
   return hasCulture
-    ? tourSteps.filter(({ target }) => !['mood', 'mood-pick', 'clear-search'].includes(target))
-    : tourSteps;
+    ? enabled.filter(({ target }) => !['mood', 'mood-pick', 'clear-search'].includes(target))
+    : enabled;
 }
 
 // Leave a 44 pt tap area even on small icons. Keep the explanation on the

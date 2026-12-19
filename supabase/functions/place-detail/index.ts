@@ -431,8 +431,8 @@ async function loadLiveGooglePhotos(
   place: any,
 ): Promise<LivePhotoResult> {
   const apiKey =
-    Deno.env.get("GOOGLE_PLACES_API_KEY") ||
-    Deno.env.get("GOOGLE_MAPS_API_KEY");
+    (Deno.env.get("GOOGLE_PLACES_DIRECTORY_ENABLED") === "true"
+    ? Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY") : undefined);
   if (!apiKey || !Deno.env.get("PLACE_MEDIA_SIGNING_SECRET"))
     return { photos: [], status: "not_configured" };
 

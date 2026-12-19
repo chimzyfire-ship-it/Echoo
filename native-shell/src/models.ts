@@ -14,7 +14,7 @@ export type DiscoveryIntent =
   | 'tourism'
   | 'search';
 
-export type Market = { country: 'CA' | 'GB'; name: string; region: string; lat: number; lng: number };
+export type Market = { censusId?: string; country: 'CA' | 'GB' | 'US'; name: string; region: string; lat: number; lng: number };
 
 export type SearchArea = { north: number; south: number; east: number; west: number };
 
@@ -60,7 +60,7 @@ export interface DiscoveryCard {
   checkedAt?: number;
   utcOffset?: number;
   region?: string;
-  country?: 'CA' | 'GB';
+  country?: 'CA' | 'GB' | 'US';
   id: string;
   canonicalId: string | null;
   source: string;
@@ -296,6 +296,8 @@ export interface EchooProfile {
   completedAt: string | null;
   cityIntelConsent?: boolean;
   weekendConsent?: boolean;
+  aiConsent?: boolean;
+  photoPath?: string | null;
   linkUpStatus: string | null;
 }
 
@@ -317,6 +319,7 @@ export interface OnboardingDraft {
   dob: string;
   nationalities: string[];
   hasPipedaConsent: boolean;
+  aiConsent: boolean;
   cityIntelConsent: ConsentChoice | null;
   caslPushConsent: ConsentChoice | null;
 }

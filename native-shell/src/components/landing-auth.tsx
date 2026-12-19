@@ -8,7 +8,7 @@ import { isDark } from '@/src/theme/appearance';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { TextField } from '@/src/components/text-field';
 import { useAuth } from '@/src/providers/auth-provider';
-import { isValidUsername, normalizeUsername, signInWithLogin } from '@/src/services/auth';
+import { adultBirthDate, isValidUsername, normalizeUsername, signInWithLogin } from '@/src/services/auth';
 import { supabase } from '@/src/services/supabase';
 import { googleSetupLimitation, signInWithGoogle } from '@/src/services/google-auth';
 import { Colors, Fonts, Spacing } from '@/src/theme/tokens';
@@ -28,7 +28,9 @@ export function LandingAuth({
   onClose: () => void;
 }) {
   const router = useRouter();
-  const { refreshProfile, beginAuthFlow, endAuthFlow } = useAuth();
+  const [ageAction, setAgeAction] = useState<'apple' | 'google' | 'signup' | null>(null);
+  const [dob, setDob] = useState('');
+  const { setSignupDate, refreshProfile, beginAuthFlow, endAuthFlow } = useAuth();
   const [mode, setMode] = useState<Mode>(initialMode);
   const [login, setLogin] = useState('');
   const [username, setUsername] = useState('');
@@ -155,6 +157,8 @@ export function LandingAuth({
       return;
     }
 
+    if (!adultBirthDate(dob)) { setAgeAction('signup'); return; }
+    setSignupDate(dob);
     pending.current = true;
     setBusy(true);
     beginAuthFlow();
@@ -217,6 +221,27 @@ export function LandingAuth({
     }
   }
 
+  if (ageAction) return (
+    <View style={styles.form}>
+      <Text style={styles.message}>Echoocity is for adults aged 18 and over. We use your date of birth to check eligibility.</Text>
+      <TextField label="Date of birth" value={dob} placeholder="YYYY-MM-DD" maxLength={10}
+        onChangeText={text => { setDob(text); setError(null); }} />
+      {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+      <PrimaryButton label="Continue" onPress={() => {
+        if (!adultBirthDate(dob)) {
+          setError('Enter a valid date in YYYY-MM-DD format. You must be at least 18.');
+          return;
+        }
+        setSignupDate(dob);
+        setAgeAction(null);
+        if (ageAction === 'signup') void sendSignupCode();
+        else if (ageAction === 'apple') void appleSignIn();
+        else void googleSignIn();
+      }} />
+      <PrimaryButton label="Back" variant="quiet" onPress={() => { resetFeedback(); setAgeAction(null); }} />
+    </View>
+  );
+
   function GoogleBrandMark() {
     return (
       <View style={styles.googleMarkCrop}>
@@ -249,7 +274,7 @@ export function LandingAuth({
             cornerRadius={14}
             style={styles.appleButton}
             onPress={() => {
-              void appleSignIn();
+              setAgeAction('apple');
             }}
           />
           {appleBusy ? (
@@ -270,7 +295,7 @@ export function LandingAuth({
           }}
           onPress={() => {
             void triggerHaptic.light();
-            void googleSignIn();
+            setAgeAction('google');
           }}
           style={({ pressed }) => [
             styles.googleButton,

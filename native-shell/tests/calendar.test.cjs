@@ -116,7 +116,7 @@ test('live city feed checks membership, scopes country and time, filters cancele
       mobileJson: (body, status = 200) => Response.json(body, { status }),
       requireMobileAccess: async () => (allowed ? null : new Response(null, { status: 401 })),
     }),
-    { serve: (f) => (handler = f), env: { get: () => 'test' } },
+    { serve: (f) => (handler = f), env: { get: key => key === 'TICKETMASTER_DISCOVERY_ENABLED' ? 'true' : 'test' } },
     fetch,
   );
   const call = (country, city = 'London') =>
@@ -133,7 +133,7 @@ test('live city feed checks membership, scopes country and time, filters cancele
     );
   assert.equal((await call('GB')).status, 401);
   allowed = true;
-  assert.equal((await call('US')).status, 400);
+  assert.equal((await call('FR')).status, 400);
   for (let i = 0; i < 2; i++) {
     const result = await (await call('GB')).json();
     assert.deepEqual(

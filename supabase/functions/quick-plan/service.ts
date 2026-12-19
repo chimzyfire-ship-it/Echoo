@@ -176,6 +176,7 @@ async function resolveLiveAnchor(
   googlePlaceId: string,
 ): Promise<PlannerPlace | null> {
   const env = typeof Deno !== "undefined" ? Deno.env : undefined;
+  if (env?.get("GOOGLE_PLACES_DIRECTORY_ENABLED") !== "true") return null;
   const apiKey = env?.get("GOOGLE_PLACES_API_KEY") ||
     env?.get("GOOGLE_MAPS_API_KEY") || null;
   if (!apiKey || !googlePlaceId) return null;
@@ -199,13 +200,13 @@ async function resolveLiveAnchor(
   } catch {
     return null;
   }
-  return importLivePlanningPlace(supabase, payload);
+  return matchLivePlanningPlace(supabase, payload);
 }
 
 // Accept only a provider response obtained by trusted server code. Never pass
 // request-body venue data here. Reused by companion live search without making
 // a second Places details request for every candidate.
-export async function importLivePlanningPlace(
+export async function matchLivePlanningPlace(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   payload: Record<string, any> | null,
 ): Promise<PlannerPlace | null> {
@@ -232,100 +233,17 @@ export async function importLivePlanningPlace(
   if (!hasCanada || !hasOntario) return null;
   const status = text(payload?.businessStatus);
   if (status && status !== "OPERATIONAL") return null;
-  const latitude = number(payload?.location?.latitude, NaN);
-  const longitude = number(payload?.location?.longitude, NaN);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  const name = text(payload?.displayName?.text);
-  if (!name) return null;
-  const city = componentText("locality") || componentText("postal_town");
-  const address = text(payload?.formattedAddress);
-  const primaryType = text(payload?.primaryType || payload?.types?.[0]);
-  const types: string[] = [primaryType, ...(payload?.types || [])];
-  const category = types.some((type) => /cafe|coffee_shop|tea_house/.test(type))
-    ? "cafe"
-    : types.some((type) => /restaurant/.test(type))
-    ? "restaurant"
-    : types.find((type) =>
-      ["park", "museum", "art_gallery", "bar", "bakery"].includes(type)
-    )?.replace("art_gallery", "gallery") || primaryType;
-
-  // Promote the Google-verified place into Echoo's own inventory so outings,
-  // arrival checks, and city points treat it like any canonical venue. Google's
-  // server-to-server response is the only source — never client-asserted data.
-  // Select-then-insert because the unique index on google_place_id is partial,
-  // which ON CONFLICT cannot infer; the index still guards duplicate races.
-  const resolvedGoogleId = text(payload?.id);
-  if (!resolvedGoogleId) return null;
-  const nowIso = new Date().toISOString();
-  const { data: existingRow } = await supabase
-    .from("canonical_places")
-    .select("id,location_status")
-    .eq("google_place_id", resolvedGoogleId)
-    .maybeSingle();
-  let canonicalId = text(existingRow?.id);
-  if (canonicalId) {
-    if (existingRow?.location_status !== "published") return null;
-    await supabase
-      .from("canonical_places")
-      .update({ last_verified_at: nowIso })
-      .eq("id", canonicalId);
-  } else {
-    const { data: inserted, error: insertError } = await supabase
-      .from("canonical_places")
-      .insert({
-        google_place_id: resolvedGoogleId,
-        name,
-        normalized_name: name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
-        category,
-        subcategory: primaryType,
-        city,
-        municipality: city,
-        address,
-        formatted_address: address,
-        latitude,
-        longitude,
-        country_code: "CA",
-        admin_area_1: "ON",
-        timezone: "America/Toronto",
-        place_provider: "google_places",
-        place_provider_id: resolvedGoogleId,
-        source_provider: "google_places",
-        source_id: resolvedGoogleId,
-        confidence_score: 0.9,
-        is_supported_region: true,
-        location_status: "published",
-        last_verified_at: nowIso,
-      })
-      .select("id")
-      .maybeSingle();
-    if (insertError && (insertError as { code?: string }).code !== "23505") {
-      throw insertError;
-    }
-    if (inserted?.id) {
-      canonicalId = text(inserted.id);
-    } else {
-      const { data: raced } = await supabase
-        .from("canonical_places")
-        .select("id")
-        .eq("google_place_id", resolvedGoogleId)
-        .maybeSingle();
-      canonicalId = text(raced?.id);
-    }
-  }
-  if (!canonicalId) return null;
-  return {
-    id: canonicalId,
-    name,
-    category,
-    subcategory: "",
-    city,
-    municipality: city,
-    address,
-    latitude,
-    longitude,
-    timezone: "America/Toronto",
-    image_url: "",
-  };
+  // A provider ID can match an independently sourced place. Never publish or
+  // persist a Google response as a new Echoocity venue.
+  const id = text(payload?.id);
+  if (!id) return null;
+  const { data, error } = await supabase.from("canonical_places")
+    .select("id,name,category,subcategory,city,municipality,address,latitude,longitude,timezone,source_provider")
+    .eq("google_place_id", id).eq("country_code", "CA").eq("admin_area_1", "ON")
+    .eq("location_status", "published").eq("is_supported_region", true).maybeSingle();
+  if (error) throw error;
+  if (!data?.source_provider || /google/i.test(data.source_provider)) return null;
+  return { ...data, image_url: "" } as PlannerPlace;
 }
 
 export type PlanningOptions = {

@@ -29,6 +29,7 @@ import {
 } from '@expo-google-fonts/outfit';
 import { ScreenLoading, ScreenMessage } from '@/src/components/screen-state';
 import { PrimaryButton } from '@/src/components/primary-button';
+import { adultBirthDate } from '@/src/services/auth';
 import { AuthProvider, useAuth } from '@/src/providers/auth-provider';
 import { SubscriptionProvider, useSubscription } from '@/src/providers/subscription-provider';
 import { CultureProvider } from '@/src/providers/culture-provider';
@@ -41,6 +42,7 @@ import { retryRead } from '@/src/services/request';
 
 function AppNavigator() {
   const { ready, authFlow, user, profile, profileError, refreshProfile, signOut } = useAuth();
+  const onboarded = !!profile?.completedAt && adultBirthDate(profile.dob);
   const subscription = useSubscription();
   const router = useRouter();
   const segments = useSegments();
@@ -64,13 +66,13 @@ function AppNavigator() {
 
     // Legal/account controls must remain reachable even without a subscription.
     if (rootSegment === 'legal' || (user && rootSegment === 'account')) return;
-    if (user && profile?.completedAt) {
-      if (subscription.ready && !subscription.error && !subscription.access?.active && rootSegment !== 'subscription') router.replace('/subscription');
+    if (user && onboarded) {
+      if (subscription.ready && !subscription.error && !subscription.access?.active && rootSegment !== 'subscription' && rootSegment !== 'onboarding') router.replace('/subscription');
       return;
     }
 
     // If user is authenticated but hasn't finished onboarding:
-    if (user && !profile?.completedAt && !profileError) {
+    if (user && !onboarded && !profileError) {
       if (rootSegment !== 'onboarding') {
         router.replace('/onboarding');
       }
@@ -81,7 +83,7 @@ function AppNavigator() {
     if (!user && (memberRoute || ['onboarding', 'subscription', 'account'].includes(rootSegment))) {
       router.replace('/');
     }
-  }, [authFlow, memberRoute, profile?.completedAt, profileError, ready, rootSegment, router, user, subscription.ready, subscription.error, subscription.access?.active]);
+  }, [authFlow, memberRoute, onboarded, profileError, ready, rootSegment, router, user, subscription.ready, subscription.error, subscription.access?.active]);
 
   if (!ready && !authFlow) {
     return (
@@ -100,7 +102,7 @@ function AppNavigator() {
     </View>;
   }
 
-  if (user && profile?.completedAt && rootSegment !== 'legal' && rootSegment !== 'account' && subscription.error) {
+  if (user && onboarded && rootSegment !== 'legal' && rootSegment !== 'account' && subscription.error) {
     return <ScreenMessage title="Could not verify access" body={subscription.error} action={<>
       <PrimaryButton label="Try again" onPress={() => { void subscription.refresh(); }} />
       <PrimaryButton label="Sign out" variant="quiet" onPress={() => { void signOut(); }} />
@@ -108,15 +110,15 @@ function AppNavigator() {
   }
 
   const isProtectedUnauthenticated = !user && (memberRoute || ['onboarding', 'subscription', 'account'].includes(rootSegment));
-  const isAwaitingSubscription = Boolean(user && profile?.completedAt && memberRoute && (!subscription.ready || !subscription.access?.active));
-  const isAwaitingOnboarding = Boolean(user && !profile?.completedAt && !profileError && memberRoute);
+  const isAwaitingSubscription = Boolean(user && onboarded && memberRoute && (!subscription.ready || !subscription.access?.active));
+  const isAwaitingOnboarding = Boolean(user && !onboarded && !profileError && (memberRoute || rootSegment === 'subscription'));
   const shouldCover = isProtectedUnauthenticated || isAwaitingSubscription || isAwaitingOnboarding;
 
   return (
     <View style={styles.root}>
       <StatusBar style={isDark || !rootSegment ? 'light' : 'dark'} />
       <FirstUseWalkthrough
-        member={ready && !authFlow && profile?.completedAt && subscription.access?.active &&
+        member={ready && !authFlow && onboarded && subscription.access?.active &&
           (memberRoute || rootSegment === 'account') ? user?.id : undefined}
         start={memberRoute}
       >

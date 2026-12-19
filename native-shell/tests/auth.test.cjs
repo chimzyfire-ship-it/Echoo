@@ -296,7 +296,7 @@ test('onboarding supports a private profile, preserves consent on edit and expla
     '@/src/services/supabase': { supabase: { from: () => table } },
   });
   const user = { id: 'member', user_metadata: { display_name: 'Amara', username: 'amara_1' } };
-  const draft = { ...auth.defaultOnboardingDraft(user), city: 'Belfast', hasPipedaConsent: true };
+  const draft = { ...auth.defaultOnboardingDraft(user), city: 'Belfast', dob: '1990-01-01', hasPipedaConsent: true };
   const profile = await auth.saveOnboardingProfile(user, draft, null);
   assert.equal(profile.username, 'amara_1');
   assert.equal(profile.homeCity, 'Belfast');

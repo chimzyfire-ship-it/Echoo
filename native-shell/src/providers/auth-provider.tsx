@@ -13,6 +13,8 @@ import { supabase } from '@/src/services/supabase';
 
 type AuthContextValue = {
   ready: boolean;
+  signupDate: string;
+  setSignupDate: (value: string) => void;
   authFlow: boolean;
   beginAuthFlow: () => void;
   endAuthFlow: () => void;
@@ -28,6 +30,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [signupDate, setSignupDate] = useState('');
   const [authFlow, setAuthFlow] = useState(false);
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
@@ -99,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   function signOut() {
+    setSignupDate('');
     if (signingOut.current) return signingOut.current;
     generation.current++;
     failed.current = false;
@@ -213,6 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <AuthContext.Provider
       value={{
         ready,
+        signupDate, setSignupDate,
         authFlow,
         beginAuthFlow: () => setAuthFlow(true),
         endAuthFlow: () => setAuthFlow(false),
@@ -224,6 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (!mounted.current || signingOut.current || sessionRef.current?.user.id !== saved.userId) return false;
           generation.current++;
           failed.current = false;
+          setSignupDate('');
           setProfile(saved);
           setProfileError(null);
           setReady(true);

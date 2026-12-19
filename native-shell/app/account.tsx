@@ -37,6 +37,8 @@ export default function AccountScreen() {
     <Text style={styles.body}>{access?.active ? access.source === 'founder' ? 'Permanent full access · No subscription required' : access.source === 'subscription' ? `${access.plan === 'city_all_access' ? 'City All-Access' : 'City Pass'} · ${access.routesUsed} of ${access.routeLimit} routes used this calendar month` : `Private ${access.source} access${access.expiresAt ? ` · Until ${new Date(access.expiresAt).toLocaleDateString()}` : ''}` : 'No active subscription'}</Text>
     <PrimaryButton label="Subscriptions & restore purchases" onPress={() => router.push('/subscription')} />
     <PrimaryButton label="Manage store subscription" variant="quiet" onPress={() => { void Linking.openURL(access?.store === 'play_store' || (!access?.store && Platform.OS === 'android') ? 'https://play.google.com/store/account/subscriptions' : 'https://apps.apple.com/account/subscriptions').catch(fail); }} />
+    <PrimaryButton label="Privacy choices" variant="quiet" onPress={() => router.push({ pathname: '/onboarding', params: { edit: '1' } })} />
+    <PrimaryButton label="Request my data or a correction" variant="quiet" onPress={() => { void Linking.openURL('mailto:privacy@echoocity.com?subject=My%20privacy%20request').catch(fail); }} />
     <LegalLinks support />
     <PrimaryButton tour="account-back" label="Back" variant="quiet" onPress={() => router.canGoBack() ? router.back() : router.replace(access?.active ? '/(tabs)/profile' : '/subscription')} />
     <PrimaryButton label="Sign out" variant="quiet" disabled={busy} onPress={() => { void signOut().then(() => router.replace('/')).catch(fail); }} />

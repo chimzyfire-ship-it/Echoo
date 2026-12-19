@@ -1,4 +1,4 @@
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import Constants from "expo-constants";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import type { QuickPlan } from "@/src/models";
@@ -6,11 +6,12 @@ import { appearance } from "@/src/theme/appearance";
 import { Colors, Fonts } from "@/src/theme/tokens";
 
 export function PlanMapView({ plan }: { plan: { city?: string; stops: Pick<QuickPlan["stops"][number], "id" | "latitude" | "longitude" | "name" | "address">[] } }) {
-  if (
-    Platform.OS === "android" &&
-    Constants.appOwnership !== "expo" &&
-    !Constants.expoConfig?.extra?.androidMapsConfigured
-  ) {
+  const extra = Constants.expoConfig?.extra;
+  const google = Platform.OS === "android"
+    ? Constants.appOwnership === "expo" || !!extra?.androidMapsConfigured
+    : Constants.appOwnership !== "expo" && !!extra?.iosMapsConfigured;
+  // Older saved itineraries do not carry reliable per-stop source information.
+  if (!google || !plan.stops.length) {
     return (
       <View
         style={{
@@ -53,6 +54,7 @@ export function PlanMapView({ plan }: { plan: { city?: string; stops: Pick<Quick
   );
   return (
     <MapView
+      provider={PROVIDER_GOOGLE}
       style={StyleSheet.absoluteFill}
       userInterfaceStyle={appearance}
       initialRegion={{ latitude, longitude, latitudeDelta, longitudeDelta }}

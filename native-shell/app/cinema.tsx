@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { TrailerPlayer } from '@/src/components/trailer-player';
 import { trailerId } from '@/src/services/trailer';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import {
   ArrowLeft,
   ChevronRight,
@@ -104,6 +104,10 @@ const FALLBACK_FILMS: MovieItem[] = [
 ];
 
 export default function CinemaScreen() {
+  return process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true' ? <Cinema /> : <Redirect href="/(tabs)" />;
+}
+
+function Cinema() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollViewInstance>(null);

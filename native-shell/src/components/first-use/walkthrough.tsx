@@ -174,7 +174,7 @@ export function TourTarget({
   name,
   children,
 }: {
-  name: 'home' | 'discover' | 'maps' | 'link-up' | 'profile';
+  name: 'home' | 'discover' | 'maps' | 'profile';
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -189,7 +189,7 @@ export function TourTarget({
         });
       } else
         router.navigate(
-          name === 'home' ? '/(tabs)' : name === 'profile' ? '/(tabs)/profile' : '/(tabs)/link-up',
+          name === 'home' ? '/(tabs)' : '/(tabs)/profile',
         );
     },
     true,

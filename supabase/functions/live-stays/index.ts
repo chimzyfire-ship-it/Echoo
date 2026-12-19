@@ -178,7 +178,8 @@ async function liveGoogleStays(input: {
   radiusMeters: number;
   limit: number;
 }) {
-  const apiKey = Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY");
+  const apiKey = (Deno.env.get("GOOGLE_PLACES_DIRECTORY_ENABLED") === "true"
+    ? Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY") : undefined);
   if (!apiKey) throw new Error("Live stay search is not configured.");
 
   const response = await fetch("https://places.googleapis.com/v1/places:searchNearby", {

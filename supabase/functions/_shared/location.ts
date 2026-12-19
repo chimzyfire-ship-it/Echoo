@@ -1,3 +1,4 @@
+import { countryForProvider, inMarket } from './markets.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 type SupabaseAdmin = ReturnType<typeof getSupabaseAdmin>;
@@ -717,7 +718,7 @@ export function clampLimit(value: unknown): number {
 // provider's country and coordinates before any photo is signed.
 export type Market = {
   name: string;
-  country: 'CA' | 'GB';
+  country: 'CA' | 'GB' | 'US';
   region: string;
   lat: number;
   lng: number;
@@ -728,10 +729,7 @@ export function discoveryMarket(value: unknown) {
   if (!m || typeof m.name !== 'string' || typeof m.region !== 'string' ||
       !m.name.trim() || m.name.length > 100 || m.region.length > 80 ||
       !Number.isFinite(m.lat) || !Number.isFinite(m.lng)) return null;
-  const valid = m.country === 'GB'
-    ? m.lat >= 49.8 && m.lat <= 61.1 && m.lng >= -8.8 && m.lng <= 2
-    : m.country === 'CA' && m.lat >= 41.6 && m.lat <= 83.2 && m.lng >= -141.1 && m.lng <= -52.5;
-  if (!valid) return null;
+  if (!inMarket(m.country, m.lat, m.lng)) return null;
   const ontario = m.country === 'CA' && ['Ontario', 'ON'].includes(m.region);
   return {
     name: m.name.trim(), lat: m.lat, lng: m.lng, country: m.country,
@@ -743,12 +741,12 @@ export function discoveryMarket(value: unknown) {
 
 function marketFromAddress(result: any, lat: number, lng: number): Market | null {
   const component = (type: string) => result?.address_components?.find((c: any) => c.types?.includes(type));
-  const country = component('country')?.short_name;
-  if (country !== 'CA' && country !== 'GB') return null;
+  const country = countryForProvider(component('country')?.short_name);
+  if (country !== 'CA' && country !== 'GB' && country !== 'US') return null;
   const region = component('administrative_area_level_1')?.long_name || '';
   const name = ['postal_town', 'locality', 'sublocality', 'neighborhood', 'administrative_area_level_3',
     'administrative_area_level_2'].map(type => component(type)?.long_name).find(Boolean) || region;
-  const market = { country, region, name, lat, lng };
+  const market: Market = { country, region, name, lat, lng };
   return discoveryMarket(market) ? market : null;
 }
 
@@ -770,8 +768,13 @@ async function geocodeMarket(params: Record<string, string>) {
   }
 }
 
-export async function findMarkets(query: string, country: 'CA' | 'GB') {
-  const results = await geocodeMarket({ address: query, components: 'country:' + country });
+export async function findMarkets(query: string, country: 'CA' | 'GB' | 'US') {
+  const suffix = /(?:,|\s)\s*(PR|VI|GU|MP|AS|Puerto Rico|U\.?S\.? Virgin Islands|Guam|Northern Mariana Islands|American Samoa)$/i.exec(query);
+  const territory = suffix?.[1].toUpperCase().replace(/\./g, '');
+  const codes: Record<string, string> = { 'PUERTO RICO': 'PR', 'US VIRGIN ISLANDS': 'VI', GUAM: 'GU',
+    'NORTHERN MARIANA ISLANDS': 'MP', 'AMERICAN SAMOA': 'AS' };
+  const scope = country === 'US' && territory ? codes[territory] ?? territory : country;
+  const results = await geocodeMarket({ address: query, components: 'country:' + scope });
   const choices: Market[] = [];
   for (const result of results) {
     const point = result.geometry?.location;

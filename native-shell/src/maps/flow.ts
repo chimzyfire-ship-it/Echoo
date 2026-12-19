@@ -25,7 +25,7 @@ export function leg(a: MapItem, b: MapItem) {
       (b.longitude - a.longitude) * Math.cos(((a.latitude + b.latitude) * Math.PI) / 360),
     );
   const walk = km <= 3 && km > 0.025 ? Math.ceil(km * 16) : 0;
-  const distance = a.place?.country === 'GB' ? (km / 1.609344).toFixed(1) + ' mi' : km.toFixed(1) + ' km';
+  const distance = a.place?.country === 'GB' || a.place?.country === 'US' ? (km / 1.609344).toFixed(1) + ' mi' : km.toFixed(1) + ' km';
   return { walk, distance };
 }
 

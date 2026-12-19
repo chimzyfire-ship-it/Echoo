@@ -61,8 +61,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="link-up"
         options={{
-          title: 'Link Up',
-          tabBarIcon: ({ color }) => <TourTarget name="link-up"><Radio size={21} color={color} strokeWidth={2} /></TourTarget>,
+          href: null,
         }}
       />
       <Tabs.Screen

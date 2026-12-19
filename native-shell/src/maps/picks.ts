@@ -1,7 +1,7 @@
 import type { DiscoveryCard, TicketSaleItem } from '../models';
 import { areaIssue, hasPoint, opening, type Cluster, type MapItem } from './model';
 
-export function eventPins(events: TicketSaleItem[], country: 'GB' | 'CA'): DiscoveryCard[] {
+export function eventPins(events: TicketSaleItem[], country: 'CA' | 'GB' | 'US'): DiscoveryCard[] {
   return events.flatMap((event) => {
     if (
       !event.id ||

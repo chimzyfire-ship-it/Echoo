@@ -1,3 +1,4 @@
+import { nearbyUS } from '../_shared/us-venues.ts';
 import {
   CORS_HEADERS,
   getSupabaseAdmin,
@@ -53,16 +54,23 @@ Deno.serve(async (req) => {
       8,
       20,
     );
-    const [local, google] = await Promise.all([
+    const [local, google, open] = await Promise.all([
       market?.liveOnly ? { data: [], error: null } : supabase.rpc("discovery_search_suggestions", {
       p_prefix: query,
       p_city: city.coverageLevel === "municipality" ? city.name : null,
       p_limit: limit,
       }).abortSignal(AbortSignal.timeout(2500)).then((result) => result, () => ({ data: [], error: true })),
-      googleSuggestions({ query, city, apiKey: Deno.env.get('GOOGLE_PLACES_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY') }),
+      googleSuggestions({ query, city, apiKey: Deno.env.get('GOOGLE_PLACES_DIRECTORY_ENABLED') === 'true'
+        ? Deno.env.get('GOOGLE_PLACES_API_KEY') || Deno.env.get('GOOGLE_MAPS_API_KEY') : undefined }),
+      market?.country === 'US' ? nearbyUS(supabase, {
+        p_lat: city.lat, p_lng: city.lng, p_text: query, p_km: 25,
+      }).catch(() => []) : supabase.rpc('discovery_local_places', {
+        p_country: market?.country || 'CA', p_lat: city.lat, p_lng: city.lng,
+        p_text: query, p_tag: null, p_km: 25,
+      }).abortSignal(AbortSignal.timeout(2500)).then(result => result.data ?? [], () => []),
     ]);
     const data = local.data;
-    if (local.error && google.status !== 'available') throw new Error('Suggestions are temporarily unavailable.');
+    if (local.error && !open.length && google.status !== 'available') throw new Error('Suggestions are temporarily unavailable.');
 
     return jsonResponse({
       supported: true,
@@ -70,7 +78,10 @@ Deno.serve(async (req) => {
       city: city.name,
       country: market?.country || "CA",
       providerStatus: google.status,
-      suggestions: [...google.suggestions, ...(data || []).map((item: any) => ({
+      suggestions: [...google.suggestions, ...open.map(({ item }: any) => ({
+        label: item.title, value: item.title, entityId: item.id, source: 'openstreetmap',
+        subtitle: item.details?.address || item.city || item.kind,
+      })), ...(data || []).map((item: any) => ({
         type: item.suggestion_type,
         value: item.value,
         label: item.label,

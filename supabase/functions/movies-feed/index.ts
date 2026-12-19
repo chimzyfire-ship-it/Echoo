@@ -95,6 +95,7 @@ Deno.serve(async (req) => {
   const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
   const blocked = await requireMobileAccess(req);
   if (blocked) return blocked;
+  if (Deno.env.get('TMDB_COMMERCIAL_ENABLED') !== 'true') return jsonResponse({ error: 'Cinema is unavailable.' }, 404);
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
