@@ -337,6 +337,7 @@ function companionFixture(previous, quickStatus = 200) {
       insert: async () => ({}),
     }),
     rpc: async (name, args) => {
+      if (name === 'mobile_privacy_for') return { data: { adult: true, ai: true } };
       if (name === 'mobile_access_for') return { data: { active: true, source: 'founder' } };
       if (name === 'reserve_mobile_usage') return { data: true };
       if (name === 'release_mobile_usage') return { data: null };

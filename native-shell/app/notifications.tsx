@@ -15,7 +15,6 @@ import { announce } from '@/src/services/notification-events';
 import { Colors, Fonts } from '@/src/theme/tokens';
 
 const OPTIONS: { key: keyof NotificationPreferences; title: string; body: string }[] = [
-  { key: 'linkup', title: 'Link Up moments', body: 'New introductions, mutual matches and messages. Message text stays off your lock screen.' },
   { key: 'plans', title: 'Pick up a plan', body: 'A heads-up when your plan is ready, or one gentle reminder if you step away mid-conversation. Only between 9 am and 9 pm.' },
   { key: 'invitations', title: 'A little nudge to go out', body: '“Going somewhere?” after at least two days away, around 5 pm. Up to three invitations, then we give you space. Tap to open Echoo Home.' },
 ];

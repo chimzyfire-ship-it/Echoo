@@ -61,7 +61,7 @@ export async function resolveVenue(db: ReturnType<typeof getSupabaseAdmin>, id: 
     )?.shortText;
     if (
       'google:' + place.id !== id ||
-      !['CA', 'GB'].includes(country) ||
+      !['CA', 'GB', 'US'].includes(country) ||
       !publicVenue(place.types ?? []) ||
       place.businessStatus?.startsWith('CLOSED') ||
       !point(place.location)
@@ -74,7 +74,7 @@ export async function resolveVenue(db: ReturnType<typeof getSupabaseAdmin>, id: 
     .from('location_entities')
     .select('place_id')
     .eq('status', 'published')
-    .in('country_code', ['CA', 'GB'])
+    .in('country_code', ['CA', 'GB', 'US'])
     .or('id.eq.' + id + ',entity_id.eq.' + id)
     .limit(1)
     .maybeSingle();
@@ -84,7 +84,7 @@ export async function resolveVenue(db: ReturnType<typeof getSupabaseAdmin>, id: 
     .select('id,latitude,longitude,category,google_place_id')
     .eq('id', entity.data?.place_id || id)
     .eq('location_status', 'published')
-    .in('country_code', ['CA', 'GB'])
+    .in('country_code', ['CA', 'GB', 'US'])
     .maybeSingle();
   if (error) throw error;
   if (!p || !publicVenue([p.category || '']) || !point(p)) return null;

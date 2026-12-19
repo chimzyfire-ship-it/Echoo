@@ -110,7 +110,7 @@ export function mapCard(value: Record<string, unknown>): DiscoveryCard | null {
     checkedAt: numberOrNull(value.checkedAt) ?? undefined,
     utcOffset: numberOrNull(value.utcOffset) ?? undefined,
     region: text(value.region) || undefined,
-    country: value.country === 'GB' ? 'GB' : 'CA',
+    country: value.country === 'GB' || value.country === 'US' ? value.country : 'CA',
     canonicalId: text(value.canonicalId) || text(value.canonical_id) || null,
     source: text(value.source) || 'echoo',
     type: value.type === 'event' ? 'event' : 'place',

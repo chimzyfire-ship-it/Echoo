@@ -71,7 +71,9 @@ export const mapProfile = (row: ProfileRow, user: User): EchooProfile => ({
     'Member',
   email: text(row.email) || user.email || '',
   bio: text(row.bio),
-  photoUrl: text(row.profile_photo_url) || null,
+  photoUrl: null,
+  photoPath: photoObjectPath(text(row.profile_photo_url), user.id),
+  aiConsent: (row.mobile_choices as ProfileRow | null)?.ai === true,
   homeCity: text(row.home_city) || 'Greater Toronto Area',
   interests: strings(row.interests),
   eventStyles: strings(row.event_styles),
@@ -119,6 +121,7 @@ export const defaultOnboardingDraft = (user: User, profile?: EchooProfile | null
     gender: profile?.gender || 'Prefer not to say',
     dob: profile?.dob || '',
     nationalities: profile?.nationalities || [],
+    aiConsent: profile?.aiConsent === true,
     hasPipedaConsent: !!profile?.completedAt,
     cityIntelConsent: profile?.cityIntelConsent ? 'yes' : 'no',
     caslPushConsent: profile?.weekendConsent ? 'yes' : 'no',
@@ -134,7 +137,24 @@ export async function loadProfile(user: User, signal?: AbortSignal): Promise<Ech
     .maybeSingle();
 
   if (error) throw error;
-  return data ? mapProfile(data, user) : null;
+  return data ? privateProfile(data, user) : null;
+}
+
+// Never render arbitrary profile URLs or write temporary signed URLs to a profile.
+function photoObjectPath(value: string, userId: string) {
+  const path = value.split('?')[0].split('/profile-photos/').pop() ?? '';
+  return ['jpg', 'png', 'webp'].some(ext => path === userId + '/avatar.' + ext) ? path : null;
+}
+
+async function privateProfile(row: ProfileRow, user: User) {
+  const profile = mapProfile(row, user);
+  if (profile.photoPath) {
+    try {
+      const { data } = await supabase.storage.from('profile-photos').createSignedUrl(profile.photoPath, 3600);
+      profile.photoUrl = data?.signedUrl ?? null;
+    } catch { /* A photo failure must not block sign-in or account deletion. */ }
+  }
+  return profile;
 }
 
 export async function uploadProfilePhoto(image: PickedImage, userId: string): Promise<string> {
@@ -152,9 +172,7 @@ export async function uploadProfilePhoto(image: PickedImage, userId: string): Pr
     });
   if (error) throw new Error('Photo upload failed. Choose a smaller JPEG or PNG, or continue without a new photo.');
 
-  const { data } = supabase.storage.from('profile-photos').getPublicUrl(`${userId}/avatar.${extension}`);
-  if (!data.publicUrl) throw new Error('Echoo could not publish that profile photo.');
-  return `${data.publicUrl}?t=${Date.now()}`;
+  return `${userId}/avatar.${extension}`;
 }
 
 export async function saveOnboardingProfile(
@@ -178,7 +196,7 @@ export async function saveOnboardingProfile(
   }
 
   const now = new Date().toISOString();
-  if (draft.dob && !validBirthDate(draft.dob)) throw new Error('Check your date of birth.');
+  if (!adultBirthDate(draft.dob)) throw new Error('You must be 18 or older to use Echoocity.');
   const payload = {
     user_id: user.id,
     username,
@@ -196,7 +214,12 @@ export async function saveOnboardingProfile(
     nationalities: draft.nationalities.slice(0, 8),
     nationality_disclosed_at: draft.nationalities.length > 0 ? now : null,
     date_of_birth: /^\d{4}-\d{2}-\d{2}$/.test(draft.dob) ? draft.dob : null,
-    profile_photo_url: photoUrl,
+    profile_photo_url: photoObjectPath(photoUrl ?? '', user.id),
+    mobile_choices: {
+      ai: draft.aiConsent === true,
+      research: draft.cityIntelConsent === 'yes',
+      weekend: draft.caslPushConsent === 'yes',
+    },
     bio: draft.bio.trim(),
     profile_version: 1,
     completed_at: previous?.completedAt || now,
@@ -227,9 +250,15 @@ export async function saveOnboardingProfile(
     .select('*')
     .single();
   if (error) throw profileSaveError(error);
-  return mapProfile(data, user);
+  return privateProfile(data, user);
 }
 
+
+export function adultBirthDate(value?: string | null, today = new Date()) {
+  if (!value || !validBirthDate(value)) return false;
+  const cutoff = String(today.getUTCFullYear() - 18) + today.toISOString().slice(4, 10);
+  return value <= cutoff;
+}
 
 export function validBirthDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

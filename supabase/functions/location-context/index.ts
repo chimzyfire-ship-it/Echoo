@@ -45,8 +45,8 @@ Deno.serve(async (req) => {
       const blocked = await requireMobileAccess(req);
       if (blocked) return blocked;
       const query = clean(body.lookup);
-      if (query.length < 2 || query.length > 100 || (body.country !== 'CA' && body.country !== 'GB')) {
-        return jsonResponse({ error: 'Enter a town, city or postcode in Canada or the UK.' }, 422);
+      if (query.length < 2 || query.length > 100 || (body.country !== 'CA' && body.country !== 'GB' && body.country !== 'US')) {
+        return jsonResponse({ error: 'Enter a town, city or postcode in Canada, the UK or the USA.' }, 422);
       }
       return jsonResponse({ choices: await findMarkets(query, body.country) });
     }
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     const market = await resolveDiscoveryGps(getSupabaseAdmin(), lat, lng);
     if (!market) return jsonResponse({
       supported: false, reason: 'outside_coverage',
-      message: 'Choose a location in Canada or the United Kingdom.',
+      message: 'Choose a location in Canada, the UK or the USA.',
     });
     const accuracyMeters = optionalNumber(body.accuracyMeters ?? url.searchParams.get("accuracyMeters"));
     return jsonResponse({

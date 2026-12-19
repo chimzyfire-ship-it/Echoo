@@ -11,7 +11,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.echoocity.mobile",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Echoo uses your location to show nearby places in Canada and the UK and verify arrivals when you request it.",
+        "NSLocationWhenInUseUsageDescription": "Echoo uses your location to show nearby places in Canada, the UK and the USA and verify arrivals when you request it.",
         "NSPhotoLibraryUsageDescription": "Echoo uses your photo to complete your profile."
       },
       "usesAppleSignIn": true
@@ -28,7 +28,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Echoo uses your location to show nearby places in Canada and the UK and verify arrivals when you request it."
+          "locationWhenInUsePermission": "Echoo uses your location to show nearby places in Canada, the UK and the USA and verify arrivals when you request it."
         }
       ],
       [

@@ -19,7 +19,22 @@ Deno.serve(async req=>{
       return jsonResponse({health:health.data,reports:reports.data});
     }
     if(authorized(req,'ONTARIO_INGESTION_SECRET','x-ingestion-secret')){
-      const {kind,rows,source,began}=await req.json();
+      const {kind,rows,source,began,path,content}=await req.json();
+      if (kind === 'us-tile') {
+        if (typeof path !== 'string' || !/^[0-9a-f]{5}\/[a-z-]+-\d+\.json\.gz$/.test(path) ||
+            typeof content !== 'string' || content.length > 6990508) return jsonResponse({error:'Invalid file'},400);
+        const bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0));
+        if (bytes[0] !== 31 || bytes[1] !== 139) return jsonResponse({error:'Expected gzip'},400);
+        const { data: used, error } = await db.rpc('discovery_storage_bytes');
+        // Leave room for profile photos and concurrent workers. Never auto-upgrade.
+        if (error || used == null || !Number.isFinite(Number(used))) throw new Error();
+        if (Number(used) + bytes.length > 800000000) return jsonResponse({error:'File storage limit'},409);
+        const result = await db.storage.from('us-open-places').upload(path, bytes, {
+          contentType: 'application/gzip', cacheControl: '300', upsert: true,
+        });
+        if (result.error) throw result.error;
+        return jsonResponse({bytes:bytes.length});
+      }
       const places=kind==='places';
       if(kind==='finish' && ['GoodGym','City of Toronto','City of Red Deer'].includes(source)
         && Date.parse(began)>Date.now()-3600000 && Date.parse(began)<=Date.now()){
@@ -39,7 +54,7 @@ Deno.serve(async req=>{
     const blocked=await requireMobileAccess(req);
     if(blocked) return blocked;
     const {country,city,activity,place,reason}=await req.json();
-    if(!['CA','GB'].includes(country)||typeof city!=='string'||!city||city.length>100||
+    if(!['CA','GB','US'].includes(country)||typeof city!=='string'||!city||city.length>100||
       !/^[a-z0-9-]{1,80}$/.test(activity)||!/^([a-f0-9-]{36}|google:[\w-]{1,160})$/.test(place)
       ||!['closed','incorrect','unrelated'].includes(reason)) return jsonResponse({error:'Invalid report'},400);
     const {error}=await db.from('discovery_reports').upsert({country,city,activity,place_id:place,reason,reported:new Date().toISOString()});

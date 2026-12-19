@@ -103,12 +103,13 @@ test('Football only returns local places and never requests a match feed', () =>
 const area = load('../../supabase/functions/_shared/event-area.ts');
 test('UK and Canadian event searches expand sparse areas, preserve country, deduplicate and remove ended shows', async () => {
   assert.equal(area.eventArea(42.6, -5.6).geoPoint.slice(0, 5), 'ezs42');
-  for (const country of ['CA', 'GB']) {
+  for (const country of ['CA', 'GB', 'US']) {
     let handler;
     const requests = [];
     const market =
       country === 'GB'
         ? { name: 'Leeds', region: 'England', country, lat: 53.8, lng: -1.55 }
+        : country === 'US' ? { name: 'Memphis', region: 'Tennessee', country, lat: 35.15, lng: -90.05 }
         : { name: 'Calgary', region: 'Alberta', country, lat: 51.05, lng: -114.07 };
     const show = {
       id: '1',
@@ -132,7 +133,7 @@ test('UK and Canadian event searches expand sparse areas, preserve country, dedu
         },
       },
       {
-        Deno: { serve: (f) => (handler = f), env: { get: () => 'mock' } },
+        Deno: { serve: (f) => (handler = f), env: { get: key => key === 'TICKETMASTER_DISCOVERY_ENABLED' ? 'true' : 'mock' } },
         fetch: async (url) => {
           requests.push(url.searchParams);
           return Response.json({

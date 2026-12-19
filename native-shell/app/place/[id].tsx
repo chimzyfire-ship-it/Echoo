@@ -28,7 +28,6 @@ import { getPlaceDetail, type QuickPlanProfileInput } from '@/src/services/api';
 import { OutingChoices } from '@/src/components/outing-choices';
 import { defaultOutingChoices, generateOuting } from '@/src/services/outing';
 import { cachePlace, getCachedPlace } from '@/src/services/place-cache';
-import { eligibleListing, venueId } from '@/src/services/linkup';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
 import { Colors, Fonts } from '@/src/theme/tokens';
@@ -365,19 +364,6 @@ export default function PlaceDetailScreen() {
               }
             />
           ) : null}
-          {eligibleListing(card) && (
-            <PrimaryButton
-              label="Link Up here"
-              variant="quiet"
-              onPress={() => {
-                cachePlace(card);
-                router.push({
-                  pathname: '/(tabs)/link-up',
-                  params: { venue: venueId(card), request: String(Date.now()) },
-                });
-              }}
-            />
-          )}
         </View>
         {events.length ? (
           <View>

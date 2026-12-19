@@ -176,7 +176,7 @@ function normalizeEventCard(item: any): FeedCard {
 
 function ticketPrice(price: { min?: number; max?: number; currency?: string } | undefined, country: string) {
   if (typeof price?.min !== 'number' || !Number.isFinite(price.min)) return 'See tickets';
-  const currency = price.currency || (country === 'GB' ? 'GBP' : 'CAD');
+  const currency = price.currency || (country === 'GB' ? 'GBP' : country === 'US' ? 'USD' : 'CAD');
   if (typeof price.max !== 'number' || !Number.isFinite(price.max)) return `From ${currency} ${price.min}`;
   if (price.min === price.max) return `${currency} ${price.min}`;
   return `${currency} ${price.min}–${price.max}`;
@@ -348,6 +348,7 @@ async function loadTicketmasterEventLane(input: {
   limit: number;
   mode?: string;
 }): Promise<FeedCard[]> {
+  if (Deno.env.get("TICKETMASTER_DISCOVERY_ENABLED") !== "true") return [];
   const key = Deno.env.get("TICKETMASTER_API_KEY");
   if (!key) throw new Error("Ticket listings unavailable");
 

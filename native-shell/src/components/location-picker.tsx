@@ -26,7 +26,7 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
   const [country, setCountry] = useState<Market['country']>(location.market?.country ?? 'CA');
   const [submitted, setSubmitted] = useState('');
   const matches = new Set(country === 'CA' ? searchMunicipalities(search) : []);
-  const featured = searchFeatured(country, search);
+  const featured = visible ? searchFeatured(country, search) : [];
   const lookup = useQuery({
     queryKey: ['location-lookup', country, submitted],
     enabled: visible && !featuredOnly && Boolean(submitted),
@@ -83,12 +83,12 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
 
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <View style={styles.searchRow}>
-            {(['CA', 'GB'] as const).map(code => <Pressable key={code} accessibilityRole="button"
+            {(['CA', 'GB', 'US'] as const).map(code => <Pressable key={code} accessibilityRole="button"
               accessibilityState={{ selected: code === country }}
-              onPress={() => { setSubmitted(''); setCountry(code); }}
+              onPress={() => { setSubmitted(''); setSearch(''); setCountry(code); }}
               style={[styles.country, country === code && styles.citySelected]}>
               <Text style={[styles.deviceTitle, country === code && styles.cityNameSelected]}>
-                {code === 'CA' ? 'Canada' : 'United Kingdom'}
+                {code === 'CA' ? 'Canada' : code === 'GB' ? 'UK' : 'USA'}
               </Text>
             </Pressable>)}
           </View>
@@ -99,7 +99,7 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
               maxLength={100}
               onSubmitEditing={submit}
               accessibilityLabel="Search cities, towns or postal codes"
-              placeholder={featuredOnly ? 'Search featured cities' : country === 'CA' ? 'City, town or postal code' : 'City, town or postcode'}
+              placeholder={country === 'US' ? 'City, state or ZIP code' : featuredOnly ? 'Search featured cities' : country === 'CA' ? 'City, town or postal code' : 'City, town or postcode'}
               placeholderTextColor={Colors.textMuted}
               autoCorrect={false}
               autoCapitalize="none"
@@ -109,13 +109,13 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
             {search ? <Pressable accessibilityRole="button" accessibilityLabel="Clear municipality search" onPress={() => { setSubmitted(''); setSearch(''); }} style={styles.close}><X size={18} color={Colors.ink} /></Pressable> : null}
           </View>
           {featuredOnly ? (
-            <Text style={styles.deviceBody}>Choose a starting city. Members can search any town or postcode in Canada or the UK.</Text>
+            <Text style={styles.deviceBody}>Choose a starting city. Members can search any town or postcode in Canada, the UK or the USA.</Text>
           ) : <>
           {search.trim().length >= 2 ? <Pressable accessibilityRole="button" onPress={submit}
             disabled={lookup.isFetching} style={styles.deviceRow}>
             {lookup.isFetching ? <ActivityIndicator color={Colors.peach} /> : null}
             <Text style={[styles.deviceTitle, styles.cityNameSelected]}>
-              Search all of {country === 'CA' ? 'Canada' : 'the UK'} for “{search.trim()}”
+              Search all of {country === 'CA' ? 'Canada' : country === 'GB' ? 'the UK' : 'the USA'} for “{search.trim()}”
             </Text>
           </Pressable> : null}
           {submitted && lookup.isError ? <Text accessibilityLiveRegion="polite" style={styles.error}>
@@ -139,14 +139,14 @@ export function LocationPicker({ visible, onClose, onSelected, featuredOnly = fa
               <Text style={styles.deviceTitle}>{isResolving ? 'Finding your location...' : 'Use my location'}</Text>
             </View>
           </Pressable>
-          <Text style={styles.deviceBody}>GPS is shared with location providers for this session.</Text>
+          <Text style={styles.deviceBody}>Optional. Google and Echoo use your coordinates to find nearby places. You can choose a city instead.</Text>
           {error ? <Text selectable accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
 
           {needsSettings ? <Pressable accessibilityRole="button" onPress={() => { void Linking.openSettings().catch(() => {}); }} style={styles.deviceRow}><Text style={styles.deviceTitle}>Open Settings</Text></Pressable> : null}
 
           </>}
           {featured.length ? <View>
-            <Text accessibilityRole="header" style={styles.sectionTitle}>Featured cities</Text>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>{country === 'US' && search.trim() ? 'US locations' : 'Featured cities'}</Text>
             {featured.map(row)}
           </View> : null}
           {MUNICIPALITY_GROUPS.map(({ region, municipalities }) => {

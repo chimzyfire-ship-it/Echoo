@@ -30,7 +30,7 @@ import {
   profileSaveError,
   saveOnboardingProfile,
   uploadProfilePhoto,
-  validBirthDate,
+  adultBirthDate,
   type PickedImage,
 } from '@/src/services/auth';
 import { Colors as C, Fonts } from '@/src/theme/tokens';
@@ -80,18 +80,18 @@ export default function OnboardingScreen() {
   const { user, profile, ready } = useAuth();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
   if (!ready || !user) return null;
-  if (profile?.completedAt && edit !== '1') return <Redirect href="/(tabs)" />;
+  if (profile?.completedAt && adultBirthDate(profile.dob) && edit !== '1') return <Redirect href="/(tabs)" />;
   return <Setup key={user.id} />;
 }
 
 function Setup() {
   const router = useRouter();
-  const { user, profile, signOut, acceptSavedProfile } = useAuth();
+  const { user, profile, signupDate, signOut, acceptSavedProfile } = useAuth();
   const { location } = useEchooLocation();
   const subscription = useSubscription();
   const insets = useSafeAreaInsets();
-  const editing = !!profile?.completedAt;
-  const [draft, set] = useState(() => defaultOnboardingDraft(user!, profile));
+  const editing = !!profile?.completedAt && adultBirthDate(profile.dob);
+  const [draft, set] = useState(() => ({ ...defaultOnboardingDraft(user!, profile), dob: profile?.dob || signupDate || '' }));
   const [step, move] = useState(0);
   const [photo, pick] = useState<PickedImage | null>(null);
   const [showPicker, showCity] = useState(false);
@@ -132,20 +132,19 @@ function Setup() {
     if (!user || saving.current) return;
     Keyboard.dismiss();
     fail('');
-    if (!draft.displayName.trim() || !isValidUsername(draft.username) || (draft.dob && !validBirthDate(draft.dob))) {
+    if (!draft.displayName.trim() || !isValidUsername(draft.username) || !adultBirthDate(draft.dob)) {
       move(0);
       if (!draft.displayName.trim()) return fail('Enter your name.');
       if (!isValidUsername(draft.username))
         return fail('Use 3–24 letters, numbers or underscores for your username.');
-      expand(true);
-      return fail('Use a valid birth date in YYYY-MM-DD format.');
+      return fail('Enter a valid birth date in YYYY-MM-DD format. Echoocity is for adults 18 and over.');
     }
     if (!editing && step < 2) return go(step + 1);
     if (!draft.hasPipedaConsent) return fail('Please accept the terms and privacy policy to continue.');
     saving.current = true;
     setBusy(true);
     try {
-      const url = photo ? await uploadProfilePhoto(photo, user.id) : (profile?.photoUrl ?? null);
+      const url = photo ? await uploadProfilePhoto(photo, user.id) : (profile?.photoPath ?? null);
       const saved = await saveOnboardingProfile(
         user,
         {
@@ -277,6 +276,9 @@ function Setup() {
                 <Text style={s.detail}>Undo photo change</Text>
               </Pressable>
             )}
+            <TextField label="Date of birth · 18+ required" value={draft.dob} maxLength={10}
+              onChangeText={(dob) => set({ ...draft, dob })} placeholder="YYYY-MM-DD" />
+            <Text style={s.detail}>Your birth date is private. We use it to check eligibility.</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: details }}
@@ -293,12 +295,6 @@ function Setup() {
                   maxLength={80}
                   value={draft.bio}
                   onChangeText={(bio) => set({ ...draft, bio })}
-                />
-                <TextField
-                  label="Date of birth"
-                  value={draft.dob}
-                  onChangeText={(dob) => set({ ...draft, dob })}
-                  placeholder="YYYY-MM-DD"
                 />
                 <TextField label="Gender" value={draft.gender} onChangeText={(gender) => set({ ...draft, gender })} />
                 <TextField
@@ -384,12 +380,18 @@ function Setup() {
             )}
           </>
         )}
-        {step === 2 && (
+        {(step === 2 || (editing && step === 0)) && (
           <>
             <Text style={s.detail}>
-              Both options are voluntary. You can leave them off and still get local recommendations.
+              These choices are optional. You can change them in Edit profile. Search and manual planning work without AI.
             </Text>
             <View style={[s.card, { gap: 20 }]}>
+              <Toggle
+                label="AI planning with Google Gemini"
+                detail="Send my messages, city, preferences, current plan and up to ten previous exchanges to Google Gemini when I request AI help. Avoid sending sensitive information."
+                value={draft.aiConsent}
+                onChange={(aiConsent) => set({ ...draft, aiConsent })}
+              />
               <Toggle
                 label="Weekend plans"
                 detail="Receive a weekly suggestion by push notification. Unsubscribe anytime."

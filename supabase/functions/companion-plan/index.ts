@@ -71,7 +71,8 @@ export async function handleCompanion(req: Request): Promise<Response> {
     if (!body || typeof body !== "object") {
       return jsonResponse({ error: "Send a valid planning request." }, 422);
     }
-    if (body.action === "reset" && uuid(body.sessionId)) {
+    if (body.action === "reset") {
+      if (!uuid(body.sessionId)) return jsonResponse({ error: "Invalid session." }, 422);
       const { error } = await db.from("planning_sessions").delete().eq(
         "id",
         body.sessionId,

@@ -561,9 +561,12 @@ async function fetchWeatherSnapshot(input: {
       : CITY_COORDS[city];
   if (!coords) return null;
 
-  const url = new URL("https://api.open-meteo.com/v1/forecast");
-  url.searchParams.set("latitude", String(coords.lat));
-  url.searchParams.set("longitude", String(coords.lng));
+  const weatherKey = Deno.env.get("OPEN_METEO_CUSTOMER_API_KEY");
+  if (!weatherKey) return null;
+  const url = new URL("https://customer-api.open-meteo.com/v1/forecast");
+  url.searchParams.set("apikey", weatherKey);
+  url.searchParams.set("latitude", coords.lat.toFixed(1));
+  url.searchParams.set("longitude", coords.lng.toFixed(1));
   url.searchParams.set(
     "current",
     "temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
@@ -2388,7 +2391,7 @@ async function callGemini(input: {
 
 Deno.serve(async (req) => {
   const { withMobileAccess } = await import('../_shared/mobile-access.ts');
-  return withMobileAccess(handlePaidPlan, 'routes')(req);
+  return withMobileAccess(handlePaidPlan, 'routes', true)(req);
 });
 
 async function handlePaidPlan(req: Request) {

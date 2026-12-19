@@ -50,7 +50,7 @@ export function discoveryRows(cards: DiscoveryCard[], columns: number, broken: R
 
 export function distanceText(meters: number | null, country?: string) {
   if (meters == null || !Number.isFinite(meters) || meters < 0) return '';
-  if (country === 'GB') return meters < 161 ? 'Under 0.1 mi' : (meters / 1609.344).toFixed(1) + ' mi';
+  if (country === 'GB' || country === 'US') return meters < 161 ? 'Under 0.1 mi' : (meters / 1609.344).toFixed(1) + ' mi';
   return meters < 1000 ? Math.round(meters) + ' m' : (meters / 1000).toFixed(1) + ' km';
 }
 
@@ -88,7 +88,7 @@ export function resolvePlace(id: string, cached: DiscoveryCard | null, detail?: 
     category: clean(row.category) || cached?.category || 'Place',
     description: clean(row.description) || cached?.description || '',
     city: clean(row.municipality) || clean(row.city) || cached?.city || '',
-    country: cached?.country ?? (row.country_code === 'GB' ? 'GB' : 'CA'),
+    country: cached?.country ?? (row.country_code === 'GB' || row.country_code === 'US' ? row.country_code : 'CA'),
     region: clean(row.admin_area_1) || cached?.region,
     latitude: located ? lat : (cached?.latitude ?? null),
     longitude: located ? lng : (cached?.longitude ?? null),
@@ -130,7 +130,7 @@ export function visitInfo(card: DiscoveryCard, now: number) {
   const time = new Date(close + card.utcOffset * 60000);
   return (
     'Open until ' +
-    time.toLocaleTimeString(card.country === 'GB' ? 'en-GB' : 'en-CA', {
+    time.toLocaleTimeString(card.country === 'GB' ? 'en-GB' : card.country === 'US' ? 'en-US' : 'en-CA', {
       timeZone: 'UTC',
       hour: 'numeric',
       minute: '2-digit',

@@ -112,7 +112,8 @@ export function PlanBuilder({ anchor }: { anchor?: string }) {
   const cards = search ? rankSearch(matches, search) : localFirst(matches, location.city, new Set());
   const suggested = picking ? suggestStops(stops, cards) : [];
   const entry = schedule(stops, location.city);
-  const currency = (stops[0]?.country ?? location.market?.country) === 'GB' ? '£' : 'CA$';
+  const country = stops[0]?.country ?? location.market?.country;
+  const currency = country === 'GB' ? '£' : country === 'US' ? 'US$' : 'CA$';
   if (entry.stops?.[0] && budget) entry.stops[0].budget = 'Planned budget · ' + currency + budget;
   const points = entry.stops?.map((p) => p.latitude + ',' + p.longitude) ?? [];
   const close = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));

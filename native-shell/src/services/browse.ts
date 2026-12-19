@@ -1,3 +1,4 @@
+import tzLookup from '@photostructure/tz-lookup';
 import type { DiscoveryCard, EchooLocation, TicketSaleItem } from '../models';
 import { matchesDiscoveryCategory } from './discover-categories';
 import { visitInfo } from './place-presentation';
@@ -99,6 +100,7 @@ const zones: Record<string, string> = {
 
 export function areaZone(location: EchooLocation) {
   const m = location.market;
+  if (m?.country === 'US') return tzLookup(m.lat, m.lng);
   return m?.country === 'GB' ? 'Europe/London' : 'America/' + (zones[m?.region ?? ''] ?? 'Toronto');
 }
 

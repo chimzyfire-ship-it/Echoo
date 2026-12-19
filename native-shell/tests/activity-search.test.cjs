@@ -14,7 +14,7 @@ function backend(fetch) {
     if (file.endsWith('explore-search/index.ts')) source += '\nexport { v2ExploreResponse };';
     const js = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     vm.runInNewContext(js, {exports, fetch, Request, Response, URL, AbortController, setTimeout, clearTimeout, console,
-      Deno:{serve(){},env:{get:key=>key==='GOOGLE_PLACES_API_KEY' ? 'fixture-key':undefined}},
+      Deno:{serve(){},env:{get:key=>key==='GOOGLE_PLACES_DIRECTORY_ENABLED' ? 'true':key==='GOOGLE_PLACES_API_KEY' ? 'fixture-key':undefined}},
       require(name) {
         if (name==='../_shared/location.ts'||name==='./location.ts') return {readLocationCache:async()=>null,writeLocationCache:async()=>{},sha256Hex:async()=> 'fixture-cache'};
         return load(path.resolve(path.dirname(file), name));

@@ -471,8 +471,8 @@ async function loadGooglePlaceCandidates(input: {
   limit: number;
 }): Promise<Candidate[]> {
   const key =
-    Deno.env.get("GOOGLE_PLACES_API_KEY") ||
-    Deno.env.get("GOOGLE_MAPS_API_KEY");
+    (Deno.env.get("GOOGLE_PLACES_DIRECTORY_ENABLED") === "true"
+    ? Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY") : undefined);
   if (!key) return [];
 
   const body: Record<string, unknown> = {
@@ -712,7 +712,7 @@ async function explainWithGemini(input: {
 
 Deno.serve(async (req) => {
   const { requireMobileAccess } = await import('../_shared/mobile-access.ts');
-  const blocked = await requireMobileAccess(req);
+  const blocked = await requireMobileAccess(req, true);
   if (blocked) return blocked;
   const startedAt = Date.now();
   if (req.method === "OPTIONS") {
@@ -808,8 +808,8 @@ Deno.serve(async (req) => {
                   Deno.env.get("TICKETMASTER_API_KEY"),
                 ),
                 googlePlacesConfigured: Boolean(
-                  Deno.env.get("GOOGLE_PLACES_API_KEY") ||
-                  Deno.env.get("GOOGLE_MAPS_API_KEY"),
+                  (Deno.env.get("GOOGLE_PLACES_DIRECTORY_ENABLED") === "true"
+    ? Deno.env.get("GOOGLE_PLACES_API_KEY") || Deno.env.get("GOOGLE_MAPS_API_KEY") : undefined),
                 ),
               },
               intent,

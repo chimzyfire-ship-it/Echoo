@@ -173,7 +173,7 @@ export function EntryEditor({
           {existing && !busy && <StartOuting entry={entry} />}
           {['Personal', 'Booking', 'Birthday', 'Link Up'].includes(entry.kind) ? (
             <View style={s.wrap}>
-              {(['Personal', 'Booking', 'Birthday', 'Link Up'] as const).map((k) => (
+              {(['Personal', 'Booking', 'Birthday'] as const).map((k) => (
                 <Pressable
                   key={k}
                   style={[s.chip, k === entry.kind && s.active]}

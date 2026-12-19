@@ -114,7 +114,7 @@ export default function DiscoverScreen() {
     group?.id === 'events' && tag === allEvents.id ? allEvents : group?.activities.find((a) => a.id === tag);
   const choosing = !!group && !activity;
   const country = location.market?.country ?? 'CA';
-  const activityQuery = activity && ((country === 'GB' ? activity.uk : activity.canada) || activity.query);
+  const activityQuery = activity && ((country === 'GB' ? activity.uk : country === 'CA' ? activity.canada : activity.query) || activity.query);
   const [playing, play] = useState<MovieItem | null>(null);
   const [locationOpen, setLocationOpen] = useState(false);
   const [cultureOpen, setCultureOpen] = useState(false);
@@ -193,7 +193,7 @@ export default function DiscoverScreen() {
       (!spec || matchesTicket(ticket, spec, now, zone)),
   );
   const cinemaQuery = useQuery({
-    enabled: overview,
+    enabled: overview && process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true',
     queryKey: ['movies-feed'],
     queryFn: ({ signal }) => getMoviesFeed(signal),
     staleTime: 120_000,
@@ -517,7 +517,7 @@ export default function DiscoverScreen() {
                     <ChevronDown size={15} color={Colors.ink} />
                   </View>
                   <Text style={styles.sectionSub}>
-                    {location.market?.region || 'Ontario'} · {country === 'GB' ? 'UK' : 'Canada'}
+                    {location.market?.region || 'Ontario'} · {country === 'GB' ? 'UK' : country === 'US' ? 'USA' : 'Canada'}
                   </Text>
                 </View>
               </Pressable>

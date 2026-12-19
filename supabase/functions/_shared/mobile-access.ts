@@ -38,11 +38,17 @@ export async function syncMobileSubscription(userId: string) {
   if (error) throw error;
 }
 
-export async function requireMobileAccess(req: Request): Promise<Response | null> {
+export async function requireMobileAccess(req: Request, ai = false): Promise<Response | null> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: mobileHeaders });
   const user = await mobileUser(req);
   if (!user) return mobileJson({ error: 'Sign in to continue.', code: 'authentication_required' }, 401);
   const db = mobileDb();
+  const { data: privacy, error: privacyError } = await db.rpc('mobile_privacy_for', { p_user: user.id });
+  if (privacyError) return mobileJson({ error: 'Could not check your privacy settings.' }, 503);
+  if (privacy?.adult !== true) return mobileJson({ error: 'Complete the 18+ age check in your profile.', code: 'adult_required' }, 403);
+  if (ai && privacy.ai !== true) return mobileJson({ error: 'To use AI planning, allow Google Gemini in Edit profile. You can still plan manually.', code: 'ai_consent_required' }, 403);
+  if (ai && Deno.env.get('GEMINI_PAID_PROJECT_CONFIRMED') !== 'true')
+    return mobileJson({ error: 'AI planning is currently unavailable. You can still plan manually.', code: 'ai_unavailable' }, 503);
   let { data: access, error } = await db.rpc('mobile_access_for', { p_user: user.id });
   if (error) return mobileJson({ error: 'Access verification is temporarily unavailable.' }, 503);
   // Reconcile active subscriptions at least every 15 minutes, in addition to webhooks.
@@ -57,20 +63,18 @@ export async function requireMobileAccess(req: Request): Promise<Response | null
   return allowed ? null : mobileJson({ error: 'Please slow down and try again in a minute.', code: 'rate_limited' }, 429);
 }
 
-export function withMobileAccess(handler: (req: Request) => Response | Promise<Response>, bucket?: 'routes' | 'concierge') {
+export function withMobileAccess(handler: (req: Request) => Response | Promise<Response>, bucket?: 'routes' | 'concierge', ai = bucket === 'concierge') {
   return async (req: Request) => {
     try {
-      const blocked = await requireMobileAccess(req);
+      const reset = bucket === 'concierge' && req.method === 'POST' &&
+        (await req.clone().json().catch(() => null))?.action === 'reset';
+      const blocked = await requireMobileAccess(req, ai && !reset);
       if (blocked) return blocked;
       const user = await mobileUser(req);
       const db = mobileDb();
       let reserved = false;
       const period = new Date().toISOString().slice(0, 7);
-      let consumes = Boolean(bucket && req.method === 'POST');
-      if (consumes && bucket === 'concierge') {
-        const body = await req.clone().json().catch(() => null);
-        if (body?.action === 'reset') consumes = false;
-      }
+      const consumes = Boolean(bucket && req.method === 'POST' && !reset);
       if (consumes) {
         const { data, error } = await db.rpc('reserve_mobile_usage', { p_user: user!.id, p_bucket: bucket });
         if (error) throw error;

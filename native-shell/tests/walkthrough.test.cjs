@@ -20,7 +20,7 @@ test('chapters resume on tabs, never on auth, consent or purchase screens', () =
     steps.chapters.forEach((_, i) => assert.equal(tour.find(s => s.chapter === i).screen, '(tabs)'));
     for (const step of tour) assert.doesNotMatch(step.screen, /auth|onboarding|subscription|legal/);
   }
-  assert.match(source('app/_layout.tsx'), /profile\?\.completedAt && subscription.access\?\.active/);
+  assert.match(source('app/_layout.tsx'), /onboarded && subscription.access\?\.active/);
   assert.match(source('app/(tabs)/profile.tsx'), /onPress=\{tour\?\.replay\}/);
 });
 test('spotlight stays inside the window with room for captions above or below', () => {

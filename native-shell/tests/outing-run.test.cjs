@@ -127,6 +127,7 @@ test('trusted venue bounds, Canadian and UK postal towns, wrong countries, misma
     ['CA', 'Edmonton', 53.55, -113.5, -420],
     ['CA', 'Québec', 46.8, -71.2, -300],
     ['GB', 'Belfast', 54.6, -5.93, 0],
+    ['US', 'Austin', 30.2672, -97.7431, -300],
     ['GB', 'Cardiff', 51.48, -3.18, 60],
   ]) {
     const place = {
@@ -156,7 +157,7 @@ test('trusted venue bounds, Canadian and UK postal towns, wrong countries, misma
       assert.equal(checks.fresh({ ...fix, ...invalid }, now - 10000, now), false);
     assert.ok(checks.nearby({ ...fix, latitude: latitude + 0.001 }, v));
     assert.equal(checks.nearby({ ...fix, latitude: latitude + 0.002 }, v), false);
-    place.addressComponents[0].shortText = 'US';
+    place.addressComponents[0].shortText = 'FR';
     assert.equal(checks.googleVenue('google:abc', place), null);
   }
 });

@@ -7,6 +7,7 @@ import {
   DEFAULT_LOCATION,
   FEATURED_MARKETS,
   manualMunicipalityLocation,
+  marketKey,
   marketLocation,
 } from '@/src/services/location';
 import { edgeRequest, resolveLocationContext } from '@/src/services/api';
@@ -50,7 +51,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
   function chooseMunicipality(city: string | Market) {
     const nextLocation = typeof city === 'string' ? manualMunicipalityLocation(city) : marketLocation(city);
     if (!nextLocation) {
-      setError('Select a town or city in Canada or the UK.');
+      setError('Select a town or city in Canada, the UK or the USA.');
       return false;
     }
     cancel();
@@ -60,7 +61,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
     setNeedsSettings(false);
     setLocation(nextLocation);
     if (typeof city === 'string') saveCity(city);
-    else if (FEATURED_MARKETS.includes(city)) saveCity(city.country + ':' + city.name);
+    else if (FEATURED_MARKETS.includes(city) || city.censusId) saveCity(marketKey(city));
     // Save a manual town name only. Resolve its centre again instead of persisting
     // GPS or coordinates from a postcode lookup.
     else if (!/\d/.test(city.name) && city.name.length + city.region.length < 98)
@@ -94,7 +95,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         abort.signal,
       );
       if (request !== locationRequest.current) return false;
-      if (!context.supported) throw new Error(context.message || 'Select a location in Canada or the UK.');
+      if (!context.supported) throw new Error(context.message || 'Select a location in Canada, the UK or the USA.');
       setLocation({
         mode: 'gps',
         market: context.market,
@@ -144,7 +145,7 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         // A starting suggestion only. Never request device location on launch.
         if (city?.startsWith('[')) {
           const [country, name, region] = JSON.parse(city);
-          if (!['GB', 'CA'].includes(country) || typeof name !== 'string' || typeof region !== 'string') return;
+          if (!['GB', 'CA', 'US'].includes(country) || typeof name !== 'string' || typeof region !== 'string') return;
           const { choices } = await edgeRequest<{ choices: Market[] }>('location-context', {
             body: { country, lookup: name + ', ' + region },
           });
@@ -158,6 +159,18 @@ export function LocationProvider({ children }: { children: React.ReactNode }) {
         }
         const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
         const suggestions: Record<string, string> = {
+          'America/New_York': 'US:New York:New York',
+          'America/Chicago': 'US:Illinois:Chicago',
+          'America/Denver': 'US:Colorado:Denver',
+          'America/Phoenix': 'US:Arizona:Phoenix',
+          'America/Los_Angeles': 'US:California:Los Angeles',
+          'America/Anchorage': 'US:Alaska:Anchorage',
+          'Pacific/Honolulu': 'US:Hawaii:Honolulu',
+          'America/Puerto_Rico': 'US:Puerto Rico:San Juan',
+          'Pacific/Guam': 'US:Guam:Hagåtña',
+          'Pacific/Saipan': 'US:Northern Mariana Islands:Saipan',
+          'Pacific/Pago_Pago': 'US:American Samoa:Pago Pago',
+          'America/St_Thomas': 'US:U.S. Virgin Islands:Charlotte Amalie',
           'Europe/London': 'GB:London',
           'Europe/Belfast': 'GB:Belfast',
           'America/Vancouver': 'CA:Vancouver',

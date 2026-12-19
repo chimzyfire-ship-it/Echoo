@@ -189,7 +189,7 @@ export default function HomeScreen() {
               ['Tickets', '/tickets'],
               ['Cinema', '/cinema'],
             ] as const
-          ).map(([label, url], index) => (
+          ).filter(([, url]) => url !== '/cinema' || process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true').map(([label, url], index) => (
             <TourPressable tour={url === '/planner' ? 'planner' : url === '/tickets' ? 'tickets' : 'cinema'}
               key={url}
               accessibilityRole="button"
