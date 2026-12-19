@@ -99,6 +99,7 @@ export function selections(
   broken: ReadonlySet<string>,
   turn: number,
   themeIds: Set<string>,
+  backups: Card[] = [],
 ) {
   const pool = cards.filter(
     (c) => !c.placement?.sponsored && !p.hidden.includes(stopId(c)) && c.type === 'place',
@@ -132,7 +133,10 @@ export function selections(
     .map((x) => x.c);
   const shown = new Set<Card>();
   const heroes = ranked.filter((c) => hasPhoto(c, broken) && c.openNow !== false);
-  const hero = heroes[turn % heroes.length];
+  // Backups only occupy the cover. Keep the local results and ranking intact.
+  const hero = heroes[turn % heroes.length] ?? backups.find(
+    (c) => c.image?.asset && !p.hidden.includes(stopId(c)) && !broken.has(c.image.url),
+  );
   if (hero) shown.add(hero);
   const sections: { title: string; places: Card[] }[] = [];
   function take(title: string, match: (c: Card) => boolean, limit = 5) {

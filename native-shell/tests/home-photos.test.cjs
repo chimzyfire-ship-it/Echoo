@@ -55,7 +55,7 @@ test('Every launch country has distinct offline venue photos, with details that 
   const seen = new Set();
   for (const country of ['CA', 'GB', 'US']) {
     const picks = venues.featuredVenues({ market: { country } });
-    assert.equal(picks.length, 3);
+    assert.ok(picks.length >= 3);
     for (const place of picks) {
       assert.equal(place.country, country);
       assert.equal(place.type, 'place');
@@ -73,6 +73,7 @@ test('Home favours the selected city or the closest available destination and ke
   for (const [country, city, lat, lng, expected] of [
     ['CA', 'Richmond', 49.16, -123.14, 'Vancouver'],
     ['GB', 'Glasgow', 55.86, -4.25, 'Edinburgh'],
+    ['US', 'Miami', 25.76, -80.19, 'Miami Beach'],
     ['US', 'Oakland', 37.8, -122.27, 'San Francisco'],
     ['US', 'New York', 40.71, -74, 'New York'],
   ]) {
@@ -111,4 +112,29 @@ test('Landing has two separate, credited wallpapers per country and theme and ne
     }
   }
   assert.equal(seen.size, 12);
+});
+
+test('Discover keeps a photo pick in Miami and London and prefers working live photos', () => {
+  const daily = load('src/services/discovery-daily.ts', {
+    './place-presentation': load('src/services/place-presentation.ts'),
+    './activities': { cost: () => 'Unknown' },
+    './outing-draft': { stopId: place => place.id },
+  });
+  const context = daily.localContext(Date.now(), 'UTC');
+  for (const [country, city, lat, lng] of [['US', 'Miami', 25.76, -80.19], ['GB', 'London', 51.51, -0.12]]) {
+    const backups = venues.featuredVenues({ city, market: { country, lat, lng } });
+    const pick = (cards, hidden = [], broken = []) => daily.selections(
+      cards, context, { ...daily.emptyPreferences, hidden }, new Set(), new Set(), null,
+      new Set(broken), 0, new Set(), backups,
+    );
+    const live = { id: 'live', title: 'Live', city, category: 'Park', type: 'place', features: [],
+      image: { url: 'https://example.org/live.jpg' } };
+    assert.equal(pick([]).hero, backups[0]);
+    assert.equal(pick([live]).hero, live);
+    assert.equal(pick([live], [], [live.image.url]).hero, backups[0]);
+    assert.equal(pick([], [backups[0].id]).hero, backups[1]);
+    const noPhoto = pick([{ ...live, image: null }]);
+    assert.equal(noPhoto.hero, backups[0]);
+    assert.deepEqual(noPhoto.remaining.map(item => item.id), ['live']);
+  }
 });

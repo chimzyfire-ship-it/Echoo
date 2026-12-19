@@ -192,6 +192,7 @@ export default function HomeScreen() {
           <View style={{ flexDirection: stacked ? 'column' : 'row', gap: 10 }}>
             <MoodAction
               label="Eat"
+              artwork={require('../../assets/moods/eat.jpg')}
               grouped={googleMoods}
               stacked={stacked}
               place={photos.eat}
@@ -200,6 +201,7 @@ export default function HomeScreen() {
             />
             <MoodAction
               label="Go out"
+              artwork={require('../../assets/moods/go-out.jpg')}
               grouped={googleMoods}
               stacked={stacked}
               place={photos.out}
@@ -208,6 +210,7 @@ export default function HomeScreen() {
             />
             <MoodAction
               label="Shows"
+              artwork={require('../../assets/moods/watch.jpg')}
               grouped={googleMoods}
               stacked={stacked}
               place={photos.show}
@@ -327,6 +330,7 @@ function VenuePhoto({
 }
 
 function MoodAction({
+  artwork,
   grouped,
   stacked,
   label,
@@ -334,6 +338,7 @@ function MoodAction({
   onOpen,
   onPress,
 }: {
+  artwork: number;
   grouped: boolean;
   stacked: boolean;
   label: string;
@@ -342,6 +347,8 @@ function MoodAction({
   onPress: () => void;
 }) {
   const { image, fail } = useDiscoveryImage(place);
+  const [loaded, setLoaded] = useState('');
+  const ready = !!image && loaded === image.url;
   return (
     <View style={[styles.tile, stacked && { flexBasis: 'auto', flexShrink: 0 }]}>
       <Pressable
@@ -353,29 +360,30 @@ function MoodAction({
         }}
         style={({ pressed }) => [
           styles.moodButton,
-          image && { minHeight: stacked ? 136 : 112 },
+          { minHeight: stacked ? 136 : 112 },
           pressed && styles.pressed,
         ]}
       >
-        {image?.url && (
-          <>
-            <Image
-              key={image.url}
-              source={{ uri: image.url }}
-              resizeMode="cover"
-              onError={() => fail(image.url)}
-              style={StyleSheet.absoluteFill}
-            />
-            <LinearGradient
-              pointerEvents="none"
-              colors={['transparent', 'rgba(0,0,0,.8)']}
-              style={styles.shade}
-            />
-          </>
+        <Image source={artwork} resizeMode="cover" style={StyleSheet.absoluteFill} />
+        {image && (
+          <Image
+            key={image.url}
+            source={{ uri: image.url }}
+            resizeMode="cover"
+            fadeDuration={0}
+            onLoad={() => setLoaded(image.url)}
+            onError={() => { setLoaded(''); fail(image.url); }}
+            style={[StyleSheet.absoluteFill, { opacity: ready ? 1 : 0 }]}
+          />
         )}
-        <Text style={[styles.moodLabel, !image && { color: Colors.ink }]}>{label}</Text>
+        <LinearGradient
+          pointerEvents="none"
+          colors={['transparent', 'rgba(0,0,0,.8)']}
+          style={styles.shade}
+        />
+        <Text style={styles.moodLabel}>{label}</Text>
       </Pressable>
-      {place && image && (
+      {place && ready && (
         <>
           <Pressable
             accessibilityLabel={'Open ' + place.title}
