@@ -584,8 +584,6 @@ export default function DiscoverScreen() {
                     select('discover');
                     setSearch(q);
                   }}
-                  shuffle={daily.shuffle}
-                  canShuffle={daily.ranked.filter((c) => hasPhoto(c, broken) && c.openNow !== false).length > 1}
                 />
                 {daily.hero && (
                   <DailyCover

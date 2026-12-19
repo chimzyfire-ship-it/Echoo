@@ -30,7 +30,8 @@ export function EditorialPlaceCard({
   useEffect(() => {
     if (unavailable && place.image?.url) onUnavailable?.(place.image.url);
   }, [unavailable, place.image?.url, onUnavailable]);
-  const photo = !textOnly && image?.url && /^https?:\/\//i.test(image.url) ? image : null;
+  const localAsset = place.source === 'editorial' ? image?.asset : undefined;
+  const photo = !textOnly && image?.url && (localAsset || /^https?:\/\//i.test(image.url)) ? image : null;
   const wide = !!photo && (featured || discoveryLayout === 'spotlight');
   const street = place.address?.split(',')[0]?.trim();
   const address = street && street !== place.title ? street : place.city;
@@ -48,7 +49,7 @@ export function EditorialPlaceCard({
       {wide && (
         <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + place.title} onPress={open}>
           <Image
-            source={{ uri: photo.url }}
+            source={localAsset ?? { uri: photo.url }}
             style={s.cover}
             resizeMode="cover"
             onError={() => fail(photo.url)}
@@ -63,7 +64,7 @@ export function EditorialPlaceCard({
         >
           {photo && !wide && (
             <Image
-              source={{ uri: photo.url }}
+              source={localAsset ?? { uri: photo.url }}
               style={s.thumb}
               resizeMode="cover"
               onError={() => fail(photo.url)}

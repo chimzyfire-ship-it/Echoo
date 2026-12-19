@@ -1,13 +1,11 @@
-import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { claimCityBadge, getCityScores, type CityScore } from '@/src/services/outing';
 import { Colors, Fonts } from '@/src/theme/tokens';
 
 export function CityScoreSection({ userId }: { userId?: string }) {
-  const router = useRouter();
   const client = useQueryClient();
   const scores = useQuery({ queryKey: ['city-scores', userId], enabled: Boolean(userId), queryFn: () => getCityScores(userId!), retry: false });
   useFocusEffect(useCallback(() => { if (userId) void scores.refetch(); }, [userId]));
@@ -19,12 +17,8 @@ export function CityScoreSection({ userId }: { userId?: string }) {
   const top = scores.data?.scores[0];
   const leaders = scores.data?.scores.filter((score) => score.visit_count === top?.visit_count) || [];
   return <View style={styles.section}>
-    <Text style={styles.kicker}>YOUR CITY, DISCOVERED</Text>
-    <Text style={styles.title}>Every visit adds up.</Text>
-    <Text style={styles.body}>Earn 10 points per distinct verified place per local day. At 100, claim a city milestone badge. Claiming deducts 100; any extra points carry forward.</Text>
-    <Text style={styles.note}>City badges are keepsakes, not money, discounts or partner offers. Arrival requires a foreground location check. Planning and pressing next do not earn points.</Text>
-    <TourPressable tour="outings" accessibilityRole="button" onPress={() => router.push('/outing')} style={styles.link}><Text style={styles.linkText}>Outings &amp; recaps</Text></TourPressable>
-    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/planner', params: { quickPlan: 'resume' } })} style={styles.link}><Text style={styles.linkText}>Open last suggested plan</Text></Pressable>
+    <Text style={styles.body}>Earn 10 points for each different place you visit in a city each day. Verify your arrival in the app with location turned on.</Text>
+    <Text style={styles.note}>A badge costs 100 points. Extra points carry over. Badges are keepsakes with no cash value or discounts.</Text>
     {!userId ? <Text style={styles.body}>Sign in to keep verified visits and city badges.</Text> : scores.isPending ? <Text style={styles.body}>Loading verified city scores...</Text> : scores.isError ? <>
       <Text selectable style={styles.body}>{scores.error.message}</Text>
       <Pressable accessibilityRole="button" style={styles.link} onPress={() => void scores.refetch()}><Text style={styles.linkText}>Try again</Text></Pressable>
@@ -47,8 +41,7 @@ export function CityScoreSection({ userId }: { userId?: string }) {
   </View>;
 }
 const styles = StyleSheet.create({
-  section: { gap: 16, borderTopWidth: 1, borderColor: Colors.peachBorder, paddingTop: 26 },
-  kicker: { fontFamily: Fonts.uiSemiBold, color: Colors.peach, fontSize: 10, letterSpacing: 1.6 }, title: { fontFamily: Fonts.display, fontSize: 30, color: Colors.ink },
+  section: { gap: 12, padding: 16 },
   body: { fontFamily: Fonts.ui, color: Colors.textSecondary, fontSize: 14, lineHeight: 21 }, note: { fontFamily: Fonts.ui, color: Colors.textMuted, fontSize: 12, lineHeight: 19 },
   link: { minHeight: 44, justifyContent: 'center' }, linkText: { fontFamily: Fonts.uiSemiBold, color: Colors.peach, fontSize: 14 },
   city: { backgroundColor: Colors.surface, padding: 22, borderRadius: 18, gap: 12 }, cityName: { fontFamily: Fonts.display, fontSize: 24, color: Colors.ink },

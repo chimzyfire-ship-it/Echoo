@@ -9,7 +9,6 @@ import {
   Clock,
   Compass,
   Moon,
-  Shuffle,
   Sparkles,
   Ticket,
   X,
@@ -45,7 +44,6 @@ export function useDaily(
 ) {
   const { owner, data } = useOutings();
   const key = 'echoo:discovery:preferences:' + owner;
-  const [turn, setTurn] = useState(0);
   const { data: library } = useLibrary();
   const [edits, setEdits] = useState<{ key: string; p: Preferences }>();
   const local = useQuery({
@@ -69,8 +67,7 @@ export function useDaily(
     if (owner) void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
   }
   return {
-    ...selections(cards, context, p, saved, visits, profile, broken, turn, themeIds),
-    shuffle: () => setTurn((t) => t + 1),
+    ...selections(cards, context, p, saved, visits, profile, broken, 0, themeIds),
     remember: (c: Card) => save(learn(p, c)),
     hide: (c: Card) => {
       save(learn(p, c, true));
@@ -94,15 +91,7 @@ const moods = [
   ['Rainy day', 'indoor activities'],
   ['I’m bored', 'unusual things to do'],
 ];
-export function Shortcuts({
-  search,
-  shuffle,
-  canShuffle,
-}: {
-  search: (s: string) => void;
-  shuffle: () => void;
-  canShuffle: boolean;
-}) {
+export function Shortcuts({ search }: { search: (s: string) => void }) {
   const [more, setMore] = useState(false);
   return (
     <View style={{ gap: 6 }}>
@@ -136,12 +125,6 @@ export function Shortcuts({
             style={{ transform: [{ rotate: more ? '90deg' : '0deg' }] }}
           />
         </TourPressable>
-        {canShuffle && (
-          <Pressable accessibilityRole="button" style={s.line} onPress={shuffle}>
-            <Shuffle size={16} color={C.peach} />
-            <Text style={s.action}>Surprise me</Text>
-          </Pressable>
-        )}
       </View>
       {more && (
         <View style={{ flexWrap: 'wrap', flexDirection: 'row', gap: 7 }}>

@@ -12,13 +12,6 @@ export const chapters = [
         'Search Canada, the UK or the USA by city, postcode or ZIP code. Tap × to keep your current city.',
         'city-sheet',
       ],
-      ['surprise', 'Let Echoo choose', 'Tap Surprise me for a local pick based on your tastes.'],
-      [
-        'place-close',
-        'A place at a glance',
-        'Like, save or share up top. Go there opens directions. Tap × to return.',
-        'place/[id]',
-      ],
     ],
   },
   {
@@ -177,7 +170,7 @@ export const chapters = [
         'Each alert has its own switch. Tap the back arrow to leave them as they are.',
         'notifications',
       ],
-      ['account', 'Manage your account', 'You can change the theme here. Tap Subscription, account & help.'],
+      ['account', 'Manage your account', 'You can change the theme here. Tap Account & help.'],
       [
         'account-back',
         'Help is here',

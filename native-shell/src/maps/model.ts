@@ -176,6 +176,7 @@ export function canPlot(item: MapItem, google: boolean) {
     (!item.plan &&
       (!item.place ||
         item.place.source === 'echoo' ||
+        item.place.source === 'editorial' ||
         item.place.source === 'openstreetmap' ||
         item.place.source === 'event_feed'))
   );

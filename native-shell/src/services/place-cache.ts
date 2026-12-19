@@ -1,3 +1,4 @@
+import { featuredVenueById } from './featured-venues';
 import type { DiscoveryCard } from '@/src/models';
 
 const places = new Map<string, DiscoveryCard>();
@@ -8,5 +9,5 @@ export function cachePlace(place: DiscoveryCard) {
 }
 
 export function getCachedPlace(id: string) {
-  return places.get(id) ?? null;
+  return places.get(id) ?? featuredVenueById(id);
 }

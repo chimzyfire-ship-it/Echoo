@@ -5,7 +5,7 @@ import {cityEntry,ticketEntry} from '@/src/calendar/model';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Linking from 'expo-linking';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowLeft,
@@ -72,7 +72,8 @@ export default function TicketsScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const { location } = useEchooLocation();
-  const [tab, setTab] = useState<'on_sale' | 'my_passes'>('on_sale');
+  const { tab: initialTab } = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<'on_sale' | 'my_passes'>(initialTab === 'my_passes' ? 'my_passes' : 'on_sale');
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   const onSaleQuery = useQuery({
