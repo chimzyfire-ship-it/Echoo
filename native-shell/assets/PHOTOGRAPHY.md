@@ -36,3 +36,5 @@ Each photograph in `features/` belongs to one destination in the bundled selecti
 | `palace-of-fine-arts.jpg` | [Erick Chévez](https://unsplash.com/photos/a-large-stone-building-with-columns-with-palace-of-fine-arts-in-the-background--95zkiw1Mps) |
 | `steam-clock.jpg` | [Marsha Levina](https://unsplash.com/photos/iconic-gastown-steam-clock-on-a-rainy-city-street-53sYO10wPxk) |
 | `tower-bridge-venue.jpg` | [Charles Postiaux](https://unsplash.com/photos/tower-bridge-and-london-skyscrapers-Q6UehpkBSnQ) |
+| `miami-beach.jpg` | [Clark Van Der Beken](https://unsplash.com/photos/a-lifeguard-stand-on-the-beach-with-a-plane-in-the-background-F_r83HEzsXI) |
+| `battersea.jpg` | [Md Akdas Arman](https://unsplash.com/photos/illuminated-battersea-power-station-and-modern-buildings-at-dusk-dChCHTSE8SA) |

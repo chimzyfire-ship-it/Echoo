@@ -41,6 +41,7 @@ export function useDaily(
   profile: EchooProfile | null | undefined,
   broken: ReadonlySet<string>,
   themeIds: Set<string>,
+  backups: Card[],
 ) {
   const { owner, data } = useOutings();
   const key = 'echoo:discovery:preferences:' + owner;
@@ -67,7 +68,7 @@ export function useDaily(
     if (owner) void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
   }
   return {
-    ...selections(cards, context, p, saved, visits, profile, broken, 0, themeIds),
+    ...selections(cards, context, p, saved, visits, profile, broken, 0, themeIds, backups),
     remember: (c: Card) => save(learn(p, c)),
     hide: (c: Card) => {
       save(learn(p, c, true));
@@ -162,7 +163,7 @@ export function DailyCover({
     <View style={s.cover}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + place.title} onPress={open}>
         <Image
-          source={{ uri: image.url }}
+          source={place.source === 'editorial' && image.asset ? image.asset : { uri: image.url }}
           resizeMode="cover"
           style={s.photo}
           onError={() => failed(image.url)}
@@ -189,6 +190,7 @@ export function DailyCover({
           <Text style={[s.sub, { fontSize: 13 }]}>
             {rating ? <Text style={s.score}>★ {rating.toFixed(1)} </Text> : null}
             {[
+              place.source === 'editorial' ? place.city : '',
               place.category.replace(/[_-]+/g, ' '),
               distanceText(place.distanceMeters, place.country),
               visitInfo(place, now),

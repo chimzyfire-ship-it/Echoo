@@ -30,6 +30,7 @@ import { DiscoverSearch } from '@/src/components/discover-search';
 import { PlaceShelf } from '@/src/components/place-shelf';
 import { areaZone, readSearch, matchesPlace, matchesTicket } from '@/src/services/browse';
 import { useAuth } from '@/src/providers/auth-provider';
+import { featuredVenues } from '@/src/services/featured-venues';
 import { DailyCover, DailyFlow, Shortcuts, useDaily, PlaceTools } from '@/src/components/daily-discovery';
 import { localContext } from '@/src/services/discovery-daily';
 import {
@@ -366,12 +367,14 @@ export default function DiscoverScreen() {
     budget,
   ]);
   const currentCategory = CATEGORIES.find((c) => c.key === intent);
+  const backups = useMemo(() => overview ? featuredVenues(location) : [], [overview, location]);
   const daily = useDaily(
     overview ? mainCards : [],
     context,
     profile,
     broken,
     new Set(themeCards.map((c) => c.id)),
+    backups,
   );
   const shelves = overview ? daily : { remaining: mainCards };
   const [eventLimit, setEventLimit] = useState(12);
