@@ -13,7 +13,6 @@ import {
 } from 'react-native';
 import { useIsFocused, useRouter } from 'expo-router';
 import { useCulture } from '@/src/providers/culture-provider';
-import { useSurprise } from '@/src/providers/surprise-provider';
 import { triggerHaptic } from '@/src/utils/haptics';
 import { chapters, tourFor, type Target } from './steps';
 import { checkpoint, endTour, resumeChapter } from './progress';
@@ -206,23 +205,14 @@ export function TourLayer({ name, children }: { name: string; children: React.Re
   const focused = useIsFocused();
   const tour = useWalkthrough();
   const anchors = useRef(new Map<Target, Anchor>());
-  const { phase } = useSurprise();
   const step = focused ? tour?.step : undefined;
   const sheet = name.endsWith('-sheet');
   const showing = step && (sheet ? name === step.screen : !step.screen.endsWith('-sheet'));
-  const waiting = step?.target === 'place-close' && name === '(tabs)';
   useEffect(() => {
     if (!showing) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
     return () => sub.remove();
   }, [showing, step?.target]);
-
-  useEffect(() => {
-    // Surprise can be cancelled or have no matching local venue.
-    if (!waiting || phase !== 'idle') return;
-    const timer = setTimeout(() => tour?.advance(), 1000);
-    return () => clearTimeout(timer);
-  }, [waiting, phase]);
 
   return (
     <Anchors.Provider value={anchors}>
@@ -235,7 +225,7 @@ export function TourLayer({ name, children }: { name: string; children: React.Re
         >
           {children}
         </View>
-        {showing && tour && step && phase === 'idle' && (
+        {showing && tour && step && (
           <Spotlight
             key={step.target}
             step={step}

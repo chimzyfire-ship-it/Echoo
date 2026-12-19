@@ -29,6 +29,7 @@ export interface EchooLocation {
 }
 
 export interface DiscoveryImage {
+  asset?: number;
   authors?: { displayName: string; uri?: string }[];
   url: string;
   alt: string;

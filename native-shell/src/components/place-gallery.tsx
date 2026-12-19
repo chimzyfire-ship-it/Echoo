@@ -34,7 +34,7 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
     link: safeLink(photo.attribution_url) || safeLink(photo.source_url),
   }));
   const supplied = [...(image ? [image] : []), ...(card.gallery ?? [])].map((photo) => ({
-    url: safeLink(photo.url),
+    url: card.source === 'editorial' && photo.asset ? photo.url : safeLink(photo.url),
     alt: photo.alt || card.title,
     photo,
     credit: '',
@@ -96,7 +96,7 @@ export function PlaceGallery({ card, detail }: { card: DiscoveryCard; detail?: P
               }}
             >
               <Image
-                source={{ uri: item.url }}
+                source={card.source === 'editorial' && item.photo?.asset ? item.photo.asset : { uri: item.url }}
                 style={{ width: w, height: h }}
                 resizeMode={fullscreen ? 'contain' : 'cover'}
                 onError={() => {

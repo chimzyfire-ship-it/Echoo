@@ -3,7 +3,7 @@ import { ActiveOutingCard } from '@/src/components/outing-actions';
 import { HomeCalendar } from '@/src/calendar/shared';
 import { ActivityStrip } from '@/src/components/activity-strip';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { ChevronRight, ChevronDown, ArrowUpRight } from 'lucide-react-native';
@@ -15,14 +15,13 @@ import { moodPhotos, areaZone } from '@/src/services/browse';
 import { discoveryQuery } from '@/src/services/discovery-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationPicker } from '@/src/components/location-picker';
-import { unsupportedLocationMessage } from '@/src/services/location';
-import type { DiscoveryCard, DiscoveryFeed, EchooProfile } from '@/src/models';
+import { featuredVenues, photoVenues } from '@/src/services/featured-venues';
+import type { DiscoveryCard, DiscoveryFeed, DiscoveryImage } from '@/src/models';
 import { useAuth } from '@/src/providers/auth-provider';
 import { useCulture } from '@/src/providers/culture-provider';
 import { useEchooLocation } from '@/src/providers/location-provider';
-import { useSurprise } from '@/src/providers/surprise-provider';
 
-import { matchesCulture, filteredPlaces } from '@/src/services/discover-categories';
+import { filteredPlaces } from '@/src/services/discover-categories';
 import { cachePlace } from '@/src/services/place-cache';
 import { surpriseScore } from '@/src/services/surprise';
 import { Colors, Fonts } from '@/src/theme/tokens';
@@ -42,13 +41,8 @@ function feedCards(feed?: DiscoveryFeed) {
   return feed ? [...feed.recommended.items, ...feed.nearby.items, ...feed.all.items] : [];
 }
 
-function featuredPlaces(cards: DiscoveryCard[], profile: EchooProfile | null) {
-  const organic = cards.filter((p) => !p.placement?.sponsored);
-  const photos = organic.filter((p) => p.image?.url);
-  const ranked = (photos.length ? photos : organic)
-    .map((place) => ({ place, score: profile ? surpriseScore(place, profile) : 0 }))
-    .sort((a, b) => b.score - a.score);
-  return ranked.slice(0, 6).map((item) => item.place);
+function photoKey(place: DiscoveryCard) {
+  return [place.id, place.image?.url, ...(place.gallery ?? []).map((photo) => photo.url)].join('|');
 }
 
 export default function HomeScreen() {
@@ -59,13 +53,14 @@ export default function HomeScreen() {
   const { location } = useEchooLocation();
   const [locationOpen, setLocationOpen] = useState(false);
   const { active: culture } = useCulture();
-  const surprise = useSurprise();
   const focused = useIsFocused();
   const [turn, rotate] = useState(0);
+  const [failed, setFailed] = useState<string[]>([]);
   const [rotation, setRotation] = useState(0);
   useFocusEffect(
     useCallback(() => {
       rotate(0);
+      setFailed([]);
       setRotation((value) => value + 1);
     }, [location.label, culture?.slug]),
   );
@@ -92,8 +87,18 @@ export default function HomeScreen() {
     'discover',
     culture,
   );
-  const picks = featuredPlaces(pool, profile);
-  const recommendation = picks.length ? picks[turn % picks.length] : undefined;
+  const local = useMemo(() => featuredVenues(location), [location]);
+  const live = photoVenues(pool, location.market?.country ?? 'CA')
+    .filter((place) => !failed.includes(photoKey(place)))
+    .map((place) => ({ place, score: profile ? surpriseScore(place, profile) : 0 }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 6)
+    .map((item) => item.place);
+  const picks = live.length ? live : local;
+  const recommendation = picks[turn % picks.length];
+  const skipBroken = useCallback((key: string) => {
+    setFailed((current) => (current.includes(key) ? current : [...current, key]));
+  }, []);
   const photos = moodPhotos(
     pool.filter((p) => p !== recommendation && p.image?.url !== recommendation?.image?.url),
     turn + rotation,
@@ -125,7 +130,8 @@ export default function HomeScreen() {
               {greetingForNow(areaZone(location))}
               {displayName ? ', ' + displayName : ''}
             </Text>
-            <TourPressable tour="city"
+            <TourPressable
+              tour="city"
               accessibilityRole="button"
               accessibilityLabel={'Change city, currently ' + location.label}
               onPress={() => setLocationOpen(true)}
@@ -137,51 +143,16 @@ export default function HomeScreen() {
               <ChevronDown size={21} color={Colors.peach} />
             </TourPressable>
           </View>
-          <TourPressable tour="surprise" accessibilityRole="button" style={styles.surprise} onPress={surprise.start}>
-            <Text style={styles.action}>Surprise me</Text>
-          </TourPressable>
         </View>
         <ActiveOutingCard />
-        {recommendation ? (
-          <FeaturedPlace
-            place={recommendation}
-            onOpen={openRecommendation}
-            next={picks.length > 1 ? () => rotate((value) => value + 1) : undefined}
-          />
-        ) : discovery.isLoading ? (
-          <View style={styles.loadingCard}>
-            <Text style={styles.loadingTitle}>Finding places in {location.city}…</Text>
-          </View>
-        ) : (
-          <View style={styles.loadingCard}>
-            <Text style={styles.loadingTitle}>
-              {discovery.isError
-                ? 'Discovery could not load'
-                : feed?.supported === false
-                  ? `Could not load places in ${location.city}`
-                  : `No matching places in ${location.city} yet`}
-            </Text>
-            <Text style={styles.loadingBody}>
-              {discovery.isError
-                ? discovery.error.message
-                : feed?.supported === false
-                  ? unsupportedLocationMessage(location, feed.reason)
-                  : 'No recommendation was returned for your current filters. Try another search in Discover.'}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                feed?.supported === false ? setLocationOpen(true) : router.push('/(tabs)/discover')
-              }
-              style={styles.browseButton}
-            >
-              <Text style={styles.browseButtonText}>
-                {feed?.supported === false ? 'Change city' : 'Open Discover'}
-              </Text>
-              <ChevronRight size={16} color={Colors.background} />
-            </Pressable>
-          </View>
-        )}
+        <FeaturedPlace
+          key={JSON.stringify([location.market?.country, location.label, culture?.slug])}
+          place={recommendation}
+          fallback={local[0]}
+          onOpen={openRecommendation}
+          skipBroken={skipBroken}
+          next={picks.length > 1 ? () => rotate((value) => value + 1) : undefined}
+        />
         <View style={styles.hub}>
           {(
             [
@@ -189,16 +160,23 @@ export default function HomeScreen() {
               ['Tickets', '/tickets'],
               ['Cinema', '/cinema'],
             ] as const
-          ).filter(([, url]) => url !== '/cinema' || process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true').map(([label, url], index) => (
-            <TourPressable tour={url === '/planner' ? 'planner' : url === '/tickets' ? 'tickets' : 'cinema'}
-              key={url}
-              accessibilityRole="button"
-              onPress={() => router.navigate(url)}
-              style={({ pressed }) => [styles.shortcut, index > 0 && styles.divider, pressed && styles.pressed]}
-            >
-              <Text style={styles.link}>{label}</Text>
-            </TourPressable>
-          ))}
+          )
+            .filter(([, url]) => url !== '/cinema' || process.env.EXPO_PUBLIC_CINEMA_ENABLED === 'true')
+            .map(([label, url], index) => (
+              <TourPressable
+                tour={url === '/planner' ? 'planner' : url === '/tickets' ? 'tickets' : 'cinema'}
+                key={url}
+                accessibilityRole="button"
+                onPress={() => router.navigate(url)}
+                style={({ pressed }) => [
+                  styles.shortcut,
+                  index > 0 && styles.divider,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.link}>{label}</Text>
+              </TourPressable>
+            ))}
         </View>
         <HomeCalendar />
         <View style={{ gap: 14 }}>
@@ -248,58 +226,103 @@ export default function HomeScreen() {
 
 function FeaturedPlace({
   place,
+  fallback,
   onOpen,
+  skipBroken,
   next,
 }: {
   place: DiscoveryCard;
+  fallback: DiscoveryCard;
   onOpen: (place: DiscoveryCard) => void;
+  skipBroken: (key: string) => void;
   next?: () => void;
 }) {
-  const { image, fail } = useDiscoveryImage(place);
+  const { width } = useWindowDimensions();
+  // Keep the previous card mounted and tappable until the next photo decodes.
+  // A changing market remounts the stack with that country's own venue.
+  const [shown, setShown] = useState({ place: fallback, image: fallback.image! });
+  const visible = shown.place;
+  const layers = photoKey(visible) === photoKey(place) ? [visible] : [visible, place];
+
   return (
-    <View style={styles.feature}>
-      {image?.url && (
+    <View>
+      <View style={[styles.feature, { minHeight: Math.min(396, Math.max(246, (width - 36) * 0.81)) }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={'Open ' + place.title}
-          onPress={() => onOpen(place)}
+          accessibilityLabel={['Open ' + visible.title, visible.city, visible.category].join(', ')}
+          onPress={() => onOpen(visible)}
+          style={styles.featureTarget}
         >
-          <Image
-            key={image.url}
-            source={{ uri: image.url }}
-            onError={() => fail(image.url)}
-            style={styles.cover}
-            resizeMode="cover"
-          />
-        </Pressable>
-      )}
-      <View style={styles.featureBody}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => onOpen(place)}
-          style={({ pressed }) => [{ flex: 1, gap: 4 }, pressed && styles.pressed]}
-        >
-          <Text style={styles.category}>{place.category.replace(/_/g, ' ')}</Text>
-          <Text style={styles.featureName} numberOfLines={3}>
-            {place.title}
-          </Text>
+          {layers.map((item, index) => (
+            <VenuePhoto
+              key={photoKey(item)}
+              place={item}
+              active={index === 0}
+              onLoad={setShown}
+              skipBroken={skipBroken}
+            />
+          ))}
+          <LinearGradient
+            colors={['transparent', 'rgba(6,8,11,0.48)', 'rgba(6,8,11,0.91)']}
+            locations={[0, 0.55, 1]}
+            style={[styles.featureBody, next && { paddingRight: 72 }]}
+          >
+            <Text style={styles.featureName} numberOfLines={2}>
+              {visible.title}
+            </Text>
+            <Text style={styles.category} numberOfLines={1}>
+              {[visible.city, visible.category.replace(/_/g, ' ')].filter(Boolean).join('  ·  ')}
+            </Text>
+          </LinearGradient>
         </Pressable>
         {next && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Next recommendation"
-            style={styles.next}
+            style={({ pressed }) => [styles.next, pressed && styles.pressed]}
             onPress={() => {
               void triggerHaptic.selection();
               next();
             }}
           >
-            <ChevronRight color={Colors.peach} size={21} />
+            <ChevronRight color="#fff" size={21} />
           </Pressable>
         )}
       </View>
-      <PlaceCredit image={image} source={place.source} style={{ paddingHorizontal: 17, paddingBottom: 14 }} />
+      <PlaceCredit image={shown.image} source={visible.source} style={{ marginTop: 5, marginHorizontal: 5 }} />
     </View>
+  );
+}
+
+// Isolate failed gallery URLs and signed photo renewals to one venue.
+function VenuePhoto({
+  place,
+  active,
+  onLoad,
+  skipBroken,
+}: {
+  place: DiscoveryCard;
+  active: boolean;
+  onLoad: (selection: { place: DiscoveryCard; image: DiscoveryImage }) => void;
+  skipBroken: (key: string) => void;
+}) {
+  const { image, fail, unavailable } = useDiscoveryImage(place);
+  useEffect(() => {
+    if (unavailable) skipBroken(photoKey(place));
+  }, [place, skipBroken, unavailable]);
+  if (!image) return null;
+  return (
+    <Image
+      key={image.url}
+      source={place.source === 'editorial' && image.asset ? image.asset : { uri: image.url }}
+      resizeMode="cover"
+      fadeDuration={0}
+      style={[styles.cover, { opacity: active ? 1 : 0 }]}
+      onLoad={() => {
+        if (!active) onLoad({ place, image });
+      }}
+      onError={() => fail(image.url)}
+    />
   );
 }
 
@@ -390,41 +413,29 @@ const styles = StyleSheet.create({
   city: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 44, gap: 6 },
   eyebrow: { color: Colors.textSecondary, fontFamily: Fonts.ui, fontSize: 15 },
   title: { fontFamily: Fonts.uiSemiBold, flexShrink: 1, color: Colors.ink, fontSize: 31, letterSpacing: -1 },
-  surprise: {
-    paddingHorizontal: 14,
-    minHeight: 44,
-    borderRadius: 24,
-    justifyContent: 'center',
-    backgroundColor: Colors.peachSubtle,
-    maxWidth: '46%',
-  },
-  action: { fontFamily: Fonts.uiSemiBold, fontSize: 14, color: Colors.peach },
   feature: {
     borderRadius: 24,
     borderCurve: 'continuous',
     overflow: 'hidden',
     backgroundColor: Colors.cardSolid,
-    borderColor: Colors.border,
-    borderWidth: 1,
   },
-  cover: { width: '100%', aspectRatio: 1.92, backgroundColor: Colors.surfaceSubtle },
-  featureBody: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 17,
-    paddingTop: 14,
-    paddingBottom: 10,
-    gap: 12,
-  },
-  category: { color: Colors.peach, fontFamily: Fonts.uiSemiBold, fontSize: 13, textTransform: 'capitalize' },
-  featureName: { color: Colors.ink, fontFamily: Fonts.display, fontSize: 26, letterSpacing: -0.6 },
+  featureTarget: { flexGrow: 1, justifyContent: 'flex-end' },
+  cover: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  featureBody: { paddingTop: 62, paddingBottom: 18, paddingHorizontal: 18, gap: 3 },
+  category: { color: '#f2f2f2', fontFamily: Fonts.ui, fontSize: 13, textTransform: 'capitalize' },
+  featureName: { color: '#fff', fontFamily: Fonts.uiSemiBold, fontSize: 19, letterSpacing: -0.4 },
   next: {
+    position: 'absolute',
+    right: 14,
+    bottom: 14,
     width: 44,
     height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: Colors.peachSubtle,
+    backgroundColor: 'rgba(255,255,255,0.17)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.48)',
   },
   tile: {
     flex: 1,
@@ -459,16 +470,4 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   pressed: { opacity: 0.6 },
-  loadingCard: { backgroundColor: Colors.glassPill, padding: 18, gap: 10, borderRadius: 20 },
-  loadingTitle: { fontFamily: Fonts.uiSemiBold, fontSize: 17, color: Colors.ink },
-  loadingBody: { fontFamily: Fonts.ui, fontSize: 15, color: Colors.textSecondary },
-  browseButton: {
-    backgroundColor: Colors.peach,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 23,
-    minHeight: 46,
-    justifyContent: 'center',
-  },
-  browseButtonText: { fontFamily: Fonts.uiSemiBold, fontSize: 15, color: Colors.inkDark },
 });

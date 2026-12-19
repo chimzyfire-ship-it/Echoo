@@ -4,7 +4,6 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Tabs, useIsFocused, useLocalSearchParams } from 'expo-router';
 import {
-  Dices,
   Route,
   Sparkles,
   Maximize2,
@@ -50,7 +49,7 @@ import MapView, { Polyline, Marker, PROVIDER_GOOGLE, type LatLng, type Region } 
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { eventPins, surprisePool, trendingCount } from '@/src/maps/picks';
+import { eventPins, trendingCount } from '@/src/maps/picks';
 import { getTicketsForSale } from '@/src/services/api';
 import { FlowSheet } from '@/src/maps/flow-sheet';
 import { flowEntry, toggleStop } from '@/src/maps/flow';
@@ -387,13 +386,6 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
     });
     return () => back.remove();
   }, [active, full, expanded, choice]);
-  const surprises = surprisePool(visible, now, choice?.id);
-  function roll() {
-    const pick = surprises[Math.floor(Math.random() * surprises.length)];
-    if (!pick) return;
-    choose(pick, false);
-    animate(regionAround(pick, Math.min(0.02, region.latitudeDelta)));
-  }
   const bubbles = useMemo(
     () => mapBubbles(groups, region, size, choice?.id, now, zone, savedIds, profile),
     [groups, region, size, choice?.id, now, zone, savedIds, profile],
@@ -971,16 +963,6 @@ function MapExplorer({ location, focus, search, category }: Inputs) {
                   )}
                 </View>
                 <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-                  {browsing && surprises.length > 0 && size.height > 210 && (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Surprise me in this area"
-                      onPress={roll}
-                      style={[s.tool, s.roll, { bottom: needHome || pins.length > visible.length ? 90 : 38 }]}
-                    >
-                      <Dices size={22} color={Colors.peach} />
-                    </Pressable>
-                  )}
                   {(needHome || pins.length > visible.length) && size.height > 155 ? (
                     <Pressable
                       accessibilityRole="button"
@@ -1203,7 +1185,6 @@ const s = StyleSheet.create({
     alignItems: 'center',
     elevation: 3,
   },
-  roll: { position: 'absolute', left: 12, backgroundColor: Colors.cardSolid },
   fit: {
     position: 'absolute',
     left: 12,

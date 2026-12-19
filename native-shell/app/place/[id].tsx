@@ -1,4 +1,3 @@
-import { TourPressable } from '@/src/components/first-use/walkthrough';
 import { LikePlace, SavePlace } from '@/src/maps/saved';
 import { directions, hasPoint, priceBand } from '@/src/maps/model';
 import { useOpenCalendar } from '@/src/calendar/shared';
@@ -85,7 +84,7 @@ export default function PlaceDetailScreen() {
 
   const detail = useQuery({
     queryKey: ['place-detail', canonicalId],
-    enabled: Boolean(canonicalId) && cached?.source !== 'openstreetmap',
+    enabled: Boolean(canonicalId) && cached?.source !== 'openstreetmap' && cached?.source !== 'editorial',
     queryFn: ({ signal }) => getPlaceDetail(canonicalId, signal),
     retry: (failureCount, error) => {
       const status = (error as { status?: number }).status;
@@ -118,7 +117,7 @@ export default function PlaceDetailScreen() {
   if (!card)
     return (
       <View style={[s.screen, { paddingTop: insets.top }]}>
-        <PrimaryButton tour="place-close" label="Back to Discover" variant="quiet" onPress={close} />
+        <PrimaryButton label="Back to Discover" variant="quiet" onPress={close} />
         {detail.isLoading ? (
           <ScreenLoading label="Loading place…" />
         ) : (
@@ -220,9 +219,9 @@ export default function PlaceDetailScreen() {
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={[s.row, s.bar]}>
-        <TourPressable tour="place-close" accessibilityRole="button" accessibilityLabel="Close place" style={s.icon} onPress={close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close place" style={s.icon} onPress={close}>
           <X color={Colors.ink} size={22} />
-        </TourPressable>
+        </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable
           accessibilityRole="button"

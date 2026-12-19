@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ChevronDown } from 'lucide-react-native';
 import {
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -21,6 +20,7 @@ import { LegalLinks } from '@/src/components/legal-links';
 import { LandingAuth } from '@/src/components/landing-auth';
 import { PrimaryButton } from '@/src/components/primary-button';
 import { useAuth } from '@/src/providers/auth-provider';
+import { CountryWallpaper } from '@/src/components/country-wallpaper';
 import { LocationPicker } from '@/src/components/location-picker';
 import { isDark } from '@/src/theme/appearance';
 import { useEchooLocation } from '@/src/providers/location-provider';
@@ -38,15 +38,6 @@ export default function LandingScreen() {
   const open = auth === 'open' && !signedIn;
   const size = Math.min(width * 0.112, 52);
   const canada = location.market?.country === 'CA' || !location.market;
-  // Editorial photography is independent of the selected search location.
-  const [cover] = useState(() => {
-    const british = Math.random() < 0.5;
-    // Marcel Heil (j_PZJiA9gE4), Veronica Dudarev (k7wb6G991Aw), Unsplash.
-    if (isDark) return british ? require('../assets/soho.jpg') : require('../assets/harbour-dusk.jpg');
-    // Life's Captured Sparks (4MS8Xhik-Eo), Parsa Mivehchi (rmHcG8mDtz0), Unsplash.
-    return british ? require('../assets/notting-hill.jpg') : require('../assets/victoria-day.jpg');
-  });
-
   return (
     <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <StatusBar style={open && !isDark ? 'dark' : 'light'} />
@@ -63,11 +54,8 @@ export default function LandingScreen() {
             <Text style={s.formTitle}>Your account</Text>
           </View>
         ) : (
-          <ImageBackground
-            source={cover}
-            style={{ flexGrow: 1, minHeight: Math.max(305, height * 0.51) }}
-            imageStyle={s.photo}
-          >
+          <View style={[s.photo, { flexGrow: 1, minHeight: Math.max(305, height * 0.51) }]}>
+            <CountryWallpaper country={location.market?.country ?? 'CA'} city={location.label} />
             <LinearGradient
               colors={isDark ? ['#090910aa', '#08080a0a', '#08080bec'] : ['#10162499', '#10162400', '#101624eb']}
               locations={[0, 0.38, 1]}
@@ -94,7 +82,7 @@ export default function LandingScreen() {
                 </Pressable>
               </View>
             </LinearGradient>
-          </ImageBackground>
+          </View>
         )}
         <View style={s.panel}>
           {signedIn ? (

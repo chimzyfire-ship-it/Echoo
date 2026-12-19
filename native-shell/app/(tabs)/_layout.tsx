@@ -68,6 +68,7 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: 'Profile',
+          headerShown: false,
           tabBarIcon: ({ color }) => <TourTarget name="profile"><UserRound size={21} color={color} strokeWidth={2} /></TourTarget>,
         }}
       />

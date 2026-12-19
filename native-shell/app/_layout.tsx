@@ -34,7 +34,6 @@ import { AuthProvider, useAuth } from '@/src/providers/auth-provider';
 import { SubscriptionProvider, useSubscription } from '@/src/providers/subscription-provider';
 import { CultureProvider } from '@/src/providers/culture-provider';
 import { LocationProvider } from '@/src/providers/location-provider';
-import { SurpriseProvider } from '@/src/providers/surprise-provider';
 import { Colors } from '@/src/theme/tokens';
 import { isDark } from '@/src/theme/appearance';
 import { connectQueryLifecycle } from '@/src/services/query-lifecycle';
@@ -213,7 +212,6 @@ export default function RootLayout() {
       require('@/assets/moods/go-out.jpg'),
       require('@/assets/moods/watch.jpg'),
       require('@/assets/moods/eat.jpg'),
-      require('@/assets/moods/surprise.jpg'),
     ]).catch(() => {});
   }, []);
 
@@ -231,16 +229,14 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <AuthProvider>
             <SubscriptionProvider>
-            <LocationProvider>
-              <CultureProvider>
-                <SurpriseProvider>
+              <LocationProvider>
+                <CultureProvider>
                   <NotificationProvider>
                     <PlanningNotificationRouter />
                     <AppNavigator />
                   </NotificationProvider>
-                </SurpriseProvider>
-              </CultureProvider>
-            </LocationProvider>
+                </CultureProvider>
+              </LocationProvider>
             </SubscriptionProvider>
           </AuthProvider>
         </QueryClientProvider>
